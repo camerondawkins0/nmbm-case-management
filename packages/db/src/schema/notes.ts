@@ -4,6 +4,7 @@ import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
 import { contactResultEnum, noteStatusEnum } from "./enums.js";
+import { configListItems } from "./config-lists.js";
 
 // M5/M6: contact_result is structured so consecutive no-contacts can be
 // counted without parsing free text. The 3rd consecutive no_contact
@@ -21,6 +22,9 @@ export const notes = pgTable("notes", {
   // written outside the app; the app always sets it.
   serviceDate: date("service_date").notNull().default(sql`((now() AT TIME ZONE 'America/Los_Angeles')::date)`),
   body: text("body").notNull(),
+  // Which note service the contact was for (migration 0020); none on notes
+  // from before services were listed.
+  serviceId: uuid("service_id").references(() => configListItems.id),
   // U6: CHW supervisor / Program Manager approval, or Clinical Director
   // for APCC/ACSW intern notes.
   status: noteStatusEnum("status").notNull().default("pending_review"),

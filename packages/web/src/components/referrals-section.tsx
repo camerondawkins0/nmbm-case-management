@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useConfigLists } from "../lib/config.js";
+import { ListPicker } from "./list-picker.js";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
 import type { ReferralStatus } from "@nmbm/shared";
@@ -37,6 +39,7 @@ export function ReferralsSection({
 }) {
   const writable = can(me, "referrals.write") && record.episodeStatus === "open";
   const [adding, setAdding] = useState(false);
+  const lists = useConfigLists(can(me, "referrals.write"));
   const [partnerName, setPartnerName] = useState("");
   const [serviceType, setServiceType] = useState("");
   const [reason, setReason] = useState("");
@@ -174,25 +177,22 @@ export function ReferralsSection({
 
       {adding && (
         <div className="nmbm-card nmbm-card--dense mt-3">
+          {/* From NMBM's lists (Settings), or typed when it isn't there. */}
           <div className="flex flex-col gap-3 sm:flex-row">
-            <label className="flex flex-1 flex-col gap-1 text-sm">
-              Partner agency
-              <input
-                value={partnerName}
-                onChange={(e) => setPartnerName(e.target.value)}
-                placeholder="Who are you referring to?"
-                className="nmbm-control"
-              />
-            </label>
-            <label className="flex flex-1 flex-col gap-1 text-sm">
-              Service
-              <input
-                value={serviceType}
-                onChange={(e) => setServiceType(e.target.value)}
-                placeholder="What for?"
-                className="nmbm-control"
-              />
-            </label>
+            <ListPicker
+              label="Partner agency"
+              items={lists?.referral_partners ?? []}
+              value={partnerName}
+              onChange={(text) => setPartnerName(text)}
+              placeholder="Who are you referring to?"
+            />
+            <ListPicker
+              label="Service"
+              items={lists?.referral_services ?? []}
+              value={serviceType}
+              onChange={(text) => setServiceType(text)}
+              placeholder="What for?"
+            />
           </div>
           <input
             value={reason}

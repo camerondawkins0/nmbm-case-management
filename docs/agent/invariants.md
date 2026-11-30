@@ -239,6 +239,27 @@ holding a caseload.
   count if a contact came after it, and a late-logged earlier contact
   doesn't reset later misses.
 
+## Lists the forms offer are NMBM's; lists rules read are not
+
+- Note services, note templates, referral services, partner agencies and
+  consent forms are kept by the administrator (Settings), in
+  `config_list_items` and `note_templates` (migration 0020). Which lists
+  exist is declared in `CONFIG_LISTS` (`@nmbm/shared`) and checked by the
+  database too.
+- **Retired, never deleted.** A retired item comes off the forms and keeps
+  naming what it named. Notes point at their service by id, so a rename
+  reads everywhere; the audit trail keeps the old name. New notes and
+  templates take only an active note service, of that list.
+- Two active items in a list can't share a name, in any case. A consent
+  form must say which kind of consent it is; nothing else may.
+- A note's service is optional to the API and required by the form once
+  services are listed, so an organization with none still takes notes.
+  Referral partner and service and a consent's form name stay text: the
+  form fills them from the lists, with "Other…" for anything unlisted.
+- Lists that drive a rule stay in code: payers, closure reasons, kinds of
+  consent, referral sources, follow-up outcomes, and the housing
+  Community Supports lists. Settings shows them read-only, with why.
+
 ## Every date is Long Beach's day
 
 - NMBM works in Pacific time; the server runs on UTC. From 4pm (5pm in

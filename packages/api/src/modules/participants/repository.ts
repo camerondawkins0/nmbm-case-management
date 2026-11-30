@@ -1,5 +1,6 @@
 import type { Db } from "@nmbm/db";
 import {
+  configListItems,
   participants,
   assignments,
   episodes,
@@ -135,6 +136,10 @@ export async function listNotes(db: Db, participantId: string) {
       id: notes.id,
       contactResult: notes.contactResult,
       serviceDate: notes.serviceDate,
+      // Named through the item, so a renamed service reads with its new
+      // name; a retired one still names what it named.
+      serviceId: notes.serviceId,
+      serviceName: configListItems.label,
       body: notes.body,
       createdAt: notes.createdAt,
       clinicalReview: notes.clinicalReview,
@@ -147,6 +152,7 @@ export async function listNotes(db: Db, participantId: string) {
     })
     .from(notes)
     .innerJoin(users, eq(users.id, notes.authorId))
+    .leftJoin(configListItems, eq(configListItems.id, notes.serviceId))
     .where(eq(notes.participantId, participantId))
     .orderBy(desc(notes.serviceDate), desc(notes.createdAt));
 }

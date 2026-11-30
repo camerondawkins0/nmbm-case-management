@@ -1,17 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useConfigLists, type ConfigItem } from "../lib/config.js";
+import { ListPicker } from "./list-picker.js";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
-import { todayInOrg, type ConsentType } from "@nmbm/shared";
+import { CONSENT_TYPE_LABELS, todayInOrg, type ConsentType } from "@nmbm/shared";
 import type { Me, ParticipantDetail } from "../lib/types.js";
 import { Pill } from "./flags.js";
 import { DateText } from "./dates.js";
 
-const TYPE_LABELS: Record<ConsentType, string> = {
-  general_services: "General services",
-  release_of_information: "Release of information",
-  photo_media: "Photo / media",
-  other: "Other",
-};
+const TYPE_LABELS = CONSENT_TYPE_LABELS;
+const USUAL_RELEASE = "Authorization to release information";
 
 // M15/M16. Recording that a form was signed and attaching the scan are
 // separate steps: the scan goes in Documents, linked back to the form,
@@ -30,8 +28,17 @@ export function ConsentsSection({
 }) {
   const writable = can(me, "consents.write");
   const [adding, setAdding] = useState(false);
+  const forms = useConfigLists(can(me, "consents.write"))?.consent_forms ?? [];
   const [type, setType] = useState<ConsentType>("release_of_information");
-  const [formName, setFormName] = useState("Authorization to release information");
+  // Without forms listed, the usual release is filled in to type over, as
+  // before; with them, the worker picks one.
+  const [formName, setFormName] = useState(USUAL_RELEASE);
+  const [listed, setListed] = useState<ConfigItem | null>(null);
+  useEffect(() => {
+    if (forms.length > 0 && formName === USUAL_RELEASE && !listed) setFormName("");
+    // Only when the list arrives, not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forms.length]);
   // Long Beach's today, not UTC's: after 4pm here UTC is already tomorrow.
   const [signedDate, setSignedDate] = useState(todayInOrg);
   const [busy, setBusy] = useState(false);
@@ -124,28 +131,37 @@ export function ConsentsSection({
       {adding && (
         <div className="nmbm-card nmbm-card--dense mt-3">
           <div className="flex flex-col gap-3 sm:flex-row">
-            <label className="flex flex-1 flex-col gap-1 text-sm">
-              Form type
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value as ConsentType)}
-                className="nmbm-control nmbm-select"
-              >
-                {Object.entries(TYPE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-1 flex-col gap-1 text-sm">
-              Form name
-              <input
-                value={formName}
-                onChange={(e) => setFormName(e.target.value)}
-                className="nmbm-control"
-              />
-            </label>
+            {/* A form from NMBM's list brings its kind of consent with it;
+                only a form typed in by hand needs the kind chosen. */}
+            <ListPicker
+              key={forms.length}
+              label="Form"
+              items={forms}
+              value={formName}
+              onChange={(text, item) => {
+                setFormName(text);
+                setListed(item);
+                if (item?.consentType) setType(item.consentType);
+              }}
+              placeholder="The form's name"
+            />
+            {listed?.consentType ? (
+              <p className="ds-field flex-1">
+                Kind of consent
+                <span className="nmbm-control flex items-center bg-ds-subtle text-ds-secondary">{TYPE_LABELS[listed.consentType]}</span>
+              </p>
+            ) : (
+              <label className="ds-field flex-1">
+                Kind of consent
+                <select value={type} onChange={(e) => setType(e.target.value as ConsentType)} className="nmbm-control">
+                  {Object.entries(TYPE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="flex flex-col gap-1 text-sm">
               Signed
               <input

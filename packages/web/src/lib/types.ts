@@ -78,6 +78,8 @@ export type ParticipantNote = {
   id: string;
   contactResult: ContactResult;
   serviceDate: string;
+  // The note service it was for, by its current name; null before services were listed.
+  serviceName: string | null;
   body: string;
   createdAt: string;
   clinicalReview: boolean;
@@ -116,6 +118,7 @@ export type PendingNote = {
   body: string;
   contactResult: ContactResult;
   serviceDate: string;
+  serviceName: string | null;
   clinicalReview: boolean;
   createdAt: string;
   authorName: string;
@@ -452,6 +455,7 @@ export type RecordExport = {
     id: string;
     contactResult: ContactResult;
     serviceDate: string;
+    serviceName: string | null;
     body: string;
     createdAt: string;
     authorName: string;

@@ -20,6 +20,7 @@ import { HousingSection } from "../components/housing-section.js";
 import { todayInOrg } from "@nmbm/shared";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { TabList, TabPanel } from "../components/tabs.js";
+import { useConfigLists, useNoteTemplates, type NoteTemplate } from "../lib/config.js";
 import { useShowMore } from "../components/show-more.js";
 
 // The record was one page of a dozen sections, several screens long. It is
@@ -299,7 +300,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                       )}
                       <span className="font-medium text-ds-secondary">
                         <DateText value={note.serviceDate} />
-                      </span> · {note.authorName}
+                      </span>
+                      {note.serviceName && ` · ${note.serviceName}`} · {note.authorName}
                       {/* Written up on a later day: both dates, so the gap is visible. */}
                       {formatDay(note.createdAt) !== note.serviceDate && (
                         <>
@@ -589,8 +591,33 @@ function NoteForm({
   const [contactResult, setContactResult] = useState<ContactResult>("contacted");
   const [body, setBody] = useState("");
   const [serviceDate, setServiceDate] = useState(todayInOrg);
+  const [serviceId, setServiceId] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // NMBM's note services and templates (Settings). Neither shows until the
+  // administrator has made some.
+  const services = useConfigLists()?.note_services ?? [];
+  const templates = useNoteTemplates() ?? [];
+  const [templateId, setTemplateId] = useState("");
+  // A template chosen over text already typed waits for a yes: a visit
+  // note is hard to write twice.
+  const [pending, setPending] = useState<NoteTemplate | null>(null);
+
+  function apply(t: NoteTemplate) {
+    setBody(t.body);
+    // A template's service is used only while it's still offered.
+    if (t.serviceId && !t.serviceRetired && services.some((s) => s.id === t.serviceId)) setServiceId(t.serviceId);
+    if (t.contactResult) setContactResult(t.contactResult);
+    setPending(null);
+  }
+
+  function chooseTemplate(id: string) {
+    setTemplateId(id);
+    const t = templates.find((x) => x.id === id);
+    if (!t) return;
+    if (body.trim() && body !== t.body) setPending(t);
+    else apply(t);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -601,11 +628,13 @@ function NoteForm({
         "/api/notes",
         {
           method: "POST",
-          body: JSON.stringify({ participantId, episodeId, contactResult, body, serviceDate }),
+          body: JSON.stringify({ participantId, episodeId, contactResult, body, serviceDate, serviceId: serviceId || null }),
         },
       );
       setBody("");
       setServiceDate(todayInOrg());
+      setServiceId("");
+      setTemplateId("");
       // Telling the worker where the ladder now stands is the whole
       // point of returning the count from the write.
       onSaved(
@@ -624,9 +653,42 @@ function NoteForm({
 
   return (
     <form onSubmit={submit} className="nmbm-card nmbm-card--dense mt-6">
-      <h2 className="ds-section-heading">
-        Log a contact attempt
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="ds-section-heading">Log a contact attempt</h2>
+        {templates.length > 0 && (
+          <label className="flex items-center gap-2 text-sm text-ds-secondary">
+            Template
+            <select value={templateId} onChange={(e) => chooseTemplate(e.target.value)} className="nmbm-control">
+              <option value="">None</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {pending && (
+        <div className="nmbm-alert nmbm-alert--warn mt-3 flex-wrap items-center" role="alert">
+          <p className="flex-1">Replace what you've written with the “{pending.name}” template?</p>
+          <span className="flex gap-2">
+            <button type="button" onClick={() => apply(pending)} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+              Replace
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPending(null);
+                setTemplateId("");
+              }}
+              className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
+            >
+              Keep mine
+            </button>
+          </span>
+        </div>
+      )}
       <div className="mt-3 flex flex-wrap gap-4 text-sm">
         {(["contacted", "no_contact"] as ContactResult[]).map((value) => (
           <label key={value} className="flex items-center gap-2">
@@ -651,12 +713,28 @@ function NoteForm({
           />
         </label>
       </div>
+      {services.length > 0 && (
+        <label className="ds-field mt-3">
+          Service
+          {/* Required on the form once NMBM lists its services; the API takes
+              a note without one, for notes written elsewhere. */}
+          <select required value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="nmbm-control">
+            <option value="">Choose a service…</option>
+            {services.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
         required
         rows={3}
         placeholder="What happened?"
+        aria-label="What happened"
         className="nmbm-control nmbm-textarea mt-3 w-full"
       />
       {error && <p className="mt-1 text-sm text-state-alert">{error}</p>}

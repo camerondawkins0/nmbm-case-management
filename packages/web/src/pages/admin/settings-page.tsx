@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api.js";
 import type { AppSetting } from "../../lib/types.js";
 import { formatDay } from "../../components/dates.js";
+import { TabList, TabPanel } from "../../components/tabs.js";
+import { useSearchParams } from "react-router-dom";
+import { FixedLists, ListEditor, TemplateEditor, type AdminConfig } from "./config-panels.js";
 
 // M31: NMBM has no IT staff, so anything they'll want to tune is a
 // field here rather than a request for a deploy. Every change is
@@ -12,8 +15,26 @@ import { formatDay } from "../../components/dates.js";
 // is confirmed before it is sent. A box that was always editable made it
 // unclear whether a number typed into it had been saved, and these numbers
 // change who can see what the moment they are.
+// The tabs of the configuration page, in the address so a link opens the
+// right one.
+const CONFIG_TABS = [
+  { id: "limits", label: "Limits" },
+  { id: "note-services", label: "Note services" },
+  { id: "note-templates", label: "Note templates" },
+  { id: "referrals", label: "Referrals" },
+  { id: "consent-forms", label: "Consent forms" },
+  { id: "fixed", label: "Set by the system" },
+] as const;
+
+// Where NMBM's administrator configures the rest of the system: the limits
+// below, and the lists the other pages offer (note services and templates,
+// referral services and partners, consent forms), with the lists the
+// system's rules fix shown alongside, read-only.
 export default function SettingsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = CONFIG_TABS.some((t) => t.id === params.get("tab")) ? params.get("tab")! : "limits";
   const [settings, setSettings] = useState<AppSetting[] | null>(null);
+  const [config, setConfig] = useState<AdminConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -21,25 +42,66 @@ export default function SettingsPage() {
       .then(setSettings)
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load settings"));
   }, []);
+  const loadConfig = useCallback(async () => {
+    try {
+      setConfig(await api<AdminConfig>("/api/admin/config"));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not load the lists");
+    }
+  }, []);
 
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadConfig();
+  }, [load, loadConfig]);
 
   if (error && !settings) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;
-  if (!settings) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!settings || !config) return <p className="text-sm text-ds-muted">Loading…</p>;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="ds-record mx-auto max-w-4xl">
       <h1 className="ds-display">Settings</h1>
       <p className="mt-1 text-sm text-ds-muted">
-        A change applies to everyone as soon as it is saved, and is recorded in the audit log.
+        How the rest of the system is set up: its limits, and the lists its forms offer. A change applies to everyone as soon as it is saved,
+        and is recorded in the audit log.
       </p>
-      <ul className="mt-6 flex flex-col gap-4">
-        {settings.map((setting) => (
-          <SettingCard key={setting.key} setting={setting} onSaved={load} />
-        ))}
-      </ul>
+      <TabList
+        tabs={[...CONFIG_TABS]}
+        active={tab}
+        onChange={(next) => {
+          const p = new URLSearchParams(params);
+          if (next === "limits") p.delete("tab");
+          else p.set("tab", next);
+          setParams(p, { replace: true });
+        }}
+        idPrefix="config"
+        label="Settings sections"
+      />
+      <TabPanel id="limits" active={tab} idPrefix="config">
+        <ul className="flex flex-col gap-4">
+          {settings.map((setting) => (
+            <SettingCard key={setting.key} setting={setting} onSaved={load} />
+          ))}
+        </ul>
+      </TabPanel>
+      <TabPanel id="note-services" active={tab} idPrefix="config">
+        <ListEditor listKey="note_services" list={config.lists.note_services} onChanged={loadConfig} />
+      </TabPanel>
+      <TabPanel id="note-templates" active={tab} idPrefix="config">
+        <TemplateEditor templates={config.templates} services={config.lists.note_services.items} onChanged={loadConfig} />
+      </TabPanel>
+      <TabPanel id="referrals" active={tab} idPrefix="config">
+        <div className="ds-record-grid ds-record-grid--even">
+          <ListEditor listKey="referral_partners" list={config.lists.referral_partners} onChanged={loadConfig} />
+          <ListEditor listKey="referral_services" list={config.lists.referral_services} onChanged={loadConfig} />
+        </div>
+      </TabPanel>
+      <TabPanel id="consent-forms" active={tab} idPrefix="config">
+        <ListEditor listKey="consent_forms" list={config.lists.consent_forms} onChanged={loadConfig} />
+      </TabPanel>
+      <TabPanel id="fixed" active={tab} idPrefix="config">
+        <FixedLists />
+      </TabPanel>
     </div>
   );
 }

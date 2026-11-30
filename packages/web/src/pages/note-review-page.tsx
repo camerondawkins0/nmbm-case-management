@@ -198,7 +198,10 @@ export function CaseManagerNotesPage() {
                     {note.contactResult === "contacted" ? "Reached" : "No contact"}
                   </Pill>
                 </span>
-                <span className="ds-note-row__preview text-sm text-ds-secondary">{note.body}</span>
+                <span className="ds-note-row__preview text-sm text-ds-secondary">
+                  {note.serviceName && <span className="font-medium text-ds-ink">{note.serviceName} · </span>}
+                  {note.body}
+                </span>
               </button>
             </li>
           ))}
@@ -342,6 +345,7 @@ function NoteDialog({
           {note.clinicalReview && <Pill tone="muted">Clinical</Pill>}
           <span>
             {note.contactResult === "contacted" ? "Contact" : "Attempt"} on <DateText value={note.serviceDate} />
+            {note.serviceName && ` · ${note.serviceName}`}
             {byOther && ` · written by ${note.authorName}`}
           </span>
         </p>
