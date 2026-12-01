@@ -103,8 +103,9 @@ behind it (`/auth/dev-login?email=…`) is never registered when
   because they're never edited.
 - Branch: commit and push to **`dev`**. Never push to `main`: the
   repository owner merges `dev` into it by pull request. Once the Cloud
-  Build trigger exists, **a push to `main` deploys production** — tests,
-  migration and all. `docs/DEPLOY.md`.
+  Build triggers exist, **a push to `dev` deploys staging and a push to
+  `main` deploys production** — tests, migration and all, each in its
+  own Google Cloud project. `docs/DEPLOY.md`.
 - A migration runs before the code that needs it goes live, so for the
   length of a deploy the old version runs against the new schema. Add
   columns and tables; rename or drop only in a later deploy, once
