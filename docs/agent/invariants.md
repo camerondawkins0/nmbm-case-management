@@ -681,6 +681,36 @@ reported and later billed. So:
   free-text note (minimum necessary); it covers only clients the
   exporter can see and is audited with its dates and row count.
 
+## A report is a question over what the runner can see (R7/R8/M25)
+
+The report builder (`lib/reporting.ts`) reports over a fixed catalog of
+subjects and columns. Nothing in a request becomes SQL except as a bound
+value: subjects and columns are keys looked up in the catalog, output
+columns are aliased `c0…`, and the query runs in a read-only
+transaction. So:
+
+- **Rows are the runner's caseload** (U5), by `visibleParticipantIds`,
+  in the query. A saved or shared report runs as whoever runs it, so a
+  director's shared report run by a case manager is that case manager's
+  clients. An empty caseload is an empty report.
+- **Names are their own permission.** Columns that identify somebody —
+  name, date of birth, CIN, contact details, authorization and payment
+  numbers, and anything typed about them — need `identified: true` on the
+  request *and* `reports.identified`, as columns, filters or counts
+  alike. A report with names is audited even on screen; a download
+  always is. The audit line names the columns and filters used, never a
+  filter's value.
+- **Same derivations as the screens** (rule 9): consent status from its
+  dates, open days to today, the current housing situation as the latest
+  unvoided one. Voided records are left out.
+- **Counts say how many clients**, not just how many rows, because "how
+  many people" is the figure a funder means.
+- **A download never silently stops.** Past 50,000 rows it's refused with
+  how to narrow it; on screen the first 500 show and say so.
+- **Saved reports are the question, not the answer**, owner-edited,
+  shareable with `reports.share`, retired rather than deleted, and
+  re-validated against the catalog every time they run.
+
 ## Money is a string end to end
 
 `numeric` Postgres columns, string in Zod schemas, string across the API
