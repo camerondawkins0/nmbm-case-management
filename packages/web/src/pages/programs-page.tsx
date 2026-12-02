@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -50,7 +51,7 @@ export default function ProgramsPage({ me }: { me: Me }) {
     }
   }
 
-  if (!programs) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!programs) return <PageLoading />;
 
   return (
     <div className="max-w-3xl">

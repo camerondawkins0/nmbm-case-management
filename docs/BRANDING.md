@@ -140,3 +140,15 @@ request to a third party. All three are under the SIL Open Font License.
 one in dark. The 96px black mark is the favicon. The printable
 participation record goes to a probation officer or a court, so print it
 after any change to the logo.
+
+## Motion
+
+`packages/web/src/design/motion.css` holds every animation and transition
+the app adds, with its timing tokens (`--motion-1..3`, `--ease-out`,
+`--ease-pop`). Pages rise in block by block as they mount, the side rail
+folds by animating its grid column, the lit page and the open tab are one
+marker each that glides (`components/sliding-indicator.tsx`), and buttons
+press. A page waiting on data shows `<PageLoading />`, not "Loading…".
+Under "reduce motion" all of it stops and nothing stays hidden. Entrances
+use fill-mode `backwards` only, so no transform is left on a page block
+afterwards to trap a fixed or sticky child.

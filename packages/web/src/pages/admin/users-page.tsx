@@ -1,3 +1,4 @@
+import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../lib/api.js";
 import type { AdminUser, AuditEntry } from "../../lib/types.js";
@@ -36,7 +37,7 @@ export default function AdminUsersPage() {
     }
   }
 
-  if (!users) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!users) return <PageLoading />;
 
   return (
     <div className="max-w-4xl">

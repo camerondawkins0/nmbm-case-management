@@ -54,31 +54,32 @@ export default function FeedbackAdminPage() {
   return (
     <div className="max-w-5xl">
       <h1 className="ds-display">Feedback queue</h1>
-      <div className="mt-6">
-        {error && <p className="text-sm text-state-alert">{error}</p>}
+      <p className="mt-1 text-sm text-ds-muted">Issues and ideas staff send from "Report an issue", newest first.</p>
+      {error && <p className="nmbm-alert nmbm-alert--alert mt-4">{error}</p>}
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-sm">
+      <div className="ds-panel mt-6">
+        <div className="ds-panel__scroll">
+          <table className="ds-table min-w-[640px]">
             <thead>
-              <tr className="border-b border-ds-border text-left text-xs uppercase tracking-wide text-ds-muted">
-                <th className="py-2 pr-4">Subject</th>
-                <th className="py-2 pr-4">Category</th>
-                <th className="py-2 pr-4">Submitted</th>
-                <th className="py-2 pr-4">Status</th>
+              <tr>
+                <th>Subject</th>
+                <th>Category</th>
+                <th>Submitted</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item.id} className="border-b border-ds-border align-top">
-                  <td className="py-2 pr-4">
+                <tr key={item.id} className="align-top">
+                  <td>
                     <div className="font-medium text-ds-ink">{item.subject}</div>
                     <div className="max-w-md text-ds-muted">{item.description}</div>
                   </td>
-                  <td className="py-2 pr-4">{item.category}</td>
-                  <td className="py-2 pr-4">
+                  <td>{item.category}</td>
+                  <td>
                     <Timestamp at={item.createdAt} />
                   </td>
-                  <td className="py-2 pr-4">
+                  <td>
                     <select
                       value={item.status}
                       disabled={savingId === item.id}
@@ -97,6 +98,7 @@ export default function FeedbackAdminPage() {
             </tbody>
           </table>
         </div>
+        {items.length === 0 && !error && <p className="ds-panel__empty">Nothing has been reported yet.</p>}
       </div>
     </div>
   );

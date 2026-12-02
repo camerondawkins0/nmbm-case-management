@@ -1,0 +1,183 @@
+/* ---- Motion ----
+   How the app answers a hand: pages settle in, the rail folds, the lit page
+   and the open tab glide to where you clicked, buttons press, panels and
+   dialogs open from where they are anchored. Short and eased out, so it
+   reads as the interface responding, never as something to wait for.
+   Everything here stops under "reduce motion" (bottom of the file), and
+   nothing here hides content that a reader would otherwise see: an entrance
+   only plays from a start state, it never holds one. */
+
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* A touch of overshoot, for things that pop open from a point. */
+  --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --motion-1: 120ms;
+  --motion-2: 200ms;
+  --motion-3: 320ms;
+}
+
+@keyframes ds-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ds-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ds-pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ds-drop {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- Pages ----
+   Each block at the top level of a page rises in as it is put on the page,
+   one after another. That covers a route change (the page is new) and data
+   arriving (the blocks replace "Loading…"), with no code in the pages.
+   Fill is "backwards" only: once it ends, no transform is left behind to
+   trap a fixed or sticky child. */
+.ds-app__main > * > * { animation: ds-rise 420ms var(--ease-out) backwards; }
+.ds-app__main > * > :nth-child(2) { animation-delay: 40ms; }
+.ds-app__main > * > :nth-child(3) { animation-delay: 80ms; }
+.ds-app__main > * > :nth-child(4) { animation-delay: 120ms; }
+.ds-app__main > * > :nth-child(5) { animation-delay: 160ms; }
+.ds-app__main > * > :nth-child(n + 6) { animation-delay: 200ms; }
+/* A loading line or a lone message is the whole page: it just fades. */
+.ds-app__main > p { animation: ds-fade var(--motion-3) var(--ease-out) backwards; }
+
+/* A tab's panel settles in when it opens; the strip's marker slides over. */
+.ds-tabpanel:not([hidden]) { animation: ds-rise var(--motion-3) var(--ease-out) backwards; }
+
+/* Things that appear in place: a message after a save, a form opened
+   inside a card, a confirmation row. */
+.nmbm-alert, .ds-inset { animation: ds-drop var(--motion-2) var(--ease-out) backwards; }
+
+/* ---- The side navigation ---- */
+.ds-app { transition: grid-template-columns var(--motion-3) var(--ease-in-out); }
+.ds-side__collapse .ds-side__icon { transition: transform var(--motion-3) var(--ease-in-out); }
+.ds-app.is-collapsed .ds-side__collapse .ds-side__icon { transform: rotate(180deg); }
+
+/* The lit page: one black-and-gold pill that glides between links. The
+   links sit above it; the active link keeps its text colours but drops its
+   own fill, which the pill now provides. */
+.ds-side__nav { position: relative; }
+.ds-side__nav .ds-side__section { position: relative; z-index: 1; }
+.ds-side__indicator {
+  position: absolute; left: 10px; right: 10px; top: 0; z-index: 0;
+  border-radius: var(--radius-md);
+  background: var(--nav-active-bg);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.18), 0 4px 12px -4px rgb(0 0 0 / 0.25);
+  pointer-events: none;
+}
+.ds-side__indicator.is-ready {
+  transition: transform var(--motion-3) var(--ease-out), height var(--motion-3) var(--ease-out), opacity var(--motion-2) var(--ease-out);
+}
+.ds-side__nav .ds-side__link.is-active { background: transparent; box-shadow: none; }
+.ds-side__link { transition: background-color var(--motion-1) var(--ease-out), color var(--motion-2) var(--ease-out); }
+.ds-side__link .ds-side__icon { transition: transform var(--motion-2) var(--ease-out); }
+.ds-side__link:hover:not(.is-active) .ds-side__icon { transform: translateX(1px) scale(1.06); }
+.ds-side__link:active:not(.is-active) { background: color-mix(in srgb, var(--ink) 9%, var(--surface)); }
+
+/* The account panel opens out of the person's name. */
+.ds-account-menu__panel { transform-origin: 0 100%; }
+.ds-account-menu__panel:not([hidden]) { animation: ds-pop var(--motion-2) var(--ease-pop) backwards; }
+
+/* The phone drawer slides; the page behind dims instead of blinking dark. */
+@media (max-width: 767px) {
+  .ds-side { transition: transform var(--motion-3) var(--ease-out), visibility 0s linear var(--motion-3) !important; }
+  .ds-app.is-drawer-open .ds-side { transition: transform var(--motion-3) var(--ease-out) !important; }
+  .ds-scrim { display: block; position: fixed; inset: 0; z-index: 55; background: rgb(0 0 0 / 0.4); opacity: 0; pointer-events: none; transition: opacity var(--motion-3) var(--ease-out); }
+  .ds-app.is-drawer-open .ds-scrim { opacity: 1; pointer-events: auto; }
+  .ds-app { transition: none; }
+  .ds-side__indicator { left: 10px; right: 10px; }
+}
+
+/* ---- Tabs ----
+   The gold rule under the open tab is one marker that slides from tab to
+   tab. Strips without the marker keep their own border. */
+.ds-tabs { position: relative; }
+.ds-tab { position: relative; border-radius: var(--radius-md) var(--radius-md) 0 0; transition: color var(--motion-2) var(--ease-out), background-color var(--motion-1) var(--ease-out); }
+.ds-tab:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.ds-tabs:has(.ds-tabs__indicator) .ds-tab[aria-selected="true"] { border-bottom-color: transparent; }
+.ds-tabs__indicator {
+  position: absolute; left: 0; bottom: 0; height: 2px; width: 0;
+  border-radius: 2px 2px 0 0; background: var(--gold); pointer-events: none;
+}
+.ds-tabs__indicator.is-ready { transition: transform var(--motion-3) var(--ease-out), width var(--motion-3) var(--ease-out); }
+[data-theme="high-contrast"] .ds-tabs__indicator { height: 3px; background: var(--ink); }
+
+/* ---- Buttons and controls ----
+   Hover lifts the edge a little; a press sinks and squeezes, then springs
+   back when let go. */
+.nmbm-btn { transition: background-color var(--motion-1) var(--ease-out), border-color var(--motion-1) var(--ease-out), box-shadow var(--motion-2) var(--ease-out), color var(--motion-1) var(--ease-out), transform var(--motion-2) var(--ease-pop); }
+.nmbm-btn:active:not(:disabled) { transform: translateY(1px) scale(0.97); transition-duration: 60ms; }
+.nmbm-btn--secondary:hover:not(:disabled), .nmbm-btn--danger:hover:not(:disabled) { box-shadow: 0 2px 6px -2px rgb(0 0 0 / 0.14); }
+.nmbm-btn--primary:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 4px 12px -4px color-mix(in srgb, var(--gold-dark) 70%, transparent); }
+.nmbm-btn--dark:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 4px 12px -4px rgb(0 0 0 / 0.4); }
+.ds-side__link:active, .ds-tab:active { transform: scale(0.98); }
+.ds-side__link, .ds-tab { transition-property: background-color, color, transform; }
+
+.nmbm-control { transition: border-color var(--motion-1) var(--ease-out), box-shadow var(--motion-2) var(--ease-out), background-color var(--motion-1) var(--ease-out); }
+input[type="checkbox"], input[type="radio"] { transition: transform var(--motion-1) var(--ease-pop); }
+input[type="checkbox"]:active, input[type="radio"]:active { transform: scale(0.88); }
+
+/* Focus rings grow in rather than snapping on. */
+:where(a, button, input, select, textarea, summary, [tabindex]) { transition-property: box-shadow, background-color, border-color, color, transform; transition-duration: var(--motion-1); }
+
+/* ---- Rows, cards and links ---- */
+.ds-queue-row, .ds-note-row { transition: background-color var(--motion-1) var(--ease-out); }
+.ds-queue-row__go { transition: transform var(--motion-2) var(--ease-out), color var(--motion-2) var(--ease-out); }
+.ds-queue-row:hover .ds-queue-row__go { transform: translateX(3px); color: var(--ink); }
+.ds-list > li, .ds-table tbody tr { transition: background-color var(--motion-1) var(--ease-out); }
+a.nmbm-card, .nmbm-card.is-link, a.ds-stat { transition: box-shadow var(--motion-2) var(--ease-out), transform var(--motion-2) var(--ease-out), border-color var(--motion-2) var(--ease-out); }
+a.ds-stat:active, a.nmbm-card:active { transform: translateY(0) scale(0.99); transition-duration: 60ms; }
+a.ds-stat::before { transition: opacity var(--motion-2) var(--ease-out), transform var(--motion-3) var(--ease-out); transform: scaleX(0.4); }
+a.ds-stat:hover::before { transform: none; }
+
+/* Links in text draw their underline in from the left. */
+.ds-link { text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); transition: text-decoration-color var(--motion-2) var(--ease-out), color var(--motion-1); }
+.ds-link:hover { text-decoration-color: currentColor; }
+
+/* ---- Disclosures and dialogs ---- */
+/* A <details> opens to its height instead of jumping (where the browser
+   can animate to "auto"; elsewhere it opens as before). */
+:root { interpolate-size: allow-keywords; }
+details::details-content { block-size: 0; overflow: clip; transition: block-size var(--motion-3) var(--ease-out), content-visibility var(--motion-3) allow-discrete; }
+details[open]::details-content { block-size: auto; }
+summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-sm); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform var(--motion-2) var(--ease-out); margin-right: 2px; }
+details[open] > summary::before { transform: rotate(45deg) translate(-1px, -1px); }
+
+.ds-dialog[open] { animation: ds-pop var(--motion-3) var(--ease-pop); }
+.ds-dialog[open]::backdrop { animation: ds-fade var(--motion-3) var(--ease-out); }
+
+/* ---- Still, when asked ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, *::backdrop {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
+  .nmbm-btn:active:not(:disabled), .ds-side__link:active, .ds-tab:active, a.ds-stat:active, a.nmbm-card:active { transform: none; }
+  .ds-side__link:hover .ds-side__icon { transform: none; }
+}
+@media print {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .ds-side__indicator, .ds-tabs__indicator { display: none; }
+}
+
+/* Sign-in and the holding pages: the same paper canvas as the app, and
+   the logo then the card settle in once on load. */
+.ds-standalone { background: var(--app-canvas); }
+.ds-standalone main > *, .ds-standalone > :not(main) { animation: ds-rise 520ms var(--ease-out) backwards; }
+.ds-standalone main > :nth-child(2) { animation-delay: 80ms; }
+.ds-standalone main > :nth-child(3) { animation-delay: 160ms; }
+.ds-standalone .ds-google { transition: background-color var(--motion-1), box-shadow var(--motion-2) var(--ease-out), transform var(--motion-2) var(--ease-pop); }
+.ds-standalone .ds-google:hover { box-shadow: 0 2px 8px -2px rgb(0 0 0 / 0.16); }
+.ds-standalone .ds-google:active { transform: scale(0.98); transition-duration: 60ms; }
