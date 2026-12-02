@@ -38,7 +38,7 @@ export default function FormsPage() {
   if (!forms) return <p className="text-sm text-ds-muted">Loading…</p>;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ds-display">Forms</h1>
         {!creating && (

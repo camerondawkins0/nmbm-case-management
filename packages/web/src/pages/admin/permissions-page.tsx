@@ -114,7 +114,7 @@ export default function PermissionsPage() {
   const filtersOn = Boolean(search || area || onlyHeld || onlyChanged || onlyDiffer);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="max-w-6xl">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">Permissions</h1>

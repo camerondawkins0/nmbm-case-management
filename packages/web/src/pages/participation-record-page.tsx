@@ -40,7 +40,7 @@ export default function ParticipationRecordPage() {
   }[record.outcome];
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="max-w-2xl">
       <div className="mb-4 flex justify-end print:hidden">
         <button
           onClick={() => window.print()}

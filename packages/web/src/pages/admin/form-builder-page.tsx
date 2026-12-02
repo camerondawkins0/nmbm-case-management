@@ -144,7 +144,7 @@ export default function FormBuilderPage() {
   const visible = visibleQuestionIds(ordered, previewAnswers);
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <Link to="/admin/forms" className="text-sm text-ds-muted underline-offset-2 hover:underline">
         ← Forms
       </Link>

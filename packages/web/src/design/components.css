@@ -348,3 +348,116 @@ textarea.nmbm-control { resize: vertical; min-height: 80px; }
 .ds-dialog__body { overflow-y: auto; min-height: 3em; }
 .ds-dialog__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 [data-theme="high-contrast"] .ds-dialog { border-width: 2px; border-color: var(--ink); }
+
+/* ---- Depth: canvas, raised surfaces, and one left edge ----
+   Everything used to sit white on white behind a hairline, so a list, a
+   card and the page were the same plane and the eye had nothing to rank.
+   Now the work area is a warm paper canvas, anything you act on is a
+   raised white surface with a soft shadow, and the side navigation stays
+   on the plain surface beside it. The canvas is mixed from the theme's
+   own tokens (a touch of ink, then of gold), so it lands just under the
+   raised surface in light and in dark alike; high contrast keeps the
+   plain surface and lets borders do the work. */
+:root, [data-theme="light"] {
+  --app-canvas: color-mix(in srgb, var(--gold) 7%, color-mix(in srgb, var(--ink) 3%, var(--surface)));
+  --app-line: color-mix(in srgb, var(--ink) 9%, var(--surface-raised));
+  --app-raise: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 6px -1px rgb(60 45 10 / 0.06);
+  --app-raise-hover: 0 2px 4px rgb(0 0 0 / 0.05), 0 8px 20px -6px rgb(60 45 10 / 0.14);
+}
+[data-theme="dark"] {
+  --app-canvas: color-mix(in srgb, var(--gold) 4%, var(--surface));
+  --app-line: color-mix(in srgb, var(--ink) 12%, var(--surface-raised));
+  --app-raise: 0 0 0 1px rgb(255 255 255 / 0.02), 0 2px 8px rgb(0 0 0 / 0.5);
+  --app-raise-hover: 0 0 0 1px rgb(255 255 255 / 0.05), 0 10px 24px rgb(0 0 0 / 0.6);
+}
+[data-theme="high-contrast"] {
+  --app-canvas: var(--surface);
+  --app-line: var(--border);
+  --app-raise: none;
+  --app-raise-hover: none;
+}
+@media print { :root { --app-canvas: #ffffff; --app-raise: none; --app-raise-hover: none; } }
+
+/* The work area is the canvas; the side navigation is the frame. */
+html, body, .ds-app { background: var(--app-canvas); }
+.ds-side { background: var(--surface); border-right-color: var(--app-line); }
+.ds-app__main { padding: var(--space-10) var(--space-10) var(--space-16); }
+
+/* Raised surfaces: the things you open, read and act on. */
+.nmbm-card, .ds-list, .nmbm-table-wrap, .ds-panel { border-color: var(--app-line); background: var(--surface-raised); box-shadow: var(--app-raise); }
+.ds-row { border-color: var(--app-line); background: var(--surface-raised); box-shadow: var(--app-raise); }
+.ds-list > * + * { border-top-color: var(--app-line); }
+/* A row inside a card is part of it, not a second card on top. */
+.nmbm-card .ds-row, .nmbm-card .ds-list { box-shadow: none; }
+.nmbm-card .ds-row { background: color-mix(in srgb, var(--surface-subtle) 55%, var(--surface-raised)); border-color: transparent; }
+.ds-inset { background: color-mix(in srgb, var(--surface-subtle) 70%, var(--surface-raised)); }
+
+/* A row that holds a link answers the pointer as a whole. */
+.ds-list > li { transition: background-color .12s; }
+.ds-list > li:has(a):hover { background: color-mix(in srgb, var(--gold) 6%, var(--surface-raised)); }
+
+/* Page and section headings: one size step more between them, so a page
+   reads title, then groups, then rows. */
+.ds-display { font-size: 32px; line-height: 38px; letter-spacing: -0.015em; }
+.ds-app__main h2.ds-section-heading { font-size: 16px; line-height: 22px; }
+/* How many are in a group, as a small count beside its heading. */
+.ds-count { display: inline-grid; place-items: center; min-width: 22px; height: 20px; margin-left: var(--space-2); padding: 0 6px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--ink) 8%, var(--surface-raised)); color: var(--ink-secondary); font: 600 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; vertical-align: 2px; }
+.ds-count--alert { background: var(--state-alert-bg); color: var(--state-alert); }
+.ds-count--warn { background: var(--state-warn-bg); color: var(--state-warn); }
+[data-theme="high-contrast"] .ds-count { box-shadow: inset 0 0 0 1px currentColor; }
+
+/* Figures across the top of a page: what the page is about, in numbers. */
+.ds-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-3); }
+.ds-stat { position: relative; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4) var(--space-5); border: 1px solid var(--app-line); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--app-raise); color: var(--ink); text-decoration: none; transition: box-shadow .15s, transform .15s, border-color .15s; }
+.ds-stat__label { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--ink-secondary); }
+.ds-stat__value { font-family: var(--font-serif); font-size: 30px; line-height: 34px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.ds-stat__note { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.ds-stat--alert .ds-stat__value { color: var(--state-alert); }
+.ds-stat--warn { border-color: color-mix(in srgb, var(--state-warn) 35%, var(--app-line)); }
+.ds-stat--warn .ds-stat__value { color: var(--state-warn); }
+/* The gold rule marks a figure you can open. */
+a.ds-stat::before { content: ""; position: absolute; left: var(--space-5); right: var(--space-5); top: -1px; height: 2px; border-radius: 0 0 2px 2px; background: var(--gold); opacity: 0; transition: opacity .15s; }
+a.ds-stat:hover { transform: translateY(-2px); box-shadow: var(--app-raise-hover); border-color: color-mix(in srgb, var(--gold) 45%, var(--app-line)); }
+a.ds-stat:hover::before { opacity: 1; }
+a.ds-stat:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+[data-theme="high-contrast"] a.ds-stat:hover { text-decoration: underline; transform: none; }
+
+/* A table on a raised panel: header band, row hover, the first column
+   flush with the panel's padding. */
+.ds-panel { border: 1px solid var(--app-line); border-radius: var(--radius-lg); overflow: hidden; }
+.ds-panel__scroll { overflow-x: auto; }
+.ds-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+.ds-table th { padding: 10px var(--space-4); text-align: left; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); background: color-mix(in srgb, var(--surface-subtle) 60%, var(--surface-raised)); border-bottom: 1px solid var(--app-line); white-space: nowrap; }
+.ds-table td { padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); vertical-align: middle; }
+.ds-table tbody tr:last-child td { border-bottom: 0; }
+.ds-table tbody tr { transition: background-color .12s; }
+.ds-table tbody tr:hover { background: color-mix(in srgb, var(--gold) 6%, var(--surface-raised)); }
+.ds-panel__empty { padding: var(--space-8) var(--space-4); text-align: center; font-size: 14px; color: var(--ink-muted); }
+
+/* Side navigation: the active page keeps the system's black and gold,
+   lifted a little so it reads as a control and not a stripe. */
+.ds-side__link { transition: background-color .12s, color .12s; }
+.ds-side__link.is-active { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.18); }
+.ds-side__link.is-active .ds-side__icon { color: var(--nav-active-text); }
+.ds-side__foot { border-top-color: var(--app-line); }
+.ds-topbar { background: var(--surface) !important; border-bottom-color: var(--app-line) !important; }
+
+/* Tabs on the canvas: the selected one is marked in gold, the system's
+   accent, under ink text. */
+.ds-tabs { border-bottom-color: var(--app-line); }
+.ds-tab[aria-selected="true"], .ds-tab.is-active { border-bottom-color: var(--gold); }
+[data-theme="high-contrast"] .ds-tab[aria-selected="true"] { border-bottom-color: var(--ink); }
+
+/* Cards that open something answer the pointer. */
+a.nmbm-card, .nmbm-card.is-link { transition: box-shadow .15s, transform .15s; }
+a.nmbm-card:hover, .nmbm-card.is-link:hover { transform: translateY(-2px); box-shadow: var(--app-raise-hover); }
+
+/* Phone: the canvas keeps its gutter tighter. */
+@media (max-width: 767px) {
+  .ds-app__main { padding: var(--space-6) var(--space-4) var(--space-12); }
+  .ds-display { font-size: 26px; line-height: 32px; }
+  .ds-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-stat { padding: var(--space-3) var(--space-4); }
+  .ds-stat__value { font-size: 26px; line-height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { .ds-stat, a.nmbm-card { transition: none; } a.ds-stat:hover, a.nmbm-card:hover { transform: none; } }

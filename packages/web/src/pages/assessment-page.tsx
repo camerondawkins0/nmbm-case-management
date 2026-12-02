@@ -125,7 +125,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
   const name = participant ? `${participant.firstName} ${participant.lastName}` : "";
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <div className="print:hidden">
         <Link
           to={`/participants/${assessment.participantId}?tab=forms`}

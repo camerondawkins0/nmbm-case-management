@@ -63,7 +63,7 @@ export default function NoteReviewPage() {
   if (!notes) return <p className="text-sm text-ds-muted">Loading…</p>;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <h1 className="ds-display">Notes awaiting review</h1>
       <p className="mt-1 text-sm text-ds-muted">
         {notes.length === 0
@@ -148,7 +148,7 @@ export function CaseManagerNotesPage() {
   const heading = name ?? (caseManagerId === NO_CASE_MANAGER ? NO_CASE_MANAGER_NAME : "This case manager");
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="max-w-4xl">
       <Link to="/notes/review" className="ds-link text-sm">
         ← All case managers
       </Link>

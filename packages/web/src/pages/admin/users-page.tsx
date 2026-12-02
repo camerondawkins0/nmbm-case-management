@@ -39,7 +39,7 @@ export default function AdminUsersPage() {
   if (!users) return <p className="text-sm text-ds-muted">Loading…</p>;
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="max-w-4xl">
       <h1 className="ds-display">Staff and roles</h1>
       <p className="mt-1 text-sm text-ds-muted">
         Accounts are created the first time someone signs in with Google. Roles decide what

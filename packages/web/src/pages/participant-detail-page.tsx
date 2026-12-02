@@ -106,7 +106,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   }
 
   return (
-    <div className="ds-record mx-auto max-w-6xl">
+    <div className="ds-record max-w-6xl">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">
