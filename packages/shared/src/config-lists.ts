@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CONSENT_TYPES, CONTACT_RESULTS } from "./enums.js";
+import { EXIT_OUTCOME_COUNTS } from "./interim-housing.js";
 
 // The lists other pages offer as choices, kept by NMBM's administrator
 // rather than in code: what a contact was for, what a client is referred
@@ -37,6 +38,32 @@ export const CONFIG_LISTS = {
     description: "The signed forms NMBM keeps on file. Each counts as one kind of consent; a release of information is what lets a referral go out.",
     usedOn: "Record a signed form",
   },
+  // Interim housing: the placement dropdowns, and how a stay ended.
+  housing_agreements: {
+    label: "Housing agreements",
+    item: "agreement",
+    description: "What a resident is housed under. Chosen when somebody is placed in a bed.",
+    usedOn: "Place somebody in a bed",
+  },
+  housing_referral_sources: {
+    label: "Housing referral sources",
+    item: "source",
+    description: "Where a placement came from.",
+    usedOn: "Place somebody in a bed",
+  },
+  housing_target_populations: {
+    label: "Housing target populations",
+    item: "population",
+    description: "Which group a placement counts toward.",
+    usedOn: "Place somebody in a bed",
+  },
+  housing_exit_outcomes: {
+    label: "Housing exit outcomes",
+    item: "outcome",
+    description:
+      "Where a resident went when they left. What each counts as is what the quarterly rates are summed over, so an outcome that counts as nothing counts toward nothing.",
+    usedOn: "Record a resident's exit",
+  },
 } as const;
 
 export type ConfigListKey = keyof typeof CONFIG_LISTS;
@@ -44,19 +71,24 @@ export const CONFIG_LIST_KEYS = Object.keys(CONFIG_LISTS) as ConfigListKey[];
 export const isConfigListKey = (v: string): v is ConfigListKey => v in CONFIG_LISTS;
 
 // What can be written about an item. A consent form says which kind of
-// consent it is; nothing else does.
+// consent it is, and a housing exit outcome what it counts as; nothing
+// else has either.
 const label = z.string().trim().min(1, "Give it a name").max(120, "Keep the name under 120 characters");
 const description = z.string().trim().max(300, "Keep the description under 300 characters").nullish();
+
+// Housing exit outcomes only: what the outcome counts as in the figures.
+const exitCounts = z.array(z.enum(EXIT_OUTCOME_COUNTS)).max(EXIT_OUTCOME_COUNTS.length).nullish();
 
 export const configItemCreateSchema = z.object({
   label,
   description,
   consentType: z.enum(CONSENT_TYPES).nullish(),
+  exitCounts,
 });
 export type ConfigItemCreate = z.infer<typeof configItemCreateSchema>;
 
 export const configItemUpdateSchema = z
-  .object({ label: label.optional(), description, consentType: z.enum(CONSENT_TYPES).nullish() })
+  .object({ label: label.optional(), description, consentType: z.enum(CONSENT_TYPES).nullish(), exitCounts })
   .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to change");
 export type ConfigItemUpdate = z.infer<typeof configItemUpdateSchema>;
 

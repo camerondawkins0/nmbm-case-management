@@ -259,6 +259,11 @@ holding a caseload.
 - Lists that drive a rule stay in code: payers, closure reasons, kinds of
   consent, referral sources, follow-up outcomes, and the housing
   Community Supports lists. Settings shows them read-only, with why.
+- The interim housing lists (agreements, referral sources, target
+  populations, exit outcomes) are NMBM's. An exit outcome carries what
+  it counts as in the figures, set alongside it, so the rule reads the
+  flag and NMBM keep the words. A change to the flags is audited with
+  before and after.
 
 ## Every date is Long Beach's day
 
@@ -680,6 +685,51 @@ reported and later billed. So:
 - The service-log CSV carries what was done and for how long, not the
   free-text note (minimum necessary); it covers only clients the
   exporter can see and is audited with its dates and row count.
+
+## Interim housing: who is in which bed, derived from placements
+
+The bed board, ported from the WSL system and kept beside the Community
+Supports work (Cameron chose this; they are different things: a bed NMBM
+runs, versus housing a plan pays for elsewhere). The rules:
+
+- **Occupancy is never stored.** A bed is taken when an unvoided
+  placement covers today (entry on or before, exit after or open). The
+  exit day is free, so one person can leave and the next arrive the same
+  day. A bed out of service is a dated outage, so a month's bed count is
+  worked out, with a hand-set override in the month note for a month
+  that can't be rebuilt.
+- **No two placements overlap on a bed, and nobody has two at once.**
+  Checked against every unvoided placement (terminated ones too) with the
+  bed row locked, and backed by partial unique indexes on open
+  placements, so two staff placing at once can't both win. A clash
+  message never names who is in the bed: the person placing may not be
+  allowed to know.
+- **A placement is a client with an open enrollment**, placed by someone
+  who could write to their record. The board shows a client off the
+  viewer's caseload as a taken bed with no name (`hidden`), and lists
+  and the CSV leave them out and say how many (`notShown`). An id the
+  viewer can't see answers exactly as one that doesn't exist.
+- **Rent is what the resident agreed to.** A new placement takes the
+  room's rate unless one is given (an explicit empty stays empty); a
+  later change to the room's rate leaves current residents alone.
+  Changes to a resident's rent are audited with both amounts.
+- **Reviews (90 and 180 days after entry) and calls (30, 60 and 90 days
+  after exit) are derived from the dates**, so correcting an entry date
+  moves every due date. What was done is a row, one live one per
+  milestone. A review that never fell due before the exit drops off;
+  one done, or due while they were there, stays.
+- **An exit outcome is NMBM's** (Settings, Housing lists), and what it
+  counts as in the quarterly figures (positive housing, employment,
+  institution, family reunification) is a flag on the outcome, never a
+  match on its name: the spreadsheet WSL replaced compared against the
+  words "Permanent Housing", so renaming the option zeroed the figure.
+  Until an administrator adds outcomes, an exit can't be recorded.
+- A house, room or bed is retired, not deleted, and not while someone
+  is in it. Placements, outages, reviews and calls are voided with a
+  reason.
+- The placements CSV goes through `lib/csv.ts`, leaves out the notes,
+  covers only clients the exporter can see, and is audited with its
+  dates and row count.
 
 ## Money is a string end to end
 

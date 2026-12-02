@@ -260,6 +260,25 @@ the same thing when M23 work starts.
     housing assessment, in the form builder, so it's NMBM's wording.
   - *Renewals.* Flagged 30 days before an authorization ends (a setting,
     0–90).
+- **Interim housing (the bed board) — built from the WSL system, to
+  confirm with NMBM.**
+  - *The house.* Does NMBM run a house of its own, and what are its
+    rooms, beds and rents? Nothing is set up until an administrator adds
+    it on the Rooms and beds tab (the demo uses an invented "Example
+    House").
+  - *Reviews and calls.* Built with WSL's 90-day and 6-month reviews in
+    a stay and calls 30, 60 and 90 days after leaving. Are those NMBM's?
+    Each is one constant.
+  - *Exit outcomes.* Empty until NMBM add them in Settings, and an exit
+    can't be recorded until they do. Which outcomes, and what does each
+    count as (positive housing, employment, institution, family
+    reunification)?
+  - *Who places.* Case managers place their own clients; the Program
+    Manager and Clinical Director can do everything; the system
+    administrator sets up rooms. Right?
+  - *Reporting.* WSL's KPI tab (quarterly bed nights, outcomes) isn't
+    ported; what funder report, if any, should it feed? The placements
+    CSV stands in until then.
 - **M1** — "Clients" vs. "cases" as the record name — still needs one
   answer.
 - **M3** — What has to be known before intake can proceed, and which of

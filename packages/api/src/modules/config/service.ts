@@ -4,7 +4,9 @@ import { and, asc, count, eq, isNull, max, sql } from "drizzle-orm";
 import {
   CONFIG_LISTS,
   CONSENT_TYPE_LABELS,
+  EXIT_OUTCOME_COUNT_LABELS,
   isConfigListKey,
+  type ExitOutcomeCount,
   type ConfigItemCreate,
   type ConfigItemUpdate,
   type ConfigListKey,
@@ -31,6 +33,7 @@ const itemColumns = {
   label: configListItems.label,
   description: configListItems.description,
   consentType: configListItems.consentType,
+  exitCounts: configListItems.exitCounts,
   sortOrder: configListItems.sortOrder,
   retiredAt: configListItems.retiredAt,
 };
@@ -58,6 +61,8 @@ export async function adminView(db: Db) {
       // table, and a bare "id" there is the note's, not the item's.
       notesUsing: sql<number>`(select count(*)::int from "notes" n where n.service_id = "config_list_items"."id")`,
       templatesUsing: sql<number>`(select count(*)::int from "note_templates" t where t.service_id = "config_list_items"."id" and t.retired_at is null)`,
+      // Interim housing lists: how many stays name the item.
+      staysUsing: sql<number>`(select count(*)::int from "housing_stays" s where s.voided_at is null and "config_list_items"."id" in (s.agreement_id, s.referral_source_id, s.target_population_id, s.exit_outcome_id))`,
     })
     .from(configListItems)
     .orderBy(asc(configListItems.sortOrder), asc(configListItems.createdAt));
@@ -82,12 +87,27 @@ function consentTypeFor(key: ConfigListKey, given: string | null | undefined, cu
   return value as ConfigItemCreate["consentType"] | null;
 }
 
+// A housing exit outcome says what it counts as in the figures, possibly
+// nothing (an empty list); nothing else says anything. The database checks
+// the same.
+function exitCountsFor(key: ConfigListKey, given: ExitOutcomeCount[] | null | undefined, current?: string[] | null) {
+  if (key !== "housing_exit_outcomes") {
+    if (given && given.length > 0) throw unprocessable("Only a housing exit outcome counts as something");
+    return null;
+  }
+  const value = given === undefined || given === null ? current ?? [] : given;
+  return [...new Set(value)] as ExitOutcomeCount[];
+}
+const countsWords = (c: string[]) =>
+  c.length === 0 ? "counts as nothing" : `counts as ${c.map((x) => EXIT_OUTCOME_COUNT_LABELS[x as ExitOutcomeCount].toLowerCase()).join(", ")}`;
+
 const taken = (key: ConfigListKey, label: string) =>
   conflict(`There's already ${article(CONFIG_LISTS[key].item)} ${CONFIG_LISTS[key].item} called "${label}" in ${CONFIG_LISTS[key].label.toLowerCase()}`);
 const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
 
 export async function addItem(db: Db, key: ConfigListKey, input: ConfigItemCreate, actorId: string) {
   const consentType = consentTypeFor(key, input.consentType);
+  const exitCounts = exitCountsFor(key, input.exitCounts);
   // New items go to the bottom, where an administrator adding one expects it.
   const [{ last }] = await db
     .select({ last: max(configListItems.sortOrder) })
@@ -101,6 +121,7 @@ export async function addItem(db: Db, key: ConfigListKey, input: ConfigItemCreat
         label: input.label,
         description: input.description || null,
         consentType,
+        exitCounts,
         sortOrder: (last ?? 0) + 1,
         createdById: actorId,
       })
@@ -110,7 +131,7 @@ export async function addItem(db: Db, key: ConfigListKey, input: ConfigItemCreat
       action: "config.item_added",
       entityType: "config_list_item",
       entityId: row.id,
-      detail: `${CONFIG_LISTS[key].label}: "${row.label}"${consentType ? ` (${CONSENT_TYPE_LABELS[consentType]})` : ""}`,
+      detail: `${CONFIG_LISTS[key].label}: "${row.label}"${consentType ? ` (${CONSENT_TYPE_LABELS[consentType]})` : ""}${exitCounts ? ` (${countsWords(exitCounts)})` : ""}`,
     });
     return row;
   } catch (e) {
@@ -124,10 +145,16 @@ export async function updateItem(db: Db, id: string, input: ConfigItemUpdate, ac
   const key = assertListKey(item.listKey);
   if (item.retiredAt) throw conflict("This item is retired. Restore it before changing it.");
   const consentType = consentTypeFor(key, input.consentType, item.consentType);
+  const exitCounts = exitCountsFor(key, input.exitCounts, item.exitCounts);
   const changes: string[] = [];
   if (input.label !== undefined && input.label !== item.label) changes.push(`renamed "${item.label}" to "${input.label}"`);
   if (input.description !== undefined && (input.description || null) !== item.description) changes.push("description changed");
   if (consentType !== item.consentType && consentType) changes.push(`now ${CONSENT_TYPE_LABELS[consentType]}`);
+  // What an outcome counts as changes the figures, so the trail says what
+  // it was as well as what it is.
+  if (exitCounts && [...exitCounts].sort().join() !== [...(item.exitCounts ?? [])].sort().join()) {
+    changes.push(`was ${countsWords(item.exitCounts ?? [])}, now ${countsWords(exitCounts)}`);
+  }
   if (changes.length === 0) return item;
   try {
     const [row] = await db
@@ -136,6 +163,7 @@ export async function updateItem(db: Db, id: string, input: ConfigItemUpdate, ac
         ...(input.label !== undefined ? { label: input.label } : {}),
         ...(input.description !== undefined ? { description: input.description || null } : {}),
         consentType,
+        exitCounts,
         updatedById: actorId,
         updatedAt: new Date(),
       })

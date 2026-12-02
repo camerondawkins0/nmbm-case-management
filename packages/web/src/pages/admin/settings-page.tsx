@@ -23,12 +23,13 @@ const CONFIG_TABS = [
   { id: "note-templates", label: "Note templates" },
   { id: "referrals", label: "Referrals" },
   { id: "consent-forms", label: "Consent forms" },
+  { id: "housing", label: "Housing lists" },
   { id: "fixed", label: "Set by the system" },
 ] as const;
 
 // Where NMBM's administrator configures the rest of the system: the limits
 // below, and the lists the other pages offer (note services and templates,
-// referral services and partners, consent forms), with the lists the
+// referral services and partners, consent forms, the housing lists), with the lists the
 // system's rules fix shown alongside, read-only.
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
@@ -98,6 +99,13 @@ export default function SettingsPage() {
       </TabPanel>
       <TabPanel id="consent-forms" active={tab} idPrefix="config">
         <ListEditor listKey="consent_forms" list={config.lists.consent_forms} onChanged={loadConfig} />
+      </TabPanel>
+      <TabPanel id="housing" active={tab} idPrefix="config">
+        <div className="flex flex-col gap-4">
+          {(["housing_exit_outcomes", "housing_agreements", "housing_referral_sources", "housing_target_populations"] as const).map((key) => (
+            <ListEditor key={key} listKey={key} list={config.lists[key]} onChanged={loadConfig} />
+          ))}
+        </div>
       </TabPanel>
       <TabPanel id="fixed" active={tab} idPrefix="config">
         <FixedLists />

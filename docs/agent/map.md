@@ -37,7 +37,7 @@ splits out `audit.ts` for the same reason.
 
 ## API routes
 
-117 routes across 18 modules, plus five on the auth plugin and two on the
+156 routes across 20 modules, plus five on the auth plugin and two on the
 local storage stand-in. Every route outside `PUBLIC_BY_DESIGN` carries
 an `authorize()` or `authorizeAny()` preHandler, and the permission it
 requires is named in the file. `test/routes-authorized.test.ts` reads
@@ -60,8 +60,9 @@ the source and fails on any route that has neither — see testing.md.
 | `documents` | `GET /api/participants/:id/documents`, `POST /api/participants/:id/documents` (returns a signed upload link), `POST /api/documents/:id/confirm`, `GET /api/documents/:id/download-url`, `POST /api/documents/:id/void` |
 | `follow-ups` | `GET /api/follow-ups` (QA's queue), `POST /api/follow-ups` (record a call), `GET /api/follow-ups/re-enrollment-requests` |
 | `dashboard` | `GET /api/dashboard` |
-| `config` | The lists other pages offer, kept by the administrator (`CONFIG_LISTS` in `@nmbm/shared`: note services, referral services, partner agencies, consent forms) and note templates. Read: `GET /api/config/lists` (any form-filler), `GET /api/note-templates` (note writers). Admin (`admin.settings.manage`): `GET /api/admin/config`, `POST /api/admin/config/lists/:list/items`, `PUT /api/admin/config/lists/:list/order`, `PATCH /api/admin/config/items/:id`, `POST /api/admin/config/items/:id/retire`, `…/restore`; templates `POST /api/admin/note-templates`, `PUT /api/admin/note-templates/order`, `PATCH /api/admin/note-templates/:id`, `…/retire`, `…/restore` |
+| `config` | The lists other pages offer, kept by the administrator (`CONFIG_LISTS` in `@nmbm/shared`: note services, referral services, partner agencies, consent forms, and the four interim housing lists — exit outcomes carry `exit_counts`, what each counts as in the figures) and note templates. Read: `GET /api/config/lists` (any form-filler, and `housing.beds.manage`), `GET /api/note-templates` (note writers). Admin (`admin.settings.manage`): `GET /api/admin/config`, `POST /api/admin/config/lists/:list/items`, `PUT /api/admin/config/lists/:list/order`, `PATCH /api/admin/config/items/:id`, `POST /api/admin/config/items/:id/retire`, `…/restore`; templates `POST /api/admin/note-templates`, `PUT /api/admin/note-templates/order`, `PATCH /api/admin/note-templates/:id`, `…/retire`, `…/restore` |
 | `housing` | Read: `GET /api/participants/:id/housing`, `GET /api/housing/overview`. Situation: `POST /api/participants/:id/housing-statuses`, `POST /api/housing-statuses/:id/void`. Authorizations: `POST /api/participants/:id/cs-authorizations`, `POST /api/cs-authorizations/:id/decision`, `…/end`, `…/void`. Work: `POST /api/participants/:id/housing-services`, `POST /api/housing-services/:id/void`. Homes: `POST /api/participants/:id/tenancies`, `POST /api/tenancies/:id/move-out`, `…/void`. Deposits: `POST /api/participants/:id/housing-deposits`, `POST /api/housing-deposits/:id/decision`, `…/paid`, `…/void`. `POST /api/housing/service-export` (CSV, audited) |
+| `interim-housing` | The bed board (`housing.beds.view` to read). Read: `GET /api/housing/sites`, `GET /api/housing/sites/:id/board` (beds, who is in each — a client off the viewer's caseload shows as taken, unnamed — and the reviews and calls due), `…/placements` (with `notShown`), `…/utilization` (monthly and quarterly), `…/setup`, `GET /api/housing/placements/:id`; on a record, `GET /api/participants/:id/housing-placements`. Placements (`housing.beds.manage`, and the client on the caller's caseload): `POST /api/housing/placements`, `PATCH /api/housing/placements/:id` (rent, details, hold), `…/exit`, `…/move`, `…/void`. Reviews and calls (`housing.beds.follow_up`): `POST /api/housing/placements/:id/reviews`, `…/follow-ups`, `POST /api/housing/placement-reviews/:id/void`, `POST /api/housing/placement-follow-ups/:id/void`. `POST /api/housing/placements-export` (`housing.export`, CSV, audited). Setup (`housing.beds.configure`): `POST /api/housing/sites`, `PATCH /api/housing/sites/:id`, `POST /api/housing/rooms`, `PATCH /api/housing/rooms/:id`, `POST /api/housing/rooms/:id/beds`, `PATCH /api/housing/beds/:id`, `POST /api/housing/beds/:id/outages`, `POST /api/housing/outages/:id/end`, `…/void`, `PUT /api/housing/month-notes` |
 | `admin` | `GET /api/admin/users`, `GET /api/admin/roles`, `POST /api/admin/users/:id/roles`, `DELETE /api/admin/users/:id/roles/:roleCode`, `POST /api/admin/users/:id/deactivate`, `POST /api/admin/users/:id/reactivate`, `GET /api/admin/audit`, `GET /api/admin/settings`, `PUT /api/admin/settings/:key`, `GET /api/admin/permissions`, `PUT /api/admin/roles/:role/permissions/:permission`, `POST /api/admin/roles`, `PATCH /api/admin/roles/:role`, `POST /api/admin/roles/:role/retire` (`admin/permissions.ts`) |
 | `feedback` | `POST /api/feedback`, `GET /api/feedback/mine`, `GET /api/feedback`, `PATCH /api/feedback/:id/status` |
 | `plugins/auth.ts` | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout`, and in non-production with `ALLOW_DEV_LOGIN` only: `GET /auth/dev-login`, `GET /auth/dev-login/accounts` |
@@ -120,13 +121,13 @@ first is behind the session check.
 | `/notes/review/:caseManagerId` | `note-review-page.tsx` (`CaseManagerNotesPage`) | One case manager's notes (`none` for closed cases), a row each; a row opens the note in a dialog to approve or return (the reason box appears on Return), and the dialog moves on to the next note after each decision |
 | `/care-plans/review` | `care-plan-review-page.tsx` | The same, for care plans |
 | `/programs` | `programs-page.tsx` | Programs and their cohorts; for `programs.manage`, new program and add a cohort |
-| `/housing` | `housing-page.tsx` | Housing across the caseload: authorizations awaiting a decision or ending soon, deposits to approve or pay, authorized clients with no situation recorded, recent move-ins; the service-log CSV for `housing.export` |
+| `/housing` | `housing-page.tsx` | In tabs (`?tab=`): the interim housing bed board (by default), Placements (list and CSV), Utilization (monthly and quarterly, with month notes), Rooms and beds (setup, outages); then Community Supports — housing across the caseload: authorizations awaiting a decision or ending soon, deposits to approve or pay, authorized clients with no situation recorded, recent move-ins; the service-log CSV for `housing.export` |
 | `/follow-ups` | `follow-ups-page.tsx` | M12: QA's call queue, and who asked to come back (intake sees only the latter) |
 | `/cohorts/:id` | `cohort-page.tsx` | The M14 grid — sessions across, people down — and the take-attendance panel; flags anyone whose NMBM services have ended. For `programs.manage` (`components/cohort-setup.tsx`): start / complete / cancel / reopen, add class dates, enroll by search, withdraw with a reason |
 | `/enrollments/:id/participation` | `participation-record-page.tsx` | The printable proof a probation officer receives |
 | `/admin/users` | `admin/users-page.tsx` | Staff, roles, deactivation |
 | `/admin/permissions` | `admin/permissions-page.tsx` | What each role can do, one role at a time or compared; search, area and changes-only filters; new, renamed and retired custom roles. Gold dot = differs from the default |
-| `/admin/settings` | `admin/settings-page.tsx`, `admin/config-panels.tsx` | Where the rest of the system is configured, in tabs (`?tab=`): Limits (the numeric settings, each locked until Edit and confirmed before saving), Note services, Note templates, Referrals (partners and services), Consent forms, and Set by the system (the lists rules depend on, read-only, with why) |
+| `/admin/settings` | `admin/settings-page.tsx`, `admin/config-panels.tsx` | Where the rest of the system is configured, in tabs (`?tab=`): Limits (the numeric settings, each locked until Edit and confirmed before saving), Note services, Note templates, Referrals (partners and services), Consent forms, Housing lists (exit outcomes with what each counts as, agreements, referral sources, target populations), and Set by the system (the lists rules depend on, read-only, with why) |
 | `/feedback` | `feedback-page.tsx` | Report an issue |
 | `/admin/forms` | `admin/forms-page.tsx` | NMBM's forms: which exist, which version is live |
 | `/admin/forms/:id` | `admin/form-builder-page.tsx` | Build a draft — questions, options, sections, show-if rules — preview it, publish it; past versions read-only |
@@ -173,7 +174,7 @@ module layout. `enums.ts` wraps `as const` arrays from `@nmbm/shared` in
 `pgEnum`, so an enum is declared once and used in both places — same
 convention as the WSL system this was adapted from.
 
-38 tables and one view:
+46 tables and one view:
 
 | File | Tables |
 |---|---|
@@ -193,6 +194,7 @@ convention as the WSL system this was adapted from.
 | `incoming-referrals.ts` | `incoming_referrals`, `incoming_referral_notes` |
 | `documents.ts` | `documents` — uploaded files; the bytes are in Cloud Storage under an opaque key |
 | `housing.ts` | `cs_authorizations`, `housing_statuses`, `housing_services`, `tenancies`, `housing_deposits` — every one voided, never deleted |
+| `interim-housing.ts` | `housing_sites`, `housing_rooms`, `housing_beds`, `housing_bed_outages`, `housing_stays` (placements), `housing_stay_reviews`, `housing_stay_follow_ups`, `housing_month_notes` — occupancy and due dates are derived, never stored |
 | `sessions.ts` | `sessions` — sign-in sessions, keyed by a hash of the session id |
 | `views.ts` | `v_no_contact_counts` (rebuilt per episode in 0006), declared to Drizzle with `.existing()` |
 
@@ -220,6 +222,7 @@ in order in `meta/_journal.json`:
 | `0016_custom_roles` | `roles.builtin`, `active`, `description`, `created_by_id`, `created_at`; active role names unique ignoring capitals |
 | `0017_care_plan_per_stay_and_clinical_review` | Unique care plan per episode (fails, deliberately, on a database that already has two); `notes.clinical_review`, backfilled for interns' notes |
 | `0019_housing_community_supports` | The five housing tables and their enums; checks for what an approved authorization must carry, money only on deposits, one current tenancy, a deposit never approved by who asked or voided once paid |
+| `0022_interim_housing` | The eight bed-board tables; one open placement per bed and per person, one live review or call per milestone, an exit outcome exactly when there's an exit date; the housing list keys and `config_list_items.exit_counts` |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds
@@ -248,6 +251,12 @@ in order in `meta/_journal.json`:
   authorization awaiting a decision, Dana moved in with a paid deposit
   and a furniture request waiting, Brenda's authorization about to run
   out. Bea Ward is the billing coordinator who approves deposits.
+  The bed board has Example House (three rooms, six beds, bed 3A out
+  for a mattress): Curtis placed with his 90-day review coming up,
+  Frank on hold, Hector (Luis's client, so a taken bed Tasha can't
+  name), Evelyn left for her family with her 30-day call due, and
+  Jamal's finished stay with all three calls made. The four housing
+  lists are filled in, exit outcomes with what each counts as.
   Nothing in it is real.
 
 ## Deployment
