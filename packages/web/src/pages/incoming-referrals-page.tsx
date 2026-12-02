@@ -77,7 +77,7 @@ export default function IncomingReferralsPage() {
     setForm({ ...form, [key]: e.target.value });
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="max-w-4xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ds-display">Referrals in</h1>
         {!adding && (

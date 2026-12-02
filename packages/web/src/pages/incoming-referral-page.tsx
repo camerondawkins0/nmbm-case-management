@@ -59,7 +59,7 @@ export default function IncomingReferralPage() {
   const payer = PAYER_OPTIONS.find((p) => p.value === r.payer)?.label;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <Link to="/referrals-in" className="text-sm text-ds-muted underline-offset-2 hover:underline">
         ← Referrals in
       </Link>

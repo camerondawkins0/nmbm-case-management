@@ -30,7 +30,7 @@ export default function HousingPage({ me }: { me: Me }) {
   );
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="max-w-4xl">
       <h1 className="ds-display">Housing</h1>
       <p className="mt-1 text-sm text-ds-muted">
         Community Supports for the clients you can see: what's waiting on somebody, and who's moved in.

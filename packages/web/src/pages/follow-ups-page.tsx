@@ -34,7 +34,7 @@ export default function FollowUpsPage({ me }: { me: Me }) {
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="max-w-4xl">
       <h1 className="ds-display">Follow-up calls</h1>
       <p className="mt-1 text-sm text-ds-muted">
         Calls to former clients at 3, 5, 9 and 12 months after their case closed — to see how

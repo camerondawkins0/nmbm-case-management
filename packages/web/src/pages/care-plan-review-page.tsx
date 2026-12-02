@@ -45,7 +45,7 @@ export default function CarePlanReviewPage() {
   if (!plans) return <p className="text-sm text-ds-muted">Loading…</p>;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <h1 className="ds-display">Care plans awaiting review</h1>
       <p className="mt-1 text-sm text-ds-muted">
         {plans.length === 0 ? "Nothing waiting." : `${plans.length} waiting for a decision.`}

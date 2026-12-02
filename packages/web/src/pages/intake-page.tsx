@@ -118,7 +118,7 @@ export default function IntakePage() {
   const label = "ds-field";
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="max-w-2xl">
       <h1 className="ds-display">New {PARTICIPANT_LABEL.toLowerCase()}</h1>
       <p className="mt-1 text-sm text-ds-muted">
         Opens an episode and starts the 30-day care plan countdown.
@@ -137,7 +137,7 @@ export default function IntakePage() {
         </p>
       )}
 
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
+      <form onSubmit={submit} className="nmbm-card mt-6 flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={label}>
             First name

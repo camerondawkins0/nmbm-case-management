@@ -68,7 +68,7 @@ export default function FeedbackPage() {
   }
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="max-w-xl">
       <h1 className="ds-display">Report an issue or leave feedback</h1>
       <div className="mt-6">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

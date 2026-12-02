@@ -53,7 +53,7 @@ export default function ProgramsPage({ me }: { me: Me }) {
   if (!programs) return <p className="text-sm text-ds-muted">Loading…</p>;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ds-display">Programs</h1>
         {manage && !adding && (
@@ -98,7 +98,7 @@ export default function ProgramsPage({ me }: { me: Me }) {
         {programs.map((program) => (
           <li key={program.id} className="nmbm-card nmbm-card--dense">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-medium text-ds-ink">{program.name}</span>
+              <h2 className="ds-section-heading">{program.name}</h2>
               {!program.active && <Pill tone="muted">Retired</Pill>}
             </div>
             {program.description && <p className="mt-1 text-sm text-ds-muted">{program.description}</p>}

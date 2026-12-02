@@ -59,7 +59,7 @@ export default function SettingsPage() {
   if (!settings || !config) return <p className="text-sm text-ds-muted">Loading…</p>;
 
   return (
-    <div className="ds-record mx-auto max-w-4xl">
+    <div className="ds-record max-w-4xl">
       <h1 className="ds-display">Settings</h1>
       <p className="mt-1 text-sm text-ds-muted">
         How the rest of the system is set up: its limits, and the lists its forms offer. A change applies to everyone as soon as it is saved,
