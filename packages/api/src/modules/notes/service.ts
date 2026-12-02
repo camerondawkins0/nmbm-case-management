@@ -3,6 +3,7 @@ import { todayInOrg, type NoteCreate, type Permission } from "@nmbm/shared";
 import { noContactState } from "../../lib/rules.js";
 import * as repository from "./repository.js";
 import { conflict, unprocessable } from "../../plugins/errors.js";
+import { assertNoteService } from "../config/service.js";
 
 // A contact can be written up after the day it happened, but it can't
 // have happened tomorrow, or before this stay began — M6 counts the
@@ -41,7 +42,9 @@ export async function recordNote(
   const serviceDate = input.serviceDate ?? todayInOrg();
   assertServiceDate(serviceDate, episode.startDate);
 
-  const note = await repository.insert(db, { ...input, serviceDate }, authorId, { clinicalReview, selfApproved });
+  const serviceId = await assertNoteService(db, input.serviceId);
+
+  const note = await repository.insert(db, { ...input, serviceDate, serviceId }, authorId, { clinicalReview, selfApproved });
 
   const [count, payer] = await Promise.all([
     repository.consecutiveNoContacts(db, episode.id),

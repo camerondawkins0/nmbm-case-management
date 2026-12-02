@@ -201,7 +201,8 @@ export default function RecordExportPage() {
             <li key={n.id} className="break-inside-avoid">
               <p className="text-xs text-ds-muted">
                 <DateText value={n.serviceDate} /> (written <Timestamp at={n.createdAt} withTime />) · {n.authorName} ·{" "}
-                {n.contactResult === "contacted" ? "reached" : "no contact"} · {words(n.status)}
+                {n.contactResult === "contacted" ? "reached" : "no contact"}
+                {n.serviceName && ` · ${n.serviceName}`} · {words(n.status)}
               </p>
               <p className="whitespace-pre-wrap">{n.body}</p>
             </li>

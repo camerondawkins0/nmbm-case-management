@@ -1,0 +1,561 @@
+import { useState } from "react";
+import {
+  CONSENT_TYPE_LABELS,
+  CONSENT_TYPES,
+  CS_SERVICE_LABELS,
+  CS_UNIT_LABELS,
+  DEPOSIT_PURPOSE_LABELS,
+  FOLLOW_UP_OUTCOME_LABELS,
+  HOUSING_ACTIVITY_LABELS,
+  HOUSING_SITUATION_LABELS,
+  PAYER_LABELS,
+  SERVICE_CONTACT_METHOD_LABELS,
+  SUBSIDY_LABELS,
+  type ConfigListKey,
+  type ConsentType,
+  type ContactResult,
+} from "@nmbm/shared";
+import { api, ApiError } from "../../lib/api.js";
+import { forgetConfig } from "../../lib/config.js";
+import { CLOSURE_REASON_LABELS, REFERRAL_SOURCE_LABELS } from "../../lib/labels.js";
+
+// The administrator's view of a list (GET /api/admin/config).
+export type AdminItem = {
+  id: string;
+  label: string;
+  description: string | null;
+  consentType: ConsentType | null;
+  retiredAt: string | null;
+  notesUsing: number;
+  templatesUsing: number;
+};
+export type AdminList = { label: string; item: string; description: string; usedOn: string; items: AdminItem[] };
+export type AdminTemplate = {
+  id: string;
+  name: string;
+  body: string;
+  serviceId: string | null;
+  serviceName: string | null;
+  serviceRetired: boolean;
+  contactResult: ContactResult | null;
+  retiredAt: string | null;
+};
+export type AdminConfig = { lists: Record<ConfigListKey, AdminList>; templates: AdminTemplate[] };
+
+// Every change: send it, tell the forms their copy is stale, reload this
+// page's view, and say what happened, or why not, beside the list.
+function useChange(onChanged: () => Promise<void>) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "ok" | "alert"; text: string } | null>(null);
+  async function change(path: string, method: string, body: unknown, done: string) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await api(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+      forgetConfig();
+      await onChanged();
+      setMessage({ tone: "ok", text: done });
+      return true;
+    } catch (e) {
+      setMessage({ tone: "alert", text: e instanceof ApiError ? e.message : "That didn't go through. Nothing was changed." });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, message, change };
+}
+
+function Message({ message }: { message: { tone: "ok" | "alert"; text: string } | null }) {
+  if (!message) return null;
+  return (
+    <p className={`nmbm-alert nmbm-alert--${message.tone} mt-3`} role={message.tone === "ok" ? "status" : "alert"}>
+      {message.text}
+    </p>
+  );
+}
+
+function moved<T>(list: T[], from: number, to: number) {
+  const next = [...list];
+  const [x] = next.splice(from, 1);
+  next.splice(to, 0, x);
+  return next;
+}
+
+// One of NMBM's lists: in order, each item renamed, moved or retired in
+// place, a new one added at the bottom, and the retired ones kept below
+// to bring back. Nothing is deleted: a retired item still names what it
+// named on the records that used it.
+export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKey; list: AdminList; onChanged: () => Promise<void> }) {
+  const { busy, message, change } = useChange(onChanged);
+  const active = list.items.filter((i) => !i.retiredAt);
+  const retired = list.items.filter((i) => i.retiredAt);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [retiring, setRetiring] = useState<string | null>(null);
+  const isForms = listKey === "consent_forms";
+  const noun = list.item;
+
+  const reorder = (from: number, to: number) =>
+    change(`/api/admin/config/lists/${listKey}/order`, "PUT", { ids: moved(active, from, to).map((i) => i.id) }, `Moved "${active[from].label}".`);
+
+  return (
+    <section className="nmbm-card nmbm-card--dense" aria-labelledby={`list-${listKey}`}>
+      <h2 id={`list-${listKey}`} className="ds-section-heading">
+        {list.label}
+      </h2>
+      <p className="mt-1 text-sm text-ds-muted">
+        {list.description} Offered on: {list.usedOn}.
+      </p>
+      <Message message={message} />
+
+      {active.length === 0 ? (
+        <p className="mt-3 text-sm text-ds-muted">
+          None yet. Until there are some, the form asks for this as typed text.
+        </p>
+      ) : (
+        <ol className="ds-list mt-3">
+          {active.map((item, i) =>
+            editing === item.id ? (
+              <li key={item.id} className="p-3">
+                <ItemForm
+                  isForms={isForms}
+                  noun={noun}
+                  initial={item}
+                  busy={busy}
+                  submitLabel="Save"
+                  onCancel={() => setEditing(null)}
+                  onSubmit={async (v) => {
+                    if (await change(`/api/admin/config/items/${item.id}`, "PATCH", v, `Saved "${v.label}".`)) setEditing(null);
+                  }}
+                />
+              </li>
+            ) : (
+              <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                <span className="ds-num w-6 text-right text-xs text-ds-muted">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-ds-ink">{item.label}</span>
+                  {(item.description || item.consentType || item.notesUsing > 0) && (
+                    <span className="block text-xs text-ds-muted">
+                      {[
+                        item.consentType && CONSENT_TYPE_LABELS[item.consentType],
+                        item.description,
+                        item.notesUsing > 0 && `on ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
+                </span>
+                <span className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    disabled={busy || i === 0}
+                    onClick={() => reorder(i, i - 1)}
+                    className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+                    aria-label={`Move "${item.label}" up`}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || i === active.length - 1}
+                    onClick={() => reorder(i, i + 1)}
+                    className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+                    aria-label={`Move "${item.label}" down`}
+                  >
+                    ↓
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setEditing(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+                    Edit<span className="nmbm-sr"> {item.label}</span>
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setRetiring(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+                    Retire<span className="nmbm-sr"> {item.label}</span>
+                  </button>
+                </span>
+                {retiring === item.id && (
+                  <div className="nmbm-alert nmbm-alert--warn mt-2 w-full flex-wrap items-center" role="alertdialog" aria-label={`Retire ${item.label}`}>
+                    <p className="flex-1">
+                      Retire “{item.label}”? It comes off the form.
+                      {item.notesUsing > 0 && ` The ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"} that name it keep it.`}
+                      {item.templatesUsing > 0 && ` ${item.templatesUsing} template${item.templatesUsing === 1 ? " uses" : "s use"} it and will leave the service for the worker to choose.`}
+                      {" "}You can bring it back later.
+                    </p>
+                    <span className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          if (await change(`/api/admin/config/items/${item.id}/retire`, "POST", undefined, `Retired "${item.label}".`)) setRetiring(null);
+                        }}
+                        className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
+                      >
+                        Yes, retire it
+                      </button>
+                      <button type="button" onClick={() => setRetiring(null)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+                        Keep it
+                      </button>
+                    </span>
+                  </div>
+                )}
+              </li>
+            ),
+          )}
+        </ol>
+      )}
+
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm font-medium text-ds-ink">Add {article(noun)} {noun}</summary>
+        <div className="mt-2">
+          <ItemForm
+            key={list.items.length}
+            isForms={isForms}
+            noun={noun}
+            busy={busy}
+            submitLabel={`Add ${noun}`}
+            onSubmit={(v) => change(`/api/admin/config/lists/${listKey}/items`, "POST", v, `Added "${v.label}".`)}
+          />
+        </div>
+      </details>
+
+      {retired.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm text-ds-secondary">Retired ({retired.length})</summary>
+          <ul className="mt-2 flex flex-col gap-1">
+            {retired.map((item) => (
+              <li key={item.id} className="flex items-center justify-between gap-2 text-sm text-ds-muted">
+                <span>
+                  {item.label}
+                  {item.notesUsing > 0 && ` · on ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"}`}
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => change(`/api/admin/config/items/${item.id}/restore`, "POST", undefined, `Brought back "${item.label}".`)}
+                  className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+                >
+                  Bring back<span className="nmbm-sr"> {item.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+const article = (w: string) => (/^[aeiou]/i.test(w) ? "an" : "a");
+
+function ItemForm({
+  isForms,
+  noun,
+  initial,
+  busy,
+  submitLabel,
+  onSubmit,
+  onCancel,
+}: {
+  isForms: boolean;
+  noun: string;
+  initial?: AdminItem;
+  busy: boolean;
+  submitLabel: string;
+  onSubmit: (v: { label: string; description: string | null; consentType?: ConsentType }) => Promise<unknown>;
+  onCancel?: () => void;
+}) {
+  const [label, setLabel] = useState(initial?.label ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [consentType, setConsentType] = useState<ConsentType>(initial?.consentType ?? "release_of_information");
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSubmit({ label: label.trim(), description: description.trim() || null, ...(isForms ? { consentType } : {}) });
+      }}
+    >
+      <label className="ds-field">
+        Name
+        <input required maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} className="nmbm-control" placeholder={`The ${noun}'s name`} />
+      </label>
+      {isForms && (
+        <label className="ds-field">
+          Kind of consent
+          <select value={consentType} onChange={(e) => setConsentType(e.target.value as ConsentType)} className="nmbm-control">
+            {CONSENT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {CONSENT_TYPE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="ds-field sm:col-span-2">
+        Description (optional)
+        <input maxLength={300} value={description} onChange={(e) => setDescription(e.target.value)} className="nmbm-control" />
+      </label>
+      <span className="flex gap-2 sm:col-span-2">
+        <button type="submit" disabled={busy || !label.trim()} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+          {submitLabel}
+        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+            Cancel
+          </button>
+        )}
+      </span>
+    </form>
+  );
+}
+
+// Note templates: a named starting text, and the service and outcome it
+// fills in when chosen on the note form.
+export function TemplateEditor({
+  templates,
+  services,
+  onChanged,
+}: {
+  templates: AdminTemplate[];
+  services: AdminItem[];
+  onChanged: () => Promise<void>;
+}) {
+  const { busy, message, change } = useChange(onChanged);
+  const active = templates.filter((t) => !t.retiredAt);
+  const retired = templates.filter((t) => t.retiredAt);
+  const [editing, setEditing] = useState<string | null>(null);
+  const current = services.filter((s) => !s.retiredAt);
+
+  const reorder = (from: number, to: number) =>
+    change("/api/admin/note-templates/order", "PUT", { ids: moved(active, from, to).map((t) => t.id) }, `Moved "${active[from].name}".`);
+
+  return (
+    <section className="nmbm-card nmbm-card--dense" aria-labelledby="templates-heading">
+      <h2 id="templates-heading" className="ds-section-heading">
+        Note templates
+      </h2>
+      <p className="mt-1 text-sm text-ds-muted">
+        Starting points for a note. Choosing one on “Log a contact attempt” fills in its text, and its service and outcome when it has them; the
+        worker still edits the note and saves it as their own.
+      </p>
+      <Message message={message} />
+
+      {active.length === 0 ? (
+        <p className="mt-3 text-sm text-ds-muted">None yet. The note form shows no template choice until there is one.</p>
+      ) : (
+        <ol className="ds-list mt-3">
+          {active.map((t, i) =>
+            editing === t.id ? (
+              <li key={t.id} className="p-3">
+                <TemplateForm
+                  initial={t}
+                  services={current}
+                  busy={busy}
+                  submitLabel="Save"
+                  onCancel={() => setEditing(null)}
+                  onSubmit={async (v) => {
+                    if (await change(`/api/admin/note-templates/${t.id}`, "PATCH", v, `Saved "${v.name}".`)) setEditing(null);
+                  }}
+                />
+              </li>
+            ) : (
+              <li key={t.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2">
+                <span className="ds-num w-6 pt-0.5 text-right text-xs text-ds-muted">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-ds-ink">{t.name}</span>
+                  <span className="block text-xs text-ds-muted">
+                    {[
+                      t.serviceName && `${t.serviceName}${t.serviceRetired ? " (retired)" : ""}`,
+                      t.contactResult && (t.contactResult === "contacted" ? "Reached" : "No contact"),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "No service or outcome set"}
+                  </span>
+                  <span className="mt-1 block truncate text-xs text-ds-secondary">{t.body}</span>
+                </span>
+                <span className="flex flex-wrap gap-1">
+                  <button type="button" disabled={busy || i === 0} onClick={() => reorder(i, i - 1)} className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm" aria-label={`Move "${t.name}" up`}>
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || i === active.length - 1}
+                    onClick={() => reorder(i, i + 1)}
+                    className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+                    aria-label={`Move "${t.name}" down`}
+                  >
+                    ↓
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setEditing(t.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+                    Edit<span className="nmbm-sr"> {t.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => change(`/api/admin/note-templates/${t.id}/retire`, "POST", undefined, `Retired "${t.name}". Notes written from it are unchanged.`)}
+                    className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
+                  >
+                    Retire<span className="nmbm-sr"> {t.name}</span>
+                  </button>
+                </span>
+              </li>
+            ),
+          )}
+        </ol>
+      )}
+
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm font-medium text-ds-ink">Add a template</summary>
+        <div className="mt-2">
+          <TemplateForm
+            key={templates.length}
+            services={current}
+            busy={busy}
+            submitLabel="Add template"
+            onSubmit={(v) => change("/api/admin/note-templates", "POST", v, `Added "${v.name}".`)}
+          />
+        </div>
+      </details>
+
+      {retired.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm text-ds-secondary">Retired ({retired.length})</summary>
+          <ul className="mt-2 flex flex-col gap-1">
+            {retired.map((t) => (
+              <li key={t.id} className="flex items-center justify-between gap-2 text-sm text-ds-muted">
+                <span>{t.name}</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => change(`/api/admin/note-templates/${t.id}/restore`, "POST", undefined, `Brought back "${t.name}".`)}
+                  className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+                >
+                  Bring back<span className="nmbm-sr"> {t.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function TemplateForm({
+  initial,
+  services,
+  busy,
+  submitLabel,
+  onSubmit,
+  onCancel,
+}: {
+  initial?: AdminTemplate;
+  services: AdminItem[];
+  busy: boolean;
+  submitLabel: string;
+  onSubmit: (v: { name: string; body: string; serviceId: string | null; contactResult: ContactResult | null }) => Promise<unknown>;
+  onCancel?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [body, setBody] = useState(initial?.body ?? "");
+  // A template can keep a service that has since been retired; it is shown
+  // as such, and choosing another replaces it.
+  const [serviceId, setServiceId] = useState(initial?.serviceId ?? "");
+  const [contactResult, setContactResult] = useState<ContactResult | "">(initial?.contactResult ?? "");
+  const keptRetired = initial?.serviceId && initial.serviceRetired ? initial : null;
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSubmit({ name: name.trim(), body: body.trim(), serviceId: serviceId || null, contactResult: contactResult || null });
+      }}
+    >
+      <label className="ds-field sm:col-span-2">
+        Name
+        <input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className="nmbm-control" placeholder="e.g. Home visit" />
+      </label>
+      <label className="ds-field">
+        Fills in the service
+        <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="nmbm-control">
+          <option value="">No — the worker chooses</option>
+          {keptRetired && <option value={keptRetired.serviceId!}>{keptRetired.serviceName} (retired)</option>}
+          {services.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="ds-field">
+        Fills in the outcome
+        <select value={contactResult} onChange={(e) => setContactResult(e.target.value as ContactResult | "")} className="nmbm-control">
+          <option value="">No — the worker chooses</option>
+          <option value="contacted">Reached them</option>
+          <option value="no_contact">Could not reach</option>
+        </select>
+      </label>
+      <label className="ds-field sm:col-span-2">
+        Text
+        <textarea
+          required
+          maxLength={4000}
+          rows={5}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          className="nmbm-control"
+          placeholder={"e.g.\nVisited at: \nDiscussed: \nNext step: "}
+        />
+      </label>
+      <span className="flex gap-2 sm:col-span-2">
+        <button type="submit" disabled={busy || !name.trim() || !body.trim()} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+          {submitLabel}
+        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+            Cancel
+          </button>
+        )}
+      </span>
+    </form>
+  );
+}
+
+// Lists the app's rules read. Shown so an administrator can see every
+// choice the forms offer, and why these can't be changed from here.
+const FIXED: { label: string; why: string; values: string[] }[] = [
+  { label: "Payers", why: "Molina's disenrollment warning letter, and which plan a Community Supports authorization is with, are decided by the payer.", values: Object.values(PAYER_LABELS) },
+  { label: "Closure reasons", why: "Closing for no contact needs the missed-contact count first; the others close straight away.", values: Object.values(CLOSURE_REASON_LABELS) },
+  { label: "Kinds of consent", why: "A release of information is what lets a referral go out. NMBM's own forms are listed under Consent forms, each as one of these.", values: Object.values(CONSENT_TYPE_LABELS) },
+  { label: "Referral sources", why: "Whether the referrer is owed word of what happened depends on where the referral came from.", values: Object.values(REFERRAL_SOURCE_LABELS) },
+  { label: "Follow-up call outcomes", why: "An outcome decides whether a call settles its milestone or asks for the client to be readmitted.", values: Object.values(FOLLOW_UP_OUTCOME_LABELS) },
+  { label: "Community Supports services", why: "DHCS defines the housing Community Supports; authorizations and billing follow them.", values: Object.values(CS_SERVICE_LABELS) },
+  { label: "Units authorized", why: "How the plan counts an authorization: DHCS's units.", values: Object.values(CS_UNIT_LABELS) },
+  { label: "Housing activities", why: "The housing work log is reported to the plan in these terms.", values: Object.values(HOUSING_ACTIVITY_LABELS) },
+  { label: "Housing contact methods", why: "Reported with each piece of housing work.", values: Object.values(SERVICE_CONTACT_METHOD_LABELS) },
+  { label: "Housing situations", why: "Reported to the plan; also what a move-in records.", values: Object.values(HOUSING_SITUATION_LABELS) },
+  { label: "Deposit purposes", why: "What Housing Deposits may pay for, under DHCS's definition.", values: Object.values(DEPOSIT_PURPOSE_LABELS) },
+  { label: "Subsidy types", why: "Reported with a tenancy.", values: Object.values(SUBSIDY_LABELS) },
+];
+
+export function FixedLists() {
+  return (
+    <section className="nmbm-card nmbm-card--dense" aria-labelledby="fixed-heading">
+      <h2 id="fixed-heading" className="ds-section-heading">
+        Lists set by the system
+      </h2>
+      <p className="mt-1 text-sm text-ds-muted">
+        These choices drive rules the system enforces or what it reports, so they are changed with the system rather than from here. Ask for a
+        change through “Report an issue”.
+      </p>
+      <dl className="mt-3 grid gap-4 sm:grid-cols-2">
+        {FIXED.map((f) => (
+          <div key={f.label} className="ds-inset">
+            <dt className="text-sm font-medium text-ds-ink">{f.label}</dt>
+            <dd className="mt-1 text-xs text-ds-muted">{f.why}</dd>
+            <dd className="mt-2 text-sm text-ds-secondary">{f.values.join(" · ")}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}

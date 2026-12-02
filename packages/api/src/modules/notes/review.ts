@@ -39,6 +39,9 @@ export async function listAwaitingReview(db: Db, held: Set<Permission>, visible:
       id: notes.id,
       clinicalReview: notes.clinicalReview,
       serviceDate: notes.serviceDate,
+      // Table spelled out: Drizzle only qualifies columns here because this
+      // query has joins, which is too easy to lose.
+      serviceName: sql<string | null>`(select c.label from "config_list_items" c where c.id = "notes"."service_id")`,
       body: notes.body,
       contactResult: notes.contactResult,
       createdAt: notes.createdAt,

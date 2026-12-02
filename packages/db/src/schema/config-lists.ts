@@ -1,0 +1,40 @@
+import { pgTable, uuid, text, timestamp, integer } from "drizzle-orm/pg-core";
+import { users } from "./users.js";
+import { consentTypeEnum, contactResultEnum } from "./enums.js";
+
+// The lists other pages offer, kept by NMBM's administrator (migration
+// 0020). Which lists exist, and what each is for, is in @nmbm/shared
+// (CONFIG_LISTS). Retired, never deleted: a retired item still names what
+// it named on the records that used it.
+export const configListItems = pgTable("config_list_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  listKey: text("list_key").notNull(),
+  label: text("label").notNull(),
+  description: text("description"),
+  // Consent forms only: which kind of consent the form is.
+  consentType: consentTypeEnum("consent_type"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdById: uuid("created_by_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedById: uuid("updated_by_id").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+  retiredAt: timestamp("retired_at", { withTimezone: true }),
+  retiredById: uuid("retired_by_id").references(() => users.id),
+});
+
+// A named starting point for a note: choosing one fills in the text, and
+// the service and outcome when it has them.
+export const noteTemplates = pgTable("note_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  body: text("body").notNull(),
+  serviceId: uuid("service_id").references(() => configListItems.id),
+  contactResult: contactResultEnum("contact_result"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdById: uuid("created_by_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedById: uuid("updated_by_id").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+  retiredAt: timestamp("retired_at", { withTimezone: true }),
+  retiredById: uuid("retired_by_id").references(() => users.id),
+});

@@ -11,17 +11,37 @@
 # the Google Cloud BAA must be in place before real client data, and it
 # is NOT the same agreement as the Google Workspace BAA.
 #
-#   PROJECT_ID=nmbm-case-management WORKSPACE_DOMAIN=nmbm.org ./deploy/setup-gcp.sh
+#   PROJECT_ID=nmbm-cms-1226-gardena WORKSPACE_DOMAIN=nextmovebestmove.org ./deploy/setup-gcp.sh
+#   PROJECT_ID=nmbm-dev-cms WORKSPACE_DOMAIN=nextmovebestmove.org ENVIRONMENT=staging ./deploy/setup-gcp.sh
+#
+# Staging and production are separate projects, so every name below is
+# the same in both and only PROJECT_ID tells them apart. ENVIRONMENT
+# changes only what staging can do without: it holds invented data, so it
+# gets a cheaper database, lighter backups, and a bucket it can clear.
 
 set -euo pipefail
 
 : "${PROJECT_ID:?Set PROJECT_ID to NMBM's Google Cloud project id}"
 : "${WORKSPACE_DOMAIN:?Set WORKSPACE_DOMAIN to NMBM's Google Workspace domain, e.g. nmbm.org}"
+ENVIRONMENT="${ENVIRONMENT:-production}"
+case "$ENVIRONMENT" in production|staging) ;; *) echo "ENVIRONMENT must be production or staging" >&2; exit 1 ;; esac
 REGION="${REGION:-us-west2}"          # Los Angeles
 SQL_INSTANCE="${SQL_INSTANCE:-nmbm-db}"
-# 1 vCPU / 3.75 GB, dedicated. Shared-core tiers are cheaper but carry no
-# SLA, which is the wrong trade for the system of record.
-SQL_TIER="${SQL_TIER:-db-custom-1-3840}"
+if [ "$ENVIRONMENT" = production ]; then
+  # 1 vCPU / 3.75 GB, dedicated. Shared-core tiers are cheaper but carry
+  # no SLA, which is the wrong trade for the system of record.
+  SQL_TIER="${SQL_TIER:-db-custom-1-3840}"
+  SQL_PROTECTION=(--backup-start-time=10:00 --enable-point-in-time-recovery
+    --retained-backups-count=30 --retained-transaction-log-days=7 --deletion-protection)
+  BUCKET_RETENTION=(--retention-period=7y)
+else
+  # Shared core is fine for a database of invented people that can be
+  # rebuilt from the seed at any time. Daily backups only, no
+  # point-in-time recovery, and no deletion protection.
+  SQL_TIER="${SQL_TIER:-db-g1-small}"
+  SQL_PROTECTION=(--backup-start-time=10:00 --retained-backups-count=7)
+  BUCKET_RETENTION=()
+fi
 DB_NAME=nmbm
 DB_USER=nmbm
 REPO=nmbm
@@ -50,13 +70,11 @@ exists gcloud sql instances describe "$SQL_INSTANCE" ||
   gcloud sql instances create "$SQL_INSTANCE" \
     --database-version=POSTGRES_16 --edition=enterprise --tier="$SQL_TIER" --region="$REGION" \
     --storage-type=SSD --storage-size=10GB --storage-auto-increase \
-    --backup-start-time=10:00 --enable-point-in-time-recovery \
-    --retained-backups-count=30 --retained-transaction-log-days=7 \
-    --ssl-mode=ENCRYPTED_ONLY --deletion-protection
-# Backups at 10:00 UTC are 2-3am in Los Angeles. Point-in-time recovery
-# means a bad afternoon can be undone to the minute, not to last night.
-# Deletion protection means removing the instance takes a deliberate
-# second step.
+    --ssl-mode=ENCRYPTED_ONLY "${SQL_PROTECTION[@]}"
+# Backups at 10:00 UTC are 2-3am in Los Angeles. In production,
+# point-in-time recovery means a bad afternoon can be undone to the
+# minute, not to last night, and deletion protection means removing the
+# instance takes a deliberate second step.
 
 step "Documents bucket '$DOCUMENTS_BUCKET'"
 if ! exists gcloud storage buckets describe "gs://$DOCUMENTS_BUCKET"; then
@@ -64,9 +82,10 @@ if ! exists gcloud storage buckets describe "gs://$DOCUMENTS_BUCKET"; then
   # retention period (R6) means no object can be deleted or overwritten
   # before then, by anyone — "nothing is deleted" enforced by storage, not
   # only by the app. It is left unlocked so it can still be corrected;
-  # locking it is permanent.
+  # locking it is permanent. Staging has no retention period: its files
+  # are test uploads, and a 7-year hold would stop it ever being cleared.
   gcloud storage buckets create "gs://$DOCUMENTS_BUCKET" --location="$REGION" \
-    --uniform-bucket-level-access --public-access-prevention --retention-period=7y
+    --uniform-bucket-level-access --public-access-prevention "${BUCKET_RETENTION[@]}"
 fi
 # Browsers upload straight to the bucket with a signed URL, which needs
 # CORS. Any origin is allowed because the signature, not the origin, is
@@ -151,7 +170,7 @@ CONNECTION="$(gcloud sql instances describe "$SQL_INSTANCE" --format='value(conn
 
 cat <<EOF
 
-Done. Values for the Cloud Build trigger's substitutions:
+Done ($ENVIRONMENT). Values for the Cloud Build trigger's substitutions:
 
   _REGION            $REGION
   _SQL_INSTANCE      $CONNECTION
@@ -163,7 +182,7 @@ Done. Values for the Cloud Build trigger's substitutions:
 
 Trigger service account: $BUILD_SA
 
-Next: docs/DEPLOY.md, "Connecting the repository".
+Next: docs/DEPLOY.md, "Connect the repository and create the trigger".
 
 Before any real client data: confirm the Google Cloud BAA is accepted for
 this project's organization. The Workspace BAA does not cover Cloud Run,

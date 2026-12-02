@@ -215,7 +215,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "housing.export": { group: "Housing", label: "Export housing services", description: "Download the housing service log for reporting and billing. Logged." },
   "admin.users.manage": { group: "Administration", label: "Manage staff", description: "Give staff their roles, and deactivate or reactivate accounts." },
   "admin.roles.manage": { group: "Administration", label: "Change permissions", description: "Change what each role can do, on this screen." },
-  "admin.settings.manage": { group: "Administration", label: "Change settings", description: "Change settings such as the former case manager's access window." },
+  "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, referral services and partners, consent forms." },
   "feedback.submit": { group: "Administration", label: "Report issues", description: "Send feedback or report a problem." },
   "feedback.manage": { group: "Administration", label: "Triage feedback", description: "Work the feedback queue." },
 };

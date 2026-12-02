@@ -94,6 +94,12 @@ export const CONSENT_TYPES = [
   "other",
 ] as const;
 export type ConsentType = (typeof CONSENT_TYPES)[number];
+export const CONSENT_TYPE_LABELS: Record<ConsentType, string> = {
+  general_services: "General services",
+  release_of_information: "Release of information",
+  photo_media: "Photo / media",
+  other: "Other",
+};
 
 // M16: "our consents can expire at a year after the client is enrolled"
 // — note the anchor is enrollment, not the signature date. Still marked

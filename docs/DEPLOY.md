@@ -2,8 +2,9 @@
 
 One Cloud Run service serves the API and the built web app. Cloud SQL
 holds the data and the sign-in sessions; a Cloud Storage bucket holds
-uploaded documents. Every push to `main` builds,
-tests, migrates and deploys — once the trigger below exists.
+uploaded documents. A push to `dev` builds, tests, migrates and deploys
+staging; a push to `main` does the same for production — once the
+triggers below exist.
 
 | File | What it does |
 |---|---|
@@ -32,67 +33,141 @@ first run to need small corrections.
 
 ## Before anything else
 
-1. **The Google Cloud BAA.** NMBM signed the Google *Workspace* BAA
+1. **The Google Cloud BAA.** Accepted by NMBM (confirmed December 2026).
+   NMBM signed the Google *Workspace* BAA
    (R2/R3). That agreement covers Workspace services — Gmail, Drive and
    so on. It does not cover Google Cloud: Cloud Run, Cloud SQL, Cloud
    Storage, Secret Manager and Cloud Logging are under Google Cloud's own BAA, which
-   NMBM has to accept separately for its Cloud organization. This has to
-   be in place before any real client information goes in.
+   NMBM accepted separately for its Cloud organization.
 2. **R4** — whether a BAA is also needed with whoever builds and
    maintains this. See `docs/DISCOVERY_FOLLOWUP.md`.
-3. **A Google Cloud project inside NMBM's organization**, with billing
-   attached. Not a personal project — `docs/GOOGLE_SETUP.md` explains why
-   the OAuth client depends on it.
+3. **Two Google Cloud projects inside NMBM's organization**, with
+   billing attached — staging and production, below. Not personal
+   projects — `docs/GOOGLE_SETUP.md` explains why the OAuth client
+   depends on it.
+
+## Two environments
+
+| | Staging | Production |
+|---|---|---|
+| Google Cloud project | `nmbm-dev-cms` | `nmbm-cms-1226-gardena` |
+| Deploys on a push to | `dev` | `main` |
+| Data | Invented only (`seed:synthetic`) — never real clients | Real clients (PHI) |
+| Database | Shared core (`db-g1-small`), daily backups | Dedicated 1 vCPU, 30 backups + point-in-time recovery, deletion protection |
+| Documents bucket | No retention hold | 7-year retention |
+| Instances | 0–1 | 0–3 |
+
+Separate projects, not one project with two of everything, so that
+access to staging never comes with access to client data, and so every
+resource name is identical in both: the same `cloudbuild.yaml` and
+`setup-gcp.sh` run in each, and only the project id differs. Region is
+`us-west2` (Los Angeles) for both. Each project has its own OAuth client,
+secrets and service accounts; nothing is shared between them.
+
+Project ids are lowercase, so they are spelled as above even where the
+console shows a display name such as "NMBM-CMS-1226-Gardena".
 
 ## First deployment
 
-1. **Provision.** From Cloud Shell, signed in as someone who can create
-   resources in the project:
+Do all of this once for **staging first**, then repeat it for
+production. Staging is where a mistake in these steps costs nothing.
+Below, `<project>` is `nmbm-dev-cms` for staging or
+`nmbm-cms-1226-gardena` for production.
+
+0. **Create the project.** Console → project picker → New project, under
+   the `nextmovebestmove.org` organization. Set the **project ID** (click
+   *Edit* under the name) to the id in the table above, then attach
+   billing. Or, in Cloud Shell:
 
    ```bash
-   PROJECT_ID=<project> WORKSPACE_DOMAIN=<nmbm-domain> ./deploy/setup-gcp.sh
+   gcloud projects create <project> --organization=<org-id>
+   gcloud billing projects link <project> --billing-account=<billing-account-id>
    ```
 
-   It prints the values for step 3.
-
-2. **Create the OAuth client** as described in `docs/GOOGLE_SETUP.md`,
-   then store its secret:
+1. **Provision.** In Cloud Shell, with this repository cloned:
 
    ```bash
-   printf '%s' '<client-secret>' | gcloud secrets versions add nmbm-google-client-secret --data-file=-
+   # staging
+   PROJECT_ID=nmbm-dev-cms WORKSPACE_DOMAIN=nextmovebestmove.org ENVIRONMENT=staging ./deploy/setup-gcp.sh
+   # production
+   PROJECT_ID=nmbm-cms-1226-gardena WORKSPACE_DOMAIN=nextmovebestmove.org ./deploy/setup-gcp.sh
    ```
 
-3. **Connect the repository and create the trigger.** In the console:
-   Cloud Build → Triggers → Connect repository → GitHub →
-   `camerondawkins0/nmbm-case-management`. Then create the trigger:
+   It prints the values for step 3. The Cloud SQL instance takes several
+   minutes the first time.
+
+2. **Create the OAuth client** in the same project, as described in
+   `docs/GOOGLE_SETUP.md` (Internal, Web application). Put the
+   `http://localhost:8080/...` redirect URI on the staging client only.
+   Then store its secret — type it at the prompt rather than putting it in
+   a command line or a chat:
 
    ```bash
-   gcloud builds triggers create github \
-     --name=nmbm-main --region=us-west2 \
+   read -rs SECRET && printf '%s' "$SECRET" | gcloud secrets versions add nmbm-google-client-secret --data-file=- --project=<project>; unset SECRET
+   ```
+
+3. **Connect the repository and create the trigger.** Console → Cloud
+   Build → Triggers (region `us-west2`) → Connect repository → GitHub →
+   `camerondawkins0/nmbm-case-management`, then Create trigger:
+
+   | Field | Staging | Production |
+   |---|---|---|
+   | Name | `nmbm-staging` | `nmbm-production` |
+   | Event | Push to a branch | Push to a branch |
+   | Branch | `^dev$` | `^main$` |
+   | Configuration | `cloudbuild.yaml` | `cloudbuild.yaml` |
+   | Service account | `nmbm-build@nmbm-dev-cms.iam.gserviceaccount.com` | `nmbm-build@nmbm-cms-1226-gardena.iam.gserviceaccount.com` |
+
+   Substitution variables, from step 1 and step 2:
+
+   | Variable | Staging | Production |
+   |---|---|---|
+   | `_SQL_INSTANCE` | `nmbm-dev-cms:us-west2:nmbm-db` | `nmbm-cms-1226-gardena:us-west2:nmbm-db` |
+   | `_RUNTIME_SA` | `nmbm-run@nmbm-dev-cms.iam.gserviceaccount.com` | `nmbm-run@nmbm-cms-1226-gardena.iam.gserviceaccount.com` |
+   | `_DOCUMENTS_BUCKET` | `nmbm-dev-cms-nmbm-documents` | `nmbm-cms-1226-gardena-nmbm-documents` |
+   | `_WORKSPACE_DOMAIN` | `nextmovebestmove.org` | `nextmovebestmove.org` |
+   | `_GOOGLE_CLIENT_ID` | staging OAuth client id | production OAuth client id |
+   | `_REDIRECT_URI` | `https://placeholder.invalid/auth/google/callback` until step 5 | same |
+   | `_MAX_INSTANCES` | `1` | leave unset (3) |
+   | `_SEED_SYNTHETIC` | `true` | **leave unset** |
+
+   Check the `_SQL_INSTANCE` value against what step 1 printed; it is
+   the instance's connection name.
+
+   The same trigger from the command line, if the console route is
+   unavailable (staging shown; the repository must already be connected):
+
+   ```bash
+   gcloud builds triggers create github --project=nmbm-dev-cms \
+     --name=nmbm-staging --region=us-west2 \
      --repo-owner=camerondawkins0 --repo-name=nmbm-case-management \
-     --branch-pattern='^main$' --build-config=cloudbuild.yaml \
-     --service-account="projects/<project>/serviceAccounts/nmbm-build@<project>.iam.gserviceaccount.com" \
-     --substitutions=_SQL_INSTANCE=<from step 1>,_RUNTIME_SA=<from step 1>,_WORKSPACE_DOMAIN=<domain>,_GOOGLE_CLIENT_ID=<client id>,_DOCUMENTS_BUCKET=<from step 1>,_REDIRECT_URI=https://placeholder.invalid/auth/google/callback
+     --branch-pattern='^dev$' --build-config=cloudbuild.yaml \
+     --service-account="projects/nmbm-dev-cms/serviceAccounts/nmbm-build@nmbm-dev-cms.iam.gserviceaccount.com" \
+     --substitutions=_SQL_INSTANCE=nmbm-dev-cms:us-west2:nmbm-db,_RUNTIME_SA=nmbm-run@nmbm-dev-cms.iam.gserviceaccount.com,_WORKSPACE_DOMAIN=nextmovebestmove.org,_GOOGLE_CLIENT_ID=<client id>,_DOCUMENTS_BUCKET=nmbm-dev-cms-nmbm-documents,_REDIRECT_URI=https://placeholder.invalid/auth/google/callback,_MAX_INSTANCES=1,_SEED_SYNTHETIC=true
    ```
 
-4. **First deploy.** Run the trigger (or push to `main`). The service
-   URL appears at the end of the build log.
+4. **First deploy.** Click *Run* on the trigger (or push to its branch).
+   The service URL appears at the end of the build log.
 
 5. **Fix the redirect URI.** Add `https://<service-url>/auth/google/callback`
-   to the OAuth client, set `_REDIRECT_URI` on the trigger to the same
-   value, and run the trigger again. `docs/GOOGLE_SETUP.md` explains why
-   this is two passes, and how a custom domain avoids it.
+   to that project's OAuth client, set `_REDIRECT_URI` on its trigger to
+   the same value, and run the trigger again. `docs/GOOGLE_SETUP.md`
+   explains why this is two passes, and how a custom domain avoids it.
 
-6. **The first administrator.** Sign in once with your NMBM account — you
-   will land on "waiting for access", which is correct. Then:
+6. **The first administrator.** Sign in once with your
+   `nextmovebestmove.org` account — you will land on "waiting for
+   access", which is correct. Then:
 
    ```bash
-   gcloud run jobs execute nmbm-release --region=us-west2 --wait \
+   gcloud run jobs execute nmbm-release --project=<project> --region=us-west2 --wait \
      --args=packages/db/dist/grant-role.js,<your-email>,system_administrator
    ```
 
    Reload the page. Every other role is then assigned on the Staff page
-   by that administrator, and audited there.
+   by that administrator, and audited there. On staging, the invented
+   participants are there to work with; the invented staff (at
+   `example.org`) can't sign in, because sign-in only accepts
+   `nextmovebestmove.org` accounts.
 
 7. **Check document upload once.** Open any test record, upload a small
    PDF under Documents, and open it. If the upload fails in the browser
@@ -101,11 +176,13 @@ first run to need small corrections.
    the runtime account is missing `storage.objectViewer`. If creating
    the link fails with `iam.serviceAccounts.signBlob`, it is missing
    Token Creator on itself — Cloud Run has no key file, so it signs links
-   through the IAM API.
+   through the IAM API. On production, use a test record and a blank
+   PDF: the 7-year retention means that file stays.
 
 ## Every deploy after that
 
-Push to `main`. Cloud Build runs the tests against a throwaway Postgres,
+Push to `dev` for staging; merge `dev` into `main` for production.
+Cloud Build runs the tests against a throwaway Postgres,
 builds the image, runs the release job (migrations, then roles and
 grants), and only then moves traffic to the new version. If any step
 fails, nothing after it runs and the running version is untouched.
@@ -116,25 +193,29 @@ Two consequences to work with:
   deploy, the *old* version runs against the *new* schema. A migration
   must work with both: add a column or a table, and don't rename or drop
   one in the same deploy that stops using it — do that in a later one.
-- **`main` is production** once the trigger exists. Work on a branch and
-  merge when it's ready (`CLAUDE.md`).
+- **`dev` is staging and `main` is production** once the triggers
+  exist. Work is committed to `dev`, checked on staging, and merged into
+  `main` by pull request when it's ready (`CLAUDE.md`). A migration
+  reaches staging's database first, which is the rehearsal for
+  production's.
 
 ## When something goes wrong
 
 - **Bad code, fine data:** send traffic back to the previous revision.
 
   ```bash
-  gcloud run revisions list --service=nmbm-app --region=us-west2
-  gcloud run services update-traffic nmbm-app --region=us-west2 --to-revisions=<previous>=100
+  gcloud run revisions list --project=nmbm-cms-1226-gardena --service=nmbm-app --region=us-west2
+  gcloud run services update-traffic nmbm-app --project=nmbm-cms-1226-gardena --region=us-west2 --to-revisions=<previous>=100
   ```
 
-  Then fix forward on `main`.
+  Then fix forward on `main`. Staging is the same with
+  `--project=nmbm-dev-cms`.
 - **Bad data:** Cloud SQL keeps 30 daily backups and 7 days of
   point-in-time recovery. Restore to a *new* instance first and check it,
   rather than overwriting the live one:
 
   ```bash
-  gcloud sql instances clone nmbm-db nmbm-db-restore --point-in-time='2026-01-01T15:30:00Z'
+  gcloud sql instances clone nmbm-db nmbm-db-restore --project=nmbm-cms-1226-gardena --point-in-time='2026-01-01T15:30:00Z'
   ```
 
 - **Everyone signed out at once:** sessions live in the `sessions` table,
@@ -174,8 +255,9 @@ Set up by `setup-gcp.sh`, and deliberately narrow:
 
 ## Cost, roughly
 
-Cloud SQL is almost all of it — the dedicated 1 vCPU instance is in the
-region of $50–60 a month, plus storage and backups. Cloud Run at this
+Cloud SQL is almost all of it — production's dedicated 1 vCPU instance
+is in the region of $50–60 a month, plus storage and backups, and
+staging's shared-core one roughly $25. Cloud Run at this
 traffic, Artifact Registry, Secret Manager and a few gigabytes of scans in
 Cloud Storage come to a few dollars.
 Check Google's pricing calculator before quoting a figure to NMBM.

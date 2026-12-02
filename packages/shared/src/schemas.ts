@@ -101,6 +101,9 @@ export const noteCreateSchema = z.object({
   // The day the contact happened. Left out, it's today (Pacific time).
   // Not in the future, and not before the stay began.
   serviceDate: z.string().date().optional(),
+  // Which of NMBM's note services the contact was for (config lists).
+  // Optional: an organization with no services listed still takes notes.
+  serviceId: z.string().uuid().nullish(),
 });
 export type NoteCreate = z.infer<typeof noteCreateSchema>;
 

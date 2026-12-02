@@ -27,6 +27,8 @@ import {
   housingServices,
   tenancies,
   housingDeposits,
+  configListItems,
+  noteTemplates,
 } from "../schema/index.js";
 import type {
   Payer,
@@ -301,6 +303,69 @@ async function main() {
 
   const supervisorId = staffByEmail.get("m.bell@nmbm.example.org")!;
   const clinicalDirectorId = staffByEmail.get("r.alvarez@nmbm.example.org")!;
+  const adminId = staffByEmail.get("admin@nmbm.example.org")!;
+
+  // Lists an administrator would set up (Settings), so the demo's forms
+  // offer them. Production starts empty: the forms take typed text until
+  // NMBM fill these in.
+  const listed = async (listKey: string, items: (string | [string, "general_services" | "release_of_information" | "photo_media"])[]) => {
+    const rows = await db
+      .insert(configListItems)
+      .values(
+        items.map((it, i) => ({
+          listKey,
+          label: Array.isArray(it) ? it[0] : it,
+          consentType: Array.isArray(it) ? it[1] : null,
+          sortOrder: i + 1,
+          createdById: adminId,
+        })),
+      )
+      .returning();
+    return new Map(rows.map((r) => [r.label, r.id]));
+  };
+  const noteServices = await listed("note_services", [
+    "Care coordination",
+    "Health education",
+    "Benefits enrollment",
+    "Transportation",
+    "Housing navigation",
+    "Behavioral health check-in",
+  ]);
+  await listed("referral_services", ["Housing navigation", "Food assistance", "Behavioral health", "Primary care", "Legal aid", "Employment"]);
+  await listed("referral_partners", ["Long Beach Housing Collaborative", "Wilmington Food Bank", "The Children's Clinic", "Legal Aid Foundation of Los Angeles"]);
+  await listed("consent_forms", [
+    ["Authorization to release information", "release_of_information"],
+    ["Consent to services", "general_services"],
+    ["Photo and media release", "photo_media"],
+  ]);
+  await db.insert(noteTemplates).values([
+    {
+      name: "Home visit",
+      body: "Visited at home.\nDiscussed: \nClient's goals this week: \nNext step: ",
+      serviceId: noteServices.get("Care coordination")!,
+      contactResult: "contacted" as const,
+      sortOrder: 1,
+      createdById: adminId,
+    },
+    {
+      name: "Phone check-in",
+      body: "Called and spoke with the client.\nHow they are doing: \nNext step: ",
+      serviceId: null,
+      contactResult: "contacted" as const,
+      sortOrder: 2,
+      createdById: adminId,
+    },
+    {
+      name: "Missed contact",
+      body: "Tried to reach the client by: \nLeft a message: yes / no\nNext attempt: ",
+      serviceId: null,
+      contactResult: "no_contact" as const,
+      sortOrder: 3,
+      createdById: adminId,
+    },
+  ]);
+  // Spread across the demo's notes, so the record and review show them.
+  const serviceCycle = [...noteServices.values()];
 
   for (const [i, fixture] of FIXTURES.entries()) {
     const workerId = staffByEmail.get(fixture.worker)!;
@@ -363,6 +428,7 @@ async function main() {
         authorId: workerId,
         contactResult: result,
         body: bodies[index % bodies.length],
+        serviceId: serviceCycle[(i + index) % serviceCycle.length],
         // Written up the day it happened.
         serviceDate: todayInOrg(when),
         createdAt: when,
