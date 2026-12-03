@@ -1,3 +1,4 @@
+import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError } from "../../lib/api.js";
@@ -35,7 +36,7 @@ export default function FormsPage() {
   }
 
   if (error && !forms) return <p className="text-sm text-state-alert">{error}</p>;
-  if (!forms) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!forms) return <PageLoading />;
 
   return (
     <div className="max-w-3xl">

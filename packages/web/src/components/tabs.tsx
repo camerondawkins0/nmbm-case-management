@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { SlidingIndicator } from "./sliding-indicator.js";
 
 export type TabDef = { id: string; label: string; badge?: React.ReactNode };
 
@@ -55,6 +56,7 @@ export function TabList({
           {t.badge}
         </button>
       ))}
+      <SlidingIndicator selector='[aria-selected="true"]' axis="x" className="ds-tabs__indicator" />
     </div>
   );
 }

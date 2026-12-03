@@ -90,7 +90,7 @@ export default function LoginPage({ expired = false }: { expired?: boolean }) {
     : "/auth/google/login";
 
   return (
-    <div className="flex min-h-screen flex-col bg-ds-surface">
+    <div className="ds-standalone flex min-h-screen flex-col">
       <main className="flex flex-1 flex-col items-center justify-center px-4 py-12">
         <div className="flex flex-col items-center text-center">
           {/* The mark carries the wordmark and the line beneath it, so

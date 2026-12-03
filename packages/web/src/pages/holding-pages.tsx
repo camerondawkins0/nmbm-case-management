@@ -4,7 +4,7 @@ import type { Me } from "../lib/types.js";
 
 function HoldingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-ds-surface px-4 py-12">
+    <div className="ds-standalone flex min-h-screen flex-col items-center justify-center px-4 py-12">
       <BrandMark size={56} />
       <div className="ds-row mt-8 w-full max-w-md">{children}</div>
     </div>
