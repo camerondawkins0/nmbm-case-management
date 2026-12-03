@@ -18,6 +18,7 @@ import type { FollowUpSchedule } from "../lib/types.js";
 import { FollowUpCallForm } from "../components/follow-up-call-form.js";
 import { ClientDetailsSection } from "../components/client-details.js";
 import { HousingSection } from "../components/housing-section.js";
+import { PlacementsPanel } from "../components/interim-housing/placements-panel.js";
 import { todayInOrg } from "@nmbm/shared";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { TabList, TabPanel } from "../components/tabs.js";
@@ -408,6 +409,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
 
       <TabPanel id="housing" active={tab} idPrefix="record">
         <div className="ds-col">
+            <PlacementsPanel participantId={record.id} me={me} />
             <HousingSection record={record} me={me} onChanged={setNotice} onError={setActionError} />
         </div>
       </TabPanel>

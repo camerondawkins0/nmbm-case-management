@@ -29,6 +29,12 @@ import {
   housingDeposits,
   configListItems,
   noteTemplates,
+  housingSites,
+  housingRooms,
+  housingBeds,
+  housingBedOutages,
+  housingStays,
+  housingStayFollowUps,
 } from "../schema/index.js";
 import type {
   Payer,
@@ -845,6 +851,131 @@ async function main() {
 
     await auth(brenda, "housing_tenancy_sustaining", 170, 10, { unitType: "visit", unitsAuthorized: 12 });
     await db.insert(housingStatuses).values({ participantId: brenda.participantId, situation: "permanent_rental", effectiveDate: isoDate(daysAgo(400)), recordedById: tasha });
+  }
+
+  // Interim housing (the bed board): one house, half full. Curtis is in
+  // Room 1 with his 90-day review coming up, Frank is on hold, Hector is
+  // Luis's client so Tasha sees his bed as taken but not by whom, Evelyn
+  // left for her family a month ago and her 30-day call is due, and Jamal
+  // stayed last spring and has had all three calls. Bed 3A is out for a
+  // new mattress.
+  const housingLists = async (listKey: string, items: string[]) =>
+    new Map(
+      (
+        await db
+          .insert(configListItems)
+          .values(items.map((label, i) => ({ listKey, label, sortOrder: i + 1, createdById: adminId })))
+          .returning()
+      ).map((r) => [r.label, r.id]),
+    );
+  const agreements = await housingLists("housing_agreements", ["Temporary", "Interim", "Emergency"]);
+  const sources = await housingLists("housing_referral_sources", ["NMBM program", "External referral"]);
+  const populations = await housingLists("housing_target_populations", ["Reentry", "Transition-age youth"]);
+  const outcomes = new Map(
+    (
+      await db
+        .insert(configListItems)
+        .values(
+          (
+            [
+              ["Permanent housing", ["positive_housing"]],
+              ["Employment", ["employment"]],
+              ["Family reunification", ["positive_housing", "family_reunification"]],
+              ["Shelter", []],
+              ["Hospital", ["institution"]],
+              ["Jail", ["institution"]],
+              ["Other", []],
+            ] as const
+          ).map(([label, counts], i) => ({
+            listKey: "housing_exit_outcomes",
+            label,
+            exitCounts: [...counts] as string[],
+            sortOrder: i + 1,
+            createdById: adminId,
+          })),
+        )
+        .returning()
+    ).map((r) => [r.label, r.id]),
+  );
+  const [house] = await db.insert(housingSites).values({ name: "Example House", createdById: adminId }).returning();
+  const bedIds = new Map<string, string>();
+  for (const [index, [room, rent, labels]] of ([
+    ["1", "650.00", ["A", "B"]],
+    ["2", "550.00", ["A", "B", "C"]],
+    ["3", "800.00", ["A"]],
+  ] as const).entries()) {
+    const [roomRow] = await db.insert(housingRooms).values({ siteId: house.id, name: room, monthlyRent: rent, sortOrder: index + 1 }).returning();
+    for (const [i, label] of labels.entries()) {
+      const [bed] = await db.insert(housingBeds).values({ roomId: roomRow.id, label, sortOrder: i + 1 }).returning();
+      bedIds.set(`${room}${label}`, bed.id);
+    }
+  }
+  await db.insert(housingBedOutages).values({
+    bedId: bedIds.get("3A")!,
+    startsOn: isoDate(daysAgo(6)),
+    reason: "Mattress replacement",
+    recordedById: adminId,
+  });
+  const personId = async (first: string) =>
+    (await db.select({ id: participants.id }).from(participants).where(eq(participants.firstName, first)))[0]?.id;
+  const placed = async (
+    first: string,
+    bed: string,
+    entryAgo: number,
+    rest: Partial<typeof housingStays.$inferInsert> & { exitAgo?: number } = {},
+  ) => {
+    const participantId = await personId(first);
+    if (!participantId) return null;
+    const { exitAgo, ...columns } = rest;
+    const [row] = await db
+      .insert(housingStays)
+      .values({
+        bedId: bedIds.get(bed)!,
+        participantId,
+        entryDate: isoDate(daysAgo(entryAgo)),
+        exitDate: exitAgo === undefined ? null : isoDate(daysAgo(exitAgo)),
+        monthlyRent: bed.startsWith("1") ? "650.00" : bed.startsWith("2") ? "550.00" : "800.00",
+        agreementId: agreements.get("Interim")!,
+        referralSourceId: sources.get("NMBM program")!,
+        recordedById: tasha,
+        ...columns,
+      })
+      .returning();
+    return row;
+  };
+  await placed("Curtis", "1A", 79, { targetPopulationId: populations.get("Reentry")!, enrolledInEducation: false, servicePlanCompleted: true });
+  await placed("Frank", "2A", 17, {
+    state: "on_hold",
+    monthlyRent: "400.00",
+    agreementId: agreements.get("Emergency")!,
+    notes: "In hospital for a few days; holding the bed.",
+  });
+  await placed("Hector", "2B", 10, { referralSourceId: sources.get("External referral")!, recordedById: staffByEmail.get("l.ortega@nmbm.example.org")! });
+  await placed("Evelyn", "1B", 38, {
+    exitAgo: 33,
+    exitOutcomeId: outcomes.get("Family reunification")!,
+    agreementId: agreements.get("Temporary")!,
+    targetPopulationId: populations.get("Transition-age youth")!,
+  });
+  const jamal = await placed("Jamal", "2C", 210, {
+    exitAgo: 120,
+    exitOutcomeId: outcomes.get("Permanent housing")!,
+    servicePlanCompleted: true,
+    recordedById: staffByEmail.get("l.ortega@nmbm.example.org")!,
+  });
+  if (jamal) {
+    await db.insert(housingStayFollowUps).values(
+      ([[30, true, "In his own place, working days."], [60, true, null], [90, true, "Still housed; no help needed."]] as const).map(
+        ([dayOffset, stillHoused, note]) => ({
+          stayId: jamal.id,
+          dayOffset,
+          completedOn: isoDate(daysAgo(120 - dayOffset)),
+          stillHoused,
+          note,
+          recordedById: staffByEmail.get("l.ortega@nmbm.example.org")!,
+        }),
+      ),
+    );
   }
 
   console.log(

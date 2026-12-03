@@ -21,6 +21,7 @@ import documentRoutes from "./modules/documents/routes.js";
 import incomingReferralRoutes from "./modules/incoming-referrals/routes.js";
 import recordExportRoutes from "./modules/record-export/routes.js";
 import housingRoutes from "./modules/housing/routes.js";
+import interimHousingRoutes from "./modules/interim-housing/routes.js";
 import configRoutes from "./modules/config/routes.js";
 import reportRoutes from "./modules/reports/routes.js";
 import assessmentRoutes from "./modules/assessments/routes.js";
@@ -73,6 +74,7 @@ export async function buildServer(options: { logger?: boolean } = {}) {
   await fastify.register(recordExportRoutes, { db });
   await fastify.register(assessmentRoutes, { db });
   await fastify.register(housingRoutes, { db });
+  await fastify.register(interimHousingRoutes, { db });
   await fastify.register(configRoutes, { db });
   await fastify.register(reportRoutes, { db });
   await fastify.register(selfServeRoutes, { db });
