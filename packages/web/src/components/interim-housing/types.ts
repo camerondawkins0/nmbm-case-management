@@ -1,4 +1,4 @@
-import type { ExitOutcomeCount, HousingStayState } from "@nmbm/shared";
+import type { ExitOutcomeCount, HousingBedType, HousingStayState } from "@nmbm/shared";
 
 // What the interim housing endpoints answer (modules/interim-housing).
 
@@ -7,6 +7,7 @@ export type HousingSite = { id: string; name: string; active: boolean };
 export type BedRow = {
   bedId: string;
   bedLabel: string;
+  bedType: HousingBedType;
   roomId: string;
   roomName: string;
   roomMonthlyRent: string | null;
@@ -32,6 +33,8 @@ export type Placement = {
   id: string;
   bedId: string;
   bedLabel: string;
+  // As placed: what this stay counts as.
+  bedType: HousingBedType;
   roomId: string;
   roomName: string;
   siteId: string;
@@ -90,9 +93,15 @@ export type UtilizationQuarter = {
 };
 
 export type SetupOutage = { id: string; startsOn: string; endsOn: string | null; reason: string | null };
-export type SetupBed = { id: string; label: string; active: boolean; outages: SetupOutage[] };
+export type SetupBed = { id: string; label: string; bedType: HousingBedType; active: boolean; outages: SetupOutage[] };
 export type SetupRoom = { id: string; name: string; monthlyRent: string | null; active: boolean; beds: SetupBed[] };
 export type Setup = { site: HousingSite; rooms: SetupRoom[] };
 
 export const personName = (p: { firstName: string | null; lastName: string | null }) => `${p.firstName ?? ""} ${p.lastName ?? ""}`.trim();
 export const bedName = (p: { roomName: string; bedLabel: string }) => `${p.roomName}${p.bedLabel}`;
+
+// The kind most of a room's beds are, or null when they're mixed.
+export function roomBedType(beds: { bedType: HousingBedType; active: boolean }[]): HousingBedType | null {
+  const kinds = new Set(beds.filter((b) => b.active).map((b) => b.bedType));
+  return kinds.size === 1 ? [...kinds][0] : null;
+}

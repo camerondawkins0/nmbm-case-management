@@ -724,6 +724,15 @@ runs, versus housing a plan pays for elsewhere). The rules:
   match on its name: the spreadsheet WSL replaced compared against the
   words "Permanent Housing", so renaming the option zeroed the figure.
   Until an administrator adds outcomes, an exit can't be recorded.
+- **Every bed is emergency, transitional or interim** (Cameron's three,
+  fixed in `HOUSING_BED_TYPES`). A room sets all its beds in use at once;
+  a bed can differ. A placement keeps the type of bed it was made in, so
+  reclassifying a bed never moves a finished stay to another kind;
+  whoever is in the bed now follows the change, and a move takes the new
+  bed's type. A row the release before 0023 wrote has none and reads
+  through its bed. The figures for one type count those beds as they're
+  set now and the stays placed as that type, and leave out the month
+  note's hand-set bed count, which is the whole house's.
 - A house, room or bed is retired, not deleted, and not while someone
   is in it. Placements, outages, reviews and calls are voided with a
   reason.

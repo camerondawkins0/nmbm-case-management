@@ -34,6 +34,7 @@ import {
   DEPOSIT_STATUSES,
   SUBSIDY_TYPES,
   HOUSING_STAY_STATES,
+  HOUSING_BED_TYPES,
 } from "@nmbm/shared";
 
 // Each enum is declared once in @nmbm/shared and wrapped here — never a
@@ -84,3 +85,5 @@ export const subsidyTypeEnum = pgEnum("subsidy_type", SUBSIDY_TYPES);
 
 // Interim housing: the bed board (migration 0022).
 export const housingStayStateEnum = pgEnum("housing_stay_state", HOUSING_STAY_STATES);
+// Migration 0023.
+export const housingBedTypeEnum = pgEnum("housing_bed_type", HOUSING_BED_TYPES);

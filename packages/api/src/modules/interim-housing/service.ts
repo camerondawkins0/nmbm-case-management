@@ -16,6 +16,7 @@ import {
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  HOUSING_BED_TYPE_LABELS,
   daysBetween,
   followUpScheduleAfterExit,
   monthlyUtilization,
@@ -242,13 +243,13 @@ export async function addRoom(db: Db, input: In<typeof housingRoomCreateSchema>,
         .insert(housingRooms)
         .values({ siteId: site.id, name: input.name, monthlyRent: input.monthlyRent ?? null, sortOrder: (last ?? 0) + 1 })
         .returning();
-      await tx.insert(housingBeds).values(input.bedLabels.map((label, i) => ({ roomId: room.id, label, sortOrder: i })));
+      await tx.insert(housingBeds).values(input.bedLabels.map((label, i) => ({ roomId: room.id, label, bedType: input.bedType, sortOrder: i })));
       await writeAudit(tx, {
         actorUserId: actorId,
         action: "housing.room_added",
         entityType: "housing_room",
         entityId: room.id,
-        detail: `${site.name}, room ${room.name}, beds ${input.bedLabels.join(", ")}${room.monthlyRent ? `, ${room.monthlyRent} a month` : ""}`,
+        detail: `${site.name}, room ${room.name}, ${HOUSING_BED_TYPE_LABELS[input.bedType].toLowerCase()} beds ${input.bedLabels.join(", ")}${room.monthlyRent ? `, ${room.monthlyRent} a month` : ""}`,
       });
       return room;
     });
@@ -270,24 +271,43 @@ export async function updateRoom(db: Db, id: string, input: In<typeof housingRoo
     if (open.n > 0) throw conflict("Somebody is living in that room. Move them or record their exit before retiring it.");
   }
   try {
-    const [row] = await db
-      .update(housingRooms)
-      .set({
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.monthlyRent !== undefined ? { monthlyRent: input.monthlyRent ?? null } : {}),
-        ...(input.active !== undefined ? { active: input.active } : {}),
-      })
-      .where(eq(housingRooms.id, id))
-      .returning();
-    const changes = [
-      input.name !== undefined && input.name !== room.name ? `renamed "${room.name}" to "${input.name}"` : null,
-      input.monthlyRent !== undefined && (input.monthlyRent ?? null) !== room.monthlyRent
-        ? `rate was ${room.monthlyRent ?? "not set"}, now ${row.monthlyRent ?? "not set"}`
-        : null,
-      input.active !== undefined && input.active !== room.active ? (input.active ? "brought back" : "retired") : null,
-    ].filter(Boolean);
-    await writeAudit(db, { actorUserId: actorId, action: "housing.room_changed", entityType: "housing_room", entityId: id, detail: changes.join("; ") || "no change" });
-    return row;
+    return await db.transaction(async (raw) => {
+      const tx = raw as unknown as Db;
+      const { bedType, ...roomColumns } = input;
+      const [row] = Object.values(roomColumns).some((v) => v !== undefined)
+        ? await tx
+            .update(housingRooms)
+            .set({
+              ...(input.name !== undefined ? { name: input.name } : {}),
+              ...(input.monthlyRent !== undefined ? { monthlyRent: input.monthlyRent ?? null } : {}),
+              ...(input.active !== undefined ? { active: input.active } : {}),
+            })
+            .where(eq(housingRooms.id, id))
+            .returning()
+        : [room];
+      // Every bed in use, at once: the commonest case is a whole room that's
+      // one kind. Retired beds keep what they were.
+      let retyped: string[] = [];
+      if (bedType !== undefined) {
+        const beds = await tx
+          .update(housingBeds)
+          .set({ bedType })
+          .where(and(eq(housingBeds.roomId, id), eq(housingBeds.active, true), sql`${housingBeds.bedType} <> ${bedType}`))
+          .returning({ id: housingBeds.id, label: housingBeds.label });
+        retyped = beds.map((b) => b.label);
+        await retypeCurrentPlacements(tx, beds.map((b) => b.id), bedType);
+      }
+      const changes = [
+        input.name !== undefined && input.name !== room.name ? `renamed "${room.name}" to "${input.name}"` : null,
+        input.monthlyRent !== undefined && (input.monthlyRent ?? null) !== room.monthlyRent
+          ? `rate was ${room.monthlyRent ?? "not set"}, now ${row.monthlyRent ?? "not set"}`
+          : null,
+        input.active !== undefined && input.active !== room.active ? (input.active ? "brought back" : "retired") : null,
+        retyped.length ? `beds ${retyped.join(", ")} now ${HOUSING_BED_TYPE_LABELS[bedType!].toLowerCase()}` : null,
+      ].filter(Boolean);
+      await writeAudit(tx, { actorUserId: actorId, action: "housing.room_changed", entityType: "housing_room", entityId: id, detail: changes.join("; ") || "no change" });
+      return row;
+    });
   } catch (e) {
     if (isUniqueViolation(e)) throw conflict(`That house already has a room called "${input.name}"`);
     throw e;
@@ -301,8 +321,14 @@ export async function addBed(db: Db, roomId: string, input: In<typeof housingBed
     .from(housingBeds)
     .where(eq(housingBeds.roomId, roomId));
   try {
-    const [bed] = await db.insert(housingBeds).values({ roomId, label: input.label, sortOrder: (last ?? -1) + 1 }).returning();
-    await writeAudit(db, { actorUserId: actorId, action: "housing.bed_added", entityType: "housing_bed", entityId: bed.id, detail: `room ${room.name}, bed ${bed.label}` });
+    const [bed] = await db.insert(housingBeds).values({ roomId, label: input.label, bedType: input.bedType, sortOrder: (last ?? -1) + 1 }).returning();
+    await writeAudit(db, {
+      actorUserId: actorId,
+      action: "housing.bed_added",
+      entityType: "housing_bed",
+      entityId: bed.id,
+      detail: `room ${room.name}, ${HOUSING_BED_TYPE_LABELS[bed.bedType].toLowerCase()} bed ${bed.label}`,
+    });
     return bed;
   } catch (e) {
     if (isUniqueViolation(e)) throw conflict(`Room ${room.name} already has a bed "${input.label}"`);
@@ -323,17 +349,33 @@ export async function updateBed(db: Db, id: string, input: In<typeof housingBedU
     if (open) throw conflict("Somebody is in that bed. Move them or record their exit before retiring it.");
   }
   try {
-    const [row] = await db.update(housingBeds).set(input).where(eq(housingBeds.id, id)).returning();
-    const changes = [
-      input.label !== undefined && input.label !== bed.label ? `relabeled ${bed.label} to ${input.label}` : null,
-      input.active !== undefined && input.active !== bed.active ? (input.active ? "brought back" : "retired") : null,
-    ].filter(Boolean);
-    await writeAudit(db, { actorUserId: actorId, action: "housing.bed_changed", entityType: "housing_bed", entityId: id, detail: `room ${room.name}: ${changes.join("; ") || "no change"}` });
-    return row;
+    return await db.transaction(async (raw) => {
+      const tx = raw as unknown as Db;
+      const [row] = await tx.update(housingBeds).set(input).where(eq(housingBeds.id, id)).returning();
+      const retyped = input.bedType !== undefined && input.bedType !== bed.bedType;
+      if (retyped) await retypeCurrentPlacements(tx, [id], input.bedType!);
+      const changes = [
+        input.label !== undefined && input.label !== bed.label ? `relabeled ${bed.label} to ${input.label}` : null,
+        input.active !== undefined && input.active !== bed.active ? (input.active ? "brought back" : "retired") : null,
+        retyped ? `was ${HOUSING_BED_TYPE_LABELS[bed.bedType].toLowerCase()}, now ${HOUSING_BED_TYPE_LABELS[input.bedType!].toLowerCase()}` : null,
+      ].filter(Boolean);
+      await writeAudit(tx, { actorUserId: actorId, action: "housing.bed_changed", entityType: "housing_bed", entityId: id, detail: `room ${room.name}: ${changes.join("; ") || "no change"}` });
+      return row;
+    });
   } catch (e) {
     if (isUniqueViolation(e)) throw conflict(`Room ${room.name} already has a bed "${input.label}"`);
     throw e;
   }
+}
+
+// Whoever is in a bed now is in a bed of its new kind from now on; a stay
+// that's over keeps the kind it had, so last quarter's figures don't move.
+async function retypeCurrentPlacements(db: Db, bedIds: string[], bedType: (typeof housingBeds.$inferSelect)["bedType"]) {
+  if (!bedIds.length) return;
+  await db
+    .update(housingStays)
+    .set({ bedType, updatedAt: new Date() })
+    .where(and(inArray(housingStays.bedId, bedIds), isNull(housingStays.exitDate), isNull(housingStays.voidedAt)));
 }
 
 export async function addOutage(db: Db, bedId: string, input: In<typeof housingOutageCreateSchema>, actorId: string) {
@@ -444,6 +486,7 @@ export async function admit(db: Db, input: In<typeof housingStayAdmitSchema>, ac
           bedId: bed.id,
           participantId: input.participantId,
           entryDate: input.entryDate,
+          bedType: bed.bedType,
           monthlyRent,
           agreementId: input.agreementId ?? null,
           referralSourceId: input.referralSourceId ?? null,
@@ -459,7 +502,7 @@ export async function admit(db: Db, input: In<typeof housingStayAdmitSchema>, ac
         action: "housing.placed",
         entityType: "participant",
         entityId: input.participantId,
-        detail: `${site.name}, ${room.name}${bed.label} from ${input.entryDate}, rent ${monthlyRent ?? "not set"}`,
+        detail: `${site.name}, ${room.name}${bed.label} (${HOUSING_BED_TYPE_LABELS[bed.bedType].toLowerCase()}) from ${input.entryDate}, rent ${monthlyRent ?? "not set"}`,
       });
       return stay;
     });
@@ -557,13 +600,16 @@ export async function moveStay(db: Db, id: string, bedId: string, actorId: strin
     await tx.execute(sql`select id from "housing_beds" where id = ${bedId} for update`);
     await assertBedFree(tx, bedId, stay.entryDate, null, id);
     await assertBedInService(tx, bedId, todayInOrg());
-    const [row] = await tx.update(housingStays).set({ bedId, updatedAt: new Date() }).where(eq(housingStays.id, id)).returning();
+    // The stay is the new bed's kind from here: a move keeps the dates, and
+    // a stay is one kind of placement.
+    const [row] = await tx.update(housingStays).set({ bedId, bedType: to.bed.bedType, updatedAt: new Date() }).where(eq(housingStays.id, id)).returning();
+    const kind = (b: typeof to.bed) => HOUSING_BED_TYPE_LABELS[b.bedType].toLowerCase();
     await writeAudit(tx, {
       actorUserId: actorId,
       action: "housing.moved",
       entityType: "participant",
       entityId: stay.participantId,
-      detail: `${from.room.name}${from.bed.label} to ${to.room.name}${to.bed.label}`,
+      detail: `${from.room.name}${from.bed.label} to ${to.room.name}${to.bed.label}${from.bed.bedType !== to.bed.bedType ? `, ${kind(from.bed)} to ${kind(to.bed)}` : ""}`,
     });
     return row;
   });
@@ -674,6 +720,9 @@ async function stayRows(db: Db, where: { siteId?: string; participantId?: string
       id: housingStays.id,
       bedId: housingStays.bedId,
       bedLabel: housingBeds.label,
+      // What the stay was placed as; a row from the release before bed
+      // types reads as its bed.
+      bedType: sql<(typeof housingBeds.$inferSelect)["bedType"]>`coalesce(${housingStays.bedType}, ${housingBeds.bedType})`,
       roomId: housingRooms.id,
       roomName: housingRooms.name,
       siteId: housingRooms.siteId,
@@ -783,6 +832,7 @@ export async function board(db: Db, siteId: string, visible: Visible) {
           return {
             bedId: b.id,
             bedLabel: b.label,
+            bedType: b.bedType,
             roomId: r.id,
             roomName: r.name,
             roomMonthlyRent: r.monthlyRent,
@@ -836,9 +886,14 @@ export async function placementsFor(db: Db, participantId: string) {
 
 // The figures, for everybody in the house: occupancy is about beds, and
 // counts every resident whoever's caseload they're on. Nobody is named.
-export async function utilization(db: Db, siteId: string) {
+// For one kind of bed when asked: those beds as they're set now, and the
+// stays placed as that kind. The month note's hand-set bed count is the
+// whole house's, so it's left out of a figure for one kind.
+export async function utilization(db: Db, siteId: string, bedType?: (typeof housingBeds.$inferSelect)["bedType"]) {
   const { rooms } = await setup(db, siteId);
-  const beds = rooms.flatMap((r) => r.beds.map((b) => ({ id: b.id, active: b.active && r.active })));
+  const beds = rooms.flatMap((r) =>
+    r.beds.filter((b) => !bedType || b.bedType === bedType).map((b) => ({ id: b.id, active: b.active && r.active })),
+  );
   const bedIds = beds.map((b) => b.id);
   const today = todayInOrg();
   const outages = bedIds.length
@@ -847,7 +902,7 @@ export async function utilization(db: Db, siteId: string) {
         .from(housingBedOutages)
         .where(and(inArray(housingBedOutages.bedId, bedIds), isNull(housingBedOutages.voidedAt)))
     : [];
-  const stays = (await stayRows(db, { siteId })).map((s) => ({
+  const stays = (await stayRows(db, { siteId })).filter((s) => !bedType || s.bedType === bedType).map((s) => ({
     entryDate: s.entryDate,
     exitDate: s.exitDate,
     enrolledInEducation: s.enrolledInEducation,
@@ -858,12 +913,12 @@ export async function utilization(db: Db, siteId: string) {
     .select({ month: housingMonthNotes.month, narrative: housingMonthNotes.narrative, totalBedsOverride: housingMonthNotes.totalBedsOverride })
     .from(housingMonthNotes)
     .where(eq(housingMonthNotes.siteId, siteId));
-  const monthly = monthlyUtilization({ beds, outages, stays, notes, today });
+  const monthly = monthlyUtilization({ beds, outages, stays, notes: bedType ? notes.map((n) => ({ ...n, totalBedsOverride: null })) : notes, today });
   return { monthly, quarterly: quarterlyUtilization(monthly, stays, today) };
 }
 
 const STAY_EXPORT_COLUMNS = [
-  "House", "Room", "Bed", "Last name", "First name", "Date of birth", "Medi-Cal CIN", "Moved in", "Moved out",
+  "House", "Room", "Bed", "Bed type", "Last name", "First name", "Date of birth", "Medi-Cal CIN", "Moved in", "Moved out",
   "Nights in period", "Monthly rent", "Agreement", "Referral source", "Target population", "In education", "Exit outcome",
 ];
 
@@ -892,6 +947,7 @@ export async function exportPlacements(db: Db, range: { siteId: string; from: st
     House: r.siteName,
     Room: r.roomName,
     Bed: r.bedLabel,
+    "Bed type": HOUSING_BED_TYPE_LABELS[r.bedType],
     "Last name": r.lastName,
     "First name": r.firstName,
     "Date of birth": born.get(r.participantId)?.dateOfBirth ?? "",

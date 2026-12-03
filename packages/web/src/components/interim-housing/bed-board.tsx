@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { HOUSING_BED_TYPE_LABELS } from "@nmbm/shared";
 import { Pill } from "../flags.js";
 import { money } from "../housing-section.js";
 import { DateText } from "../dates.js";
@@ -45,10 +46,11 @@ function BedTile({ bed, onPick, canPlace }: { bed: BedRow; onPick: (bed: BedRow)
       className={`ds-bed ds-bed--${kind}`}
       disabled={!actionable}
       onClick={() => onPick(bed)}
-      aria-label={`Bed ${bedName(bed)}, ${state}${bed.hidden ? "" : bed.participantId ? `, ${personName(bed)}` : ""}`}
+      aria-label={`Bed ${bedName(bed)}, ${HOUSING_BED_TYPE_LABELS[bed.bedType].toLowerCase()}, ${state}${bed.hidden ? "" : bed.participantId ? `, ${personName(bed)}` : ""}`}
     >
       <span className="flex items-center gap-1.5">
         <span className="ds-bed__label">{bedName(bed)}</span>
+        <span className="text-xs text-ds-muted">{HOUSING_BED_TYPE_LABELS[bed.bedType]}</span>
         <span className="flex-1" />
         {bed.offline && <Pill tone="muted">out</Pill>}
         {!bed.offline && bed.occupancy === "on_hold" && <Pill tone="warn">held</Pill>}

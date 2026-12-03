@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { todayInOrg } from "@nmbm/shared";
+import { todayInOrg, HOUSING_BED_TYPE_LABELS } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
 import { useConfigLists } from "../../lib/config.js";
 import { Dialog } from "../dialog.js";
@@ -63,7 +63,8 @@ export function PlaceDialog({ bed, onClose, onPlaced }: { bed: BedRow; onClose: 
   );
 
   return (
-    <Dialog labelId="place-dialog-title" title={`Place somebody in ${bedName(bed)}`} description="The resident is a client record, so their notes and documents stay on one file." onClose={onClose}>
+    <Dialog labelId="place-dialog-title" title={`Place somebody in ${bedName(bed)}`}
+      description={`${HOUSING_BED_TYPE_LABELS[bed.bedType]} bed, so the placement counts as ${HOUSING_BED_TYPE_LABELS[bed.bedType].toLowerCase()}. The resident is a client record, so their notes and documents stay on one file.`} onClose={onClose}>
       <form onSubmit={place} className="flex flex-col gap-3">
         {!picked ? (
           <label className="ds-field">
