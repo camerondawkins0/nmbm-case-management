@@ -10,7 +10,7 @@ import {
 } from "./enums.js";
 
 // A link a partner agency uses to send referrals in, signed out. Only a
-// hash of its secret is kept. See migration 0023.
+// hash of its secret is kept. See migration 0025.
 export const partnerReferralLinks = pgTable("partner_referral_links", {
   id: uuid("id").primaryKey().defaultRandom(),
   partnerName: text("partner_name").notNull(),
@@ -38,7 +38,7 @@ export const incomingReferrals = pgTable("incoming_referrals", {
   payer: payerEnum("payer"),
   reason: text("reason").notNull(),
   status: incomingReferralStatusEnum("status").notNull().default("new"),
-  // Null only for a referral a partner sent through their link (0023).
+  // Null only for a referral a partner sent through their link (0025).
   recordedById: uuid("recorded_by_id").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   participantId: uuid("participant_id").references(() => participants.id),

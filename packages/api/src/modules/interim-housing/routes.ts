@@ -17,6 +17,7 @@ import {
   housingStayMoveSchema,
   housingStaysExportSchema,
   housingStayUpdateSchema,
+  housingUtilizationQuerySchema,
   voidSchema,
 } from "@nmbm/shared";
 import { authorize, authorizeAny, CAN_READ_PARTICIPANTS } from "../../plugins/authorize.js";
@@ -56,10 +57,13 @@ export default async function interimHousingRoutes(fastify: FastifyInstance, opt
     async (request) => service.placements(db, request.params.id, await visibleTo(request.currentUser!.id)),
   );
 
-  fastify.get<{ Params: { id: string } }>(
+  fastify.get<{ Params: { id: string }; Querystring: { type?: string } }>(
     "/api/housing/sites/:id/utilization",
     { preHandler: authorize("housing.beds.view") },
-    async (request) => service.utilization(db, request.params.id),
+    async (request) => {
+      const { type } = housingUtilizationQuerySchema.parse(request.query);
+      return service.utilization(db, request.params.id, type);
+    },
   );
 
   fastify.get<{ Params: { id: string } }>(

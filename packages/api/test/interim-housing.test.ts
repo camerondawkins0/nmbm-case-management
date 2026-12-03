@@ -54,11 +54,11 @@ type Ids = { participantId: string; episodeId: string };
 const client = (workerId = chwId) => admit(db, { workerId, actorId: directorId, startDate: isoDaysAgo(400) });
 
 // A house of its own for each test, so none depends on another's beds.
-async function house(rooms: { name: string; beds: string[]; rent?: string }[] = [{ name: "1", beds: ["A", "B"], rent: "450.00" }]) {
+async function house(rooms: { name: string; beds: string[]; rent?: string; bedType?: string }[] = [{ name: "1", beds: ["A", "B"], rent: "450.00" }]) {
   const site = await director.post("/api/housing/sites", { name: unique("House ") });
   expect(site.status, JSON.stringify(site.body)).toBe(201);
   for (const r of rooms) {
-    const res = await director.post("/api/housing/rooms", { siteId: site.body.id, name: r.name, bedLabels: r.beds, monthlyRent: r.rent ?? null });
+    const res = await director.post("/api/housing/rooms", { siteId: site.body.id, name: r.name, bedLabels: r.beds, monthlyRent: r.rent ?? null, ...(r.bedType ? { bedType: r.bedType } : {}) });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
   }
   const setup = await director.get(`/api/housing/sites/${site.body.id}/setup`);
@@ -452,5 +452,107 @@ describe("on the client's record", () => {
     expect(res.body).toHaveLength(1);
     expect(res.body[0]).toMatchObject({ roomName: "1", bedLabel: "A", monthlyRent: "450.00" });
     expect((await otherChw.get(`/api/participants/${p.participantId}/housing-placements`)).status).toBe(404);
+  });
+});
+
+describe("bed types: emergency, transitional, interim", () => {
+  const typeOf = async (siteId: string, bedId: string) => (await boardOf(siteId, director)).beds.find((b: any) => b.bedId === bedId).bedType;
+  const stayType = async (id: string) => (await director.get(`/api/housing/placements/${id}`)).body.bedType;
+
+  it("sets every bed when the room is made, interim when nobody says, and refuses anything else", async () => {
+    const h = await house([
+      { name: "1", beds: ["A", "B"], bedType: "emergency" },
+      { name: "2", beds: ["A"] },
+    ]);
+    expect(await typeOf(h.siteId, h.beds["1A"])).toBe("emergency");
+    expect(await typeOf(h.siteId, h.beds["1B"])).toBe("emergency");
+    expect(await typeOf(h.siteId, h.beds["2A"])).toBe("interim");
+    const bad = await director.post("/api/housing/rooms", { siteId: h.siteId, name: "3", bedLabels: ["A"], bedType: "permanent" });
+    expect(bad.status).toBe(400);
+    const added = await director.post(`/api/housing/rooms/${(await director.get(`/api/housing/sites/${h.siteId}/setup`)).body.rooms[0].id}/beds`, { label: "C", bedType: "transitional" });
+    expect(added.status).toBe(201);
+    expect(added.body.bedType).toBe("transitional");
+  });
+
+  it("is set up by whoever sets the house up, and nobody else", async () => {
+    const h = await house();
+    expect((await chw.patch(`/api/housing/beds/${h.beds["1A"]}`, { bedType: "emergency" })).status).toBe(403);
+    const room = (await director.get(`/api/housing/sites/${h.siteId}/setup`)).body.rooms[0].id;
+    expect((await chw.patch(`/api/housing/rooms/${room}`, { bedType: "emergency" })).status).toBe(403);
+    expect(await typeOf(h.siteId, h.beds["1A"])).toBe("interim");
+  });
+
+  it("goes with the placement: a stay that's over keeps its type, whoever is in the bed now follows it", async () => {
+    const h = await house([{ name: "1", beds: ["A"], bedType: "emergency" }]);
+    const before = await place(await client(), h.beds["1A"], { entryDate: isoDaysAgo(60) });
+    expect(before.body.bedType).toBe("emergency");
+    expect((await exit(before.body.id, { exitDate: isoDaysAgo(20) })).status).toBe(200);
+    const now = await place(await client(), h.beds["1A"], { entryDate: isoDaysAgo(10) });
+
+    const changed = await director.patch(`/api/housing/beds/${h.beds["1A"]}`, { bedType: "transitional" });
+    expect(changed.status).toBe(200);
+    expect(await stayType(before.body.id)).toBe("emergency");
+    expect(await stayType(now.body.id)).toBe("transitional");
+    const [line] = await db.select().from(auditLog).where(and(eq(auditLog.entityId, h.beds["1A"]), eq(auditLog.action, "housing.bed_changed"))).orderBy(desc(auditLog.createdAt)).limit(1);
+    expect(line.detail).toContain("was emergency, now transitional");
+  });
+
+  it("sets a whole room at once, leaving retired beds as they were", async () => {
+    const h = await house([{ name: "1", beds: ["A", "B", "C"] }]);
+    expect((await director.patch(`/api/housing/beds/${h.beds["1C"]}`, { active: false })).status).toBe(200);
+    const inA = await place(await client(), h.beds["1A"]);
+    const room = (await director.get(`/api/housing/sites/${h.siteId}/setup`)).body.rooms[0];
+    const res = await director.patch(`/api/housing/rooms/${room.id}`, { bedType: "emergency" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const beds = (await director.get(`/api/housing/sites/${h.siteId}/setup`)).body.rooms[0].beds;
+    expect(Object.fromEntries(beds.map((b: any) => [b.label, b.bedType]))).toEqual({ A: "emergency", B: "emergency", C: "interim" });
+    expect(await stayType(inA.body.id)).toBe("emergency");
+    const [line] = await db.select().from(auditLog).where(and(eq(auditLog.entityId, room.id), eq(auditLog.action, "housing.room_changed"))).orderBy(desc(auditLog.createdAt)).limit(1);
+    expect(line.detail).toBe("beds A, B now emergency");
+  });
+
+  it("is the new bed's type after a move", async () => {
+    const h = await house([
+      { name: "1", beds: ["A"], bedType: "emergency" },
+      { name: "2", beds: ["A"], bedType: "transitional" },
+    ]);
+    const s = await place(await client(), h.beds["1A"]);
+    expect((await chw.post(`/api/housing/placements/${s.body.id}/move`, { bedId: h.beds["2A"] })).status).toBe(200);
+    expect(await stayType(s.body.id)).toBe("transitional");
+  });
+
+  it("splits the figures by type, without the house's hand-set bed count", async () => {
+    const h = await house([
+      { name: "1", beds: ["A", "B"], bedType: "emergency" },
+      { name: "2", beds: ["A", "B", "C"], bedType: "transitional" },
+    ]);
+    const entryDate = isoDaysAgo(0);
+    await place(await client(), h.beds["1A"], { entryDate });
+    await place(await client(), h.beds["2A"], { entryDate });
+    await place(await client(), h.beds["2B"], { entryDate });
+    const month = `${entryDate.slice(0, 7)}-01`;
+    expect((await director.put("/api/housing/month-notes", { siteId: h.siteId, month, totalBedsOverride: 9 })).status).toBe(200);
+    const last = (r: any) => r.body.monthly.find((m: any) => m.month === month);
+    const all = await director.get(`/api/housing/sites/${h.siteId}/utilization`);
+    expect(last(all)).toMatchObject({ bedsInService: 9, admissions: 3 });
+    const emergency = await director.get(`/api/housing/sites/${h.siteId}/utilization?type=emergency`);
+    expect(last(emergency)).toMatchObject({ bedsInService: 2, admissions: 1, totalBedsOverride: null });
+    const transitional = await director.get(`/api/housing/sites/${h.siteId}/utilization?type=transitional`);
+    expect(last(transitional)).toMatchObject({ bedsInService: 3, admissions: 2, totalBedsOverride: null });
+    expect((await director.get(`/api/housing/sites/${h.siteId}/utilization?type=permanent`)).status).toBe(400);
+  });
+
+  it("is a column in the spreadsheet and in reports, as placed", async () => {
+    const h = await house([{ name: "1", beds: ["A"], bedType: "emergency" }]);
+    const s = await place(await client(), h.beds["1A"], { entryDate: isoDaysAgo(20) });
+    expect((await exit(s.body.id, { exitDate: isoDaysAgo(10) })).status).toBe(200);
+    expect((await director.patch(`/api/housing/beds/${h.beds["1A"]}`, { bedType: "interim" })).status).toBe(200);
+    const csv = await director.post("/api/housing/placements-export", { siteId: h.siteId, from: isoDaysAgo(30), to: isoDaysAgo(0) });
+    const [header, row] = String(csv.body).trim().split("\n");
+    expect(header.split(",")[3]).toBe("Bed type");
+    expect(row.split(",")[3]).toBe("Emergency");
+    // A row the previous release wrote, with no type of its own, reads as its bed.
+    await db.update(housingStays).set({ bedType: null }).where(eq(housingStays.id, s.body.id));
+    expect(await stayType(s.body.id)).toBe("interim");
   });
 });

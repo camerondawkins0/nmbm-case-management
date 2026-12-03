@@ -22,6 +22,7 @@ import {
   HOUSING_FOLLOW_UP_OFFSETS,
   HOUSING_REVIEW_OFFSETS,
   HOUSING_STAY_STATES,
+  HOUSING_BED_TYPE_LABELS,
   HOUSING_ACTIVITY_LABELS,
   HOUSING_SITUATION_LABELS,
   INCOMING_REFERRAL_CLOSE_REASONS,
@@ -622,6 +623,8 @@ const SUBJECTS: Record<string, Subject> = {
       house: { label: "House", sql: "site.name", type: "text" },
       room: { label: "Room", sql: "hr.name", type: "text" },
       bed: { label: "Bed", sql: "hb.label", type: "text" },
+      // As placed: a bed reclassified later doesn't change a finished stay.
+      bed_type: { label: "Bed type", ...labelled("COALESCE(hst.bed_type, hb.bed_type)", HOUSING_BED_TYPE_LABELS) },
       state: { label: "State", ...labelled("hst.state", sentenceCase(HOUSING_STAY_STATES, { on_hold: "On hold" })) },
       entry_date: { label: "Moved in", sql: "hst.entry_date", type: "date" },
       exit_date: { label: "Left", sql: "hst.exit_date", type: "date" },
@@ -660,7 +663,7 @@ const SUBJECTS: Record<string, Subject> = {
       vacancy_reason: { label: "Why the bed came free", sql: "hst.vacancy_reason", type: "text", identified: true },
       notes: { label: "Notes", sql: "hst.notes", type: "text", identified: true },
     },
-    defaultColumns: ["client_ref", "house", "bed", "entry_date", "exit_date", "nights", "exit_outcome"],
+    defaultColumns: ["client_ref", "house", "bed", "bed_type", "entry_date", "exit_date", "nights", "exit_outcome"],
   },
 
   // Reviews as they fall due, done or not. The schedule is derived from

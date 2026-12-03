@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { reviewName, todayInOrg } from "@nmbm/shared";
+import { reviewName, todayInOrg, HOUSING_BED_TYPE_LABELS } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
 import { useConfigLists } from "../../lib/config.js";
 import { Dialog } from "../dialog.js";
@@ -55,7 +55,7 @@ export function PlacementDialog({
     }
   }
 
-  const title = p ? `Room ${p.roomName}, bed ${p.bedLabel}` : "Placement";
+  const title = p ? `Room ${p.roomName}, bed ${p.bedLabel} · ${HOUSING_BED_TYPE_LABELS[p.bedType]}` : "Placement";
   return (
     <Dialog labelId="placement-dialog-title" title={title} onClose={onClose}>
       {!p ? (
@@ -261,7 +261,9 @@ function ManageActions({ p, beds, busy, send }: { p: Placement; beds: BedRow[]; 
           <p className="text-sm text-ds-muted">No other bed is free.</p>
         ) : (
           <div>
-            <p className="text-xs text-ds-muted">The placement carries on: the move-in date, the reviews and the nights are unchanged.</p>
+            <p className="text-xs text-ds-muted">
+              The placement carries on: the move-in date, the reviews and the nights are unchanged. It counts as the type of the bed they move to.
+            </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {free.map((b) => (
                 <button
@@ -272,6 +274,7 @@ function ManageActions({ p, beds, busy, send }: { p: Placement; beds: BedRow[]; 
                   onClick={() => void send(`/api/housing/placements/${p.id}/move`, "POST", { bedId: b.bedId }, `Moved ${personName(p)} to ${bedName(b)}.`, true)}
                 >
                   <span className="ds-bed__label">{bedName(b)}</span>
+                  <span className="text-xs text-ds-muted">{HOUSING_BED_TYPE_LABELS[b.bedType]}</span>
                 </button>
               ))}
             </div>

@@ -1,3 +1,4 @@
+import { HOUSING_BED_TYPE_LABELS } from "@nmbm/shared";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api.js";
@@ -41,6 +42,7 @@ export function PlacementsPanel({ participantId, me }: { participantId: string; 
             <span className="font-semibold">
               {current.siteName}, room {current.roomName}, bed {current.bedLabel}
             </span>
+            <Pill tone="muted">{HOUSING_BED_TYPE_LABELS[current.bedType]}</Pill>
             {current.state === "on_hold" ? <Pill tone="warn">bed held</Pill> : <Pill tone="ok">in residence</Pill>}
           </div>
           <p className="mt-1 text-ds-secondary">
@@ -59,6 +61,7 @@ export function PlacementsPanel({ participantId, me }: { participantId: string; 
                 <span className="ds-num text-ds-muted">
                   {s.siteName} {bedName(s)}
                 </span>
+                <span className="text-ds-muted">{HOUSING_BED_TYPE_LABELS[s.bedType]}</span>
                 <span className="ds-num text-ds-muted">
                   <DateText value={s.entryDate} /> → <DateText value={s.exitDate} />
                 </span>

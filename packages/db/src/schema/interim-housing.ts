@@ -2,7 +2,7 @@ import { pgTable, uuid, text, integer, timestamp, date, numeric, boolean } from 
 import { participants } from "./participants.js";
 import { users } from "./users.js";
 import { configListItems } from "./config-lists.js";
-import { housingStayStateEnum } from "./enums.js";
+import { housingBedTypeEnum, housingStayStateEnum } from "./enums.js";
 
 // Interim housing: houses, rooms and beds, and who is in which bed for
 // how long (migration 0022, which holds the checks). Ported from the WSL
@@ -41,6 +41,8 @@ export const housingBeds = pgTable("housing_beds", {
   id: uuid("id").primaryKey().defaultRandom(),
   roomId: uuid("room_id").notNull().references(() => housingRooms.id),
   label: text("label").notNull(),
+  // Emergency, transitional or interim (migration 0023).
+  bedType: housingBedTypeEnum("bed_type").notNull().default("interim"),
   sortOrder: integer("sort_order").notNull().default(0),
   // Retired for good. A bed out for a fortnight is an outage, not this.
   active: boolean("active").notNull().default(true),
@@ -73,6 +75,11 @@ export const housingStays = pgTable("housing_stays", {
   // Null while they're still in the bed.
   exitDate: date("exit_date"),
   state: housingStayStateEnum("state").notNull().default("active"),
+  // The kind of bed they were placed in, kept with the placement so a bed
+  // reclassified later doesn't rewrite what past stays counted as. Follows
+  // the bed while they're still in it. Null only on a row written by the
+  // previous release during a deploy; read through the bed's type then.
+  bedType: housingBedTypeEnum("bed_type"),
   // What this resident pays a month: the room's rate at placement unless
   // somebody said otherwise, and changed after on a sliding scale.
   monthlyRent: numeric("monthly_rent", { precision: 10, scale: 2 }),
