@@ -53,6 +53,7 @@ function sections(me: Me): NavSection[] {
           label: "Follow-ups",
           icon: "followUps",
         }),
+        ...only(can(me, "reports.run"), { to: "/reports", label: "Reports", icon: "reports" }),
       ],
     },
     {

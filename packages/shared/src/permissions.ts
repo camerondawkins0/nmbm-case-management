@@ -62,6 +62,15 @@ export const PERMISSIONS = [
   "housing.authorizations",
   "housing.deposits.approve",
   "housing.export",
+  // Reports (R7/R8/M25). Building one and seeing it on screen keeps the
+  // data inside the system, where caseload scoping still applies; a
+  // download leaves the building; names in it make it a disclosure;
+  // sharing a saved one changes what other people's reports mean. Four
+  // different decisions, so four codes.
+  "reports.run",
+  "reports.export",
+  "reports.identified",
+  "reports.share",
   "admin.users.manage",
   "admin.settings.manage",
   // Change which permissions each role holds. NMBM decide their own
@@ -106,6 +115,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "housing.authorizations",
     "housing.deposits.approve",
     "housing.export",
+    "reports.run",
+    "reports.export",
+    "reports.identified",
+    "reports.share",
     "feedback.submit",
   ],
   billing_coordinator: [
@@ -113,6 +126,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "housing.authorizations",
     "housing.deposits.approve",
     "housing.export",
+    "reports.run",
+    "reports.export",
+    "reports.identified",
     "feedback.submit",
   ],
   intake_specialist: [
@@ -157,6 +173,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "participants.assign",
     "notes.approve",
     "housing.authorizations",
+    "reports.run",
+    "reports.export",
+    "reports.identified",
+    "reports.share",
     "feedback.submit",
   ],
   apcc_acsw_intern: [
@@ -169,7 +189,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "referrals.write",
     "feedback.submit",
   ],
-  quality_assurance_coordinator: ["records.export", "participants.read.all", "follow_ups.record", "feedback.submit"],
+  quality_assurance_coordinator: [
+    "records.export",
+    "participants.read.all",
+    "follow_ups.record",
+    "reports.run",
+    "reports.export",
+    "feedback.submit",
+  ],
   system_administrator: [
     "admin.roles.manage",
     "assessments.manage",
@@ -216,6 +243,10 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "admin.users.manage": { group: "Administration", label: "Manage staff", description: "Give staff their roles, and deactivate or reactivate accounts." },
   "admin.roles.manage": { group: "Administration", label: "Change permissions", description: "Change what each role can do, on this screen." },
   "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, referral services and partners, consent forms." },
+  "reports.run": { group: "Reports", label: "Build reports", description: "Build, save and run reports over the clients they can see, on screen." },
+  "reports.export": { group: "Reports", label: "Download reports", description: "Download a report as a spreadsheet. Logged." },
+  "reports.identified": { group: "Reports", label: "Names in reports", description: "Include names, dates of birth, Medi-Cal CINs, contact details and typed reasons in a report. Logged." },
+  "reports.share": { group: "Reports", label: "Share reports", description: "Make a saved report available to everyone who builds reports." },
   "feedback.submit": { group: "Administration", label: "Report issues", description: "Send feedback or report a problem." },
   "feedback.manage": { group: "Administration", label: "Triage feedback", description: "Work the feedback queue." },
 };
@@ -265,6 +296,10 @@ export const PERMISSION_NEEDS: Partial<Record<Permission, { anyOf: Permission[];
   "housing.authorizations": { anyOf: SEES_CLIENTS, why: "authorizations are recorded on a client's record" },
   "housing.deposits.approve": { anyOf: SEES_CLIENTS, why: "only deposits on records they can see reach them" },
   "housing.export": { anyOf: SEES_CLIENTS, why: "only clients they can see are in the download" },
+  "reports.run": { anyOf: SEES_CLIENTS, why: "a report only holds clients they can see" },
+  "reports.export": { anyOf: ["reports.run"], why: "only a report they can build can be downloaded" },
+  "reports.identified": { anyOf: ["reports.run"], why: "it only decides what a report they build may show" },
+  "reports.share": { anyOf: ["reports.run"], why: "only a report they can save can be shared" },
   "notes.reviewed_clinically": { anyOf: ["notes.write"], why: "it only decides who reviews the notes they write" },
   "participants.assign": { anyOf: ["participants.read.all"], why: "reassigning needs sight of other caseloads" },
 };

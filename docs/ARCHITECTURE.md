@@ -209,11 +209,12 @@ cases a page reachable after signing in. Current as of migration `0018`.
 | Readmission search (R10) | Find a record by name or date of birth, limited to what the searcher can open; intake checks for a returning client as the form is filled in, and refuses a likely duplicate unless told it's a different person (audited) | `participants/repository.ts`, `components/participant-search.tsx` |
 | Settings (M31) | Values NMBM's administrator changes without a deploy, audited. One so far: the former-worker access window | `lib/settings.ts`, `/admin/settings` |
 | Staff administration (U9) | Grant and revoke roles, deactivate and reactivate — refused while a worker still holds open assignments | `modules/admin/` |
-| CSV safety | One function every export goes through, which stops a spreadsheet running text a participant typed as a formula. No export uses it yet — reporting is blocked (below) — so it's in place before the first one | `lib/csv.ts` |
+| Reports (R7/R8/M25) | A report builder ported from WSL's: pick a subject (clients, stays, contacts, care plans, referrals out and in, consents, follow-ups, forms, program enrollments and attendance, five housing subjects), its columns or what to count by, dates and filters; run it on screen, print it, download it as CSV, save and share it. Every report covers only the clients the person running it can see; names need their own permission and are logged; downloads are logged | `lib/reporting.ts`, `modules/reports/`, `/reports` |
+| CSV safety | One function every export goes through, which stops a spreadsheet running text a participant typed as a formula | `lib/csv.ts` |
 | Audit (M30) | Append-only, written inside the transaction that performs the action, read-only endpoint | `plugins/audit.ts` |
 | Feedback (M31) | In-app issue reporting and a triage queue, because NMBM has no IT staff | `modules/feedback/`, `docs/SUPPORT.md` |
 
-117 API routes across 18 modules, 38 tables and one view, 23 pages plus
+126 API routes across 19 modules, 39 tables and one view, 24 pages plus
 two holding screens (no role yet; server unreachable).
 `docs/agent/map.md` lists them route by route and page by page.
 
@@ -234,9 +235,11 @@ Two different reasons, and they shouldn't be reported as one number.
   the rejection-handling process have arrived. Still the largest single
   scope driver in the discovery document; hard rule 7 in `CLAUDE.md`
   exists to stop this being guessed at.
-- **Reporting and exports (R7/R8/M25).** The FCHN KPI spec was promised
-  and hasn't been delivered. A report builder written against a guessed
-  field list would be rewritten, not adjusted.
+- **Fixed funder reports (R7/R8/M25).** The FCHN KPI spec was promised
+  and hasn't been delivered. The report builder (above) is deliberately
+  not a guessed field list: it reports over a catalog of subjects and
+  columns, so when the spec arrives its reports become saved, shared
+  reports, plus whatever columns the catalog turns out to be missing.
 - **42 CFR Part 2 handling (R5).** Confirmed real and near-term, but it
   needs its own consent and re-disclosure rules rather than a flag on
   the existing ones, and its timing depends on the LA County DV
@@ -244,7 +247,7 @@ Two different reasons, and they shouldn't be reported as one number.
 
 **Not blocked — ours to do:**
 
-- **Test coverage stops at the API.** 363 tests run through the real
+- **Test coverage stops at the API.** 409 tests run through the real
   server against a real Postgres on every push, covering every rule in
   `docs/agent/invariants.md`, and each has been proved by breaking the
   rule and watching it fail. The web app has no automated tests; its
