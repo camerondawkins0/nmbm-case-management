@@ -516,6 +516,7 @@ a.nmbm-card:hover, .nmbm-card.is-link:hover { transform: translateY(-2px); box-s
 /* Phone: the top bar keeps its own height on a short page, and the page
    takes what's left, rather than the two sharing the spare height. */
 @media (max-width: 767px) { .ds-app { grid-template-rows: auto minmax(0, 1fr); } }
+
 /* ---- Interim housing: the bed board ----
    A row per room, a tile per bed. A vacant bed is what somebody placing a
    resident is looking for, so it's a dashed tile rather than a gap; a bed
@@ -572,3 +573,9 @@ a.nmbm-card:hover, .nmbm-card.is-link:hover { transform: translateY(-2px); box-s
 .nmbm-control:hover:not(:disabled):not(:focus-visible) { border-color: color-mix(in srgb, var(--ink) 55%, var(--border-control)); }
 [data-theme="high-contrast"] .nmbm-control:hover:not(:disabled) { border-color: var(--ink); }
 .ds-side__brand { padding: 2px; }
+
+/* Any tab strip scrolls sideways on its own when its tabs don't fit (the
+   Housing page's five on a phone), as the record's already did, rather
+   than pushing the whole page wider than the screen. */
+.ds-tabs { overflow-x: auto; scrollbar-width: thin; }
+.ds-tabs > .ds-tab { flex-shrink: 0; white-space: nowrap; }
