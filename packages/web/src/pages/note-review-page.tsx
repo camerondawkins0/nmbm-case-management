@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -60,10 +61,10 @@ export default function NoteReviewPage() {
   const groups = useMemo(() => groupByCaseManager(notes ?? []), [notes]);
 
   if (error) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;
-  if (!notes) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!notes) return <PageLoading />;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <h1 className="ds-display">Notes awaiting review</h1>
       <p className="mt-1 text-sm text-ds-muted">
         {notes.length === 0
@@ -72,12 +73,12 @@ export default function NoteReviewPage() {
       </p>
 
       {groups.length > 0 && (
-        <ul className="ds-list mt-6" aria-label="Case managers with notes waiting">
+        <ul className="ds-tiles mt-6" aria-label="Case managers with notes waiting">
           {groups.map((g) => {
             // Newest first from the server, so the last is the longest waiting.
             const oldest = g.notes[g.notes.length - 1].serviceDate;
             return (
-              <li key={g.key}>
+              <li key={g.key} className="ds-list">
                 <Link to={`/notes/review/${g.key}`} className="ds-queue-row">
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-ds-ink">{g.name}</span>
@@ -143,12 +144,12 @@ export function CaseManagerNotesPage() {
   }
 
   if (error) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;
-  if (!notes) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!notes) return <PageLoading />;
 
   const heading = name ?? (caseManagerId === NO_CASE_MANAGER ? NO_CASE_MANAGER_NAME : "This case manager");
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <Link to="/notes/review" className="ds-link text-sm">
         ← All case managers
       </Link>

@@ -8,6 +8,7 @@
 @import "./design/tokens.css";
 @import "./design/tailwind-base.css";
 @import "./design/components.css";
+@import "./design/motion.css";
 @import "./design/tailwind-utilities.css";
 
 html { background: var(--surface); }

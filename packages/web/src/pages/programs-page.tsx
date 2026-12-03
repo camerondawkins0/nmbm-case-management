@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -50,10 +51,10 @@ export default function ProgramsPage({ me }: { me: Me }) {
     }
   }
 
-  if (!programs) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!programs) return <PageLoading />;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ds-display">Programs</h1>
         {manage && !adding && (
@@ -80,6 +81,7 @@ export default function ProgramsPage({ me }: { me: Me }) {
       )}
 
       {adding && (
+        <div className="max-w-3xl">
         <ProgramForm
           submitLabel="Save"
           onCancel={() => setAdding(false)}
@@ -90,15 +92,17 @@ export default function ProgramsPage({ me }: { me: Me }) {
             ).then((ok) => ok && setAdding(false))
           }
         />
+        </div>
       )}
 
       {programs.length === 0 && !adding && <p className="mt-6 text-sm text-ds-muted">No programs yet.</p>}
 
-      <ul className="mt-6 flex flex-col gap-4">
+      {/* Programs side by side, each card its own width, as many as fit. */}
+      <ul className="ds-tiles ds-tiles--wide mt-6">
         {programs.map((program) => (
           <li key={program.id} className="nmbm-card nmbm-card--dense">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-medium text-ds-ink">{program.name}</span>
+              <h2 className="ds-section-heading">{program.name}</h2>
               {!program.active && <Pill tone="muted">Retired</Pill>}
             </div>
             {program.description && <p className="mt-1 text-sm text-ds-muted">{program.description}</p>}

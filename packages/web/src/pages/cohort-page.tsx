@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -64,7 +65,7 @@ export default function CohortPage({ me }: { me: Me }) {
   };
 
   if (error && !data) return <p className="text-sm text-state-alert">{error}</p>;
-  if (!data) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!data) return <PageLoading />;
 
   const markFor = (sessionId: string, enrollmentId: string) =>
     data.marks.find((m) => m.sessionId === sessionId && m.enrollmentId === enrollmentId);
@@ -112,7 +113,7 @@ export default function CohortPage({ me }: { me: Me }) {
   const open = data.cohort.status === "planned" || data.cohort.status === "running";
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <Link to="/programs" className="text-sm text-ds-muted underline-offset-2 hover:underline">
         ← Programs
       </Link>

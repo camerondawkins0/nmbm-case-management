@@ -13,6 +13,9 @@ export const configListItems = pgTable("config_list_items", {
   description: text("description"),
   // Consent forms only: which kind of consent the form is.
   consentType: consentTypeEnum("consent_type"),
+  // Housing exit outcomes only: what the outcome counts as in the
+  // quarterly figures (EXIT_OUTCOME_COUNTS). Migration 0022.
+  exitCounts: text("exit_counts").array(),
   sortOrder: integer("sort_order").notNull().default(0),
   createdById: uuid("created_by_id").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

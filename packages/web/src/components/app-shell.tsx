@@ -4,6 +4,7 @@ import { applyTheme, storedTheme, THEMES, type ThemeId } from "../lib/theme.js";
 import { BrandMark } from "./brand-mark.js";
 import { NavIcon, type IconName } from "./nav-icons.js";
 import { SignOutButton } from "./sign-out-button.js";
+import { SlidingIndicator } from "./sliding-indicator.js";
 import { can } from "../lib/use-me.js";
 import { PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
 import type { Me } from "../lib/types.js";
@@ -43,7 +44,7 @@ function sections(me: Me): NavSection[] {
         { to: "/participants", label: PARTICIPANT_LABEL_PLURAL, icon: "clients" },
         { to: "/programs", label: "Programs", icon: "programs" },
         ...only(
-          ["housing.write", "housing.authorizations", "housing.deposits.approve", "housing.export"].some((p) => can(me, p)),
+          ["housing.write", "housing.authorizations", "housing.deposits.approve", "housing.export", "housing.beds.view"].some((p) => can(me, p)),
           { to: "/housing", label: "Housing", icon: "housing" },
         ),
         ...only(can(me, "incoming_referrals.manage"), { to: "/referrals-in", label: "Referrals in", icon: "referrals" }),
@@ -52,6 +53,7 @@ function sections(me: Me): NavSection[] {
           label: "Follow-ups",
           icon: "followUps",
         }),
+        ...only(can(me, "reports.run"), { to: "/reports", label: "Reports", icon: "reports" }),
       ],
     },
     {
@@ -95,6 +97,12 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
   const drawerButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => setDrawerOpen(false), [pathname]);
+
+  // A new page starts at its top. The window is what scrolls, so without
+  // this a long record left halfway down opens the next page halfway down.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+  }, [pathname]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -145,13 +153,15 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
       <aside id={navId} className="ds-side print:hidden" aria-label="Navigation">
         <div className="ds-side__head">
           <Link to="/" className="ds-side__brand" aria-label="NMBM Case Management, home" title={collapsed ? "Home" : undefined}>
-            <BrandMark size={collapsed ? 36 : 44} />
+            {/* One size in both states, so folding the rail never makes the logo jump. */}
+            <BrandMark size={40} />
             {/* The product's name, not "NMBM" again: the logo already says that. */}
             <span className="ds-side__product">Case Management</span>
           </Link>
         </div>
 
         <nav aria-label="Main" className="ds-side__nav">
+          <SlidingIndicator selector=".ds-side__link.is-active" axis="y" className="ds-side__indicator" />
           {sections(me).map((section) => (
             <div key={section.label ?? "main"} className="ds-side__section">
               {section.label && <p className="ds-side__label">{section.label}</p>}
@@ -201,7 +211,8 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
             title={collapsed ? "Expand navigation" : undefined}
             className="ds-side__link ds-side__collapse"
           >
-            <NavIcon name={collapsed ? "expand" : "collapse"} />
+            {/* One chevron that turns, rather than two that swap. */}
+            <NavIcon name="collapse" />
             <span className="ds-side__text">Collapse</span>
           </button>
         </div>

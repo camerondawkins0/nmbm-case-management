@@ -68,10 +68,11 @@ export default function FeedbackPage() {
   }
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div>
       <h1 className="ds-display">Report an issue or leave feedback</h1>
-      <div className="mt-6">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {/* The form and what you've sent before, side by side. */}
+      <div className="ds-split ds-split--even mt-6">
+        <form onSubmit={handleSubmit} className="nmbm-card flex flex-col gap-4">
           <label className="flex flex-col gap-1 text-sm text-ds-ink">
             Category
             <select
@@ -122,8 +123,15 @@ export default function FeedbackPage() {
           </button>
         </form>
 
-        {mine.length > 0 && (
-          <section className="mt-10">
+        {mine.length === 0 ? (
+          <section>
+            <h2 className="ds-section-heading">Your reports</h2>
+            <p className="mt-3 text-sm text-ds-muted">
+              Nothing sent yet. What you send shows here, with where it's got to.
+            </p>
+          </section>
+        ) : (
+          <section>
             <h2 className="ds-section-heading">
               Your reports
             </h2>

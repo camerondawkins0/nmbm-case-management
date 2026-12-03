@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.js";
 import { Link } from "react-router-dom";
@@ -24,7 +25,7 @@ export default function DashboardPage({ me }: { me: Me }) {
     api<ReturnedNote[]>("/api/notes/returned").then(setReturned).catch(() => setReturned([]));
   }, [me]);
 
-  if (!data) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!data) return <PageLoading />;
 
   const firstName = me.displayName.split(" ")[0];
   const nothingDue =
@@ -39,11 +40,40 @@ export default function DashboardPage({ me }: { me: Me }) {
     !data.reEnrollmentRequests;
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <h1 className="ds-display">Good morning, {firstName}</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        {data.caseloadSize} on your caseload · {data.needsAttention} need attention
-      </p>
+      <div className="ds-stats mt-6">
+        <Link to="/participants" className="ds-stat">
+          <span className="ds-stat__label">On your caseload</span>
+          <span className="ds-stat__value">{data.caseloadSize}</span>
+        </Link>
+        <div className={`ds-stat${data.needsAttention > 0 ? " ds-stat--warn" : ""}`}>
+          <span className="ds-stat__label">Need attention</span>
+          <span className="ds-stat__value">{data.needsAttention}</span>
+        </div>
+        {/* M12: QA's calls and the people who asked to come back, for the
+            roles that act on them. The detail lives on /follow-ups. */}
+        {data.followUps && data.followUps.overdue + data.followUps.due > 0 && (
+          <Link to="/follow-ups" className={`ds-stat${data.followUps.overdue > 0 ? " ds-stat--alert" : ""}`}>
+            <span className="ds-stat__label">Follow-up calls</span>
+            <span className="ds-stat__value">{data.followUps.overdue + data.followUps.due}</span>
+            <span className="ds-stat__note">
+              {data.followUps.overdue > 0 && `${data.followUps.overdue} overdue`}
+              {data.followUps.overdue > 0 && data.followUps.due > 0 && " · "}
+              {data.followUps.due > 0 && `${data.followUps.due} due now`}
+            </span>
+          </Link>
+        )}
+        {!!data.reEnrollmentRequests && (
+          <Link to="/follow-ups" className="ds-stat ds-stat--warn">
+            <span className="ds-stat__label">Asked to come back</span>
+            <span className="ds-stat__value">{data.reEnrollmentRequests}</span>
+            <span className="ds-stat__note">
+              former client{data.reEnrollmentRequests > 1 ? "s" : ""} waiting to be readmitted
+            </span>
+          </Link>
+        )}
+      </div>
 
       {nothingDue && (
         <p className="nmbm-alert nmbm-alert--ok mt-8">
@@ -51,37 +81,15 @@ export default function DashboardPage({ me }: { me: Me }) {
         </p>
       )}
 
-      {/* M12: QA's calls and the people who asked to come back, for the
-          roles that act on them. The detail lives on /follow-ups. */}
-      {((data.followUps && data.followUps.overdue + data.followUps.due > 0) || !!data.reEnrollmentRequests) && (
-        <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          {data.followUps && data.followUps.overdue + data.followUps.due > 0 && (
-            <Link to="/follow-ups" className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
-              <p className="ds-section-heading">Follow-up calls</p>
-              <p className="mt-1 text-sm text-ds-ink">
-                {data.followUps.overdue > 0 && <span className="text-state-alert">{data.followUps.overdue} overdue</span>}
-                {data.followUps.overdue > 0 && data.followUps.due > 0 && " · "}
-                {data.followUps.due > 0 && <span>{data.followUps.due} due now</span>}
-              </p>
-            </Link>
-          )}
-          {!!data.reEnrollmentRequests && (
-            <Link to="/follow-ups" className="nmbm-alert nmbm-alert--warn">
-              <p className="ds-section-heading">Asked to come back</p>
-              <p className="mt-1 text-sm text-ds-ink">
-                {data.reEnrollmentRequests} former client{data.reEnrollmentRequests > 1 ? "s" : ""} waiting to be readmitted
-              </p>
-            </Link>
-          )}
-        </div>
-      )}
-
+      {/* Each group is its own piece of work, so on a wide screen they sit
+          side by side in columns instead of one long stack. */}
+      <div className="ds-flow mt-10">
       {returned.length > 0 && (
-        <section className="mt-8">
+        <section className="mt-10">
           <h2 className="ds-section-heading">
-            Notes returned to you <span className="text-ds-muted">({returned.length})</span>
+            Notes returned to you <span className="ds-count ds-count--warn">{returned.length}</span>
           </h2>
-          <ul className="ds-list mt-2">
+          <ul className="ds-list mt-3">
             {returned.map((note) => (
               <li key={note.id} className="px-4 py-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -109,12 +117,12 @@ export default function DashboardPage({ me }: { me: Me }) {
           meant to prevent, so it gets its own heading rather than
           living inside a participant record nobody reopens. */}
       {data.referralsAwaitingOutcome.length > 0 && (
-        <section className="mt-8">
+        <section className="mt-10">
           <h2 className="ds-section-heading">
-            Referrals waiting on an outcome{" "}
-            <span className="text-ds-muted">({data.referralsAwaitingOutcome.length})</span>
+            Referrals waiting on an outcome
+            <span className="ds-count">{data.referralsAwaitingOutcome.length}</span>
           </h2>
-          <ul className="ds-list mt-2">
+          <ul className="ds-list mt-3">
             {data.referralsAwaitingOutcome.map((referral) => (
               <li
                 key={referral.id}
@@ -144,11 +152,12 @@ export default function DashboardPage({ me }: { me: Me }) {
       )}
 
       {data.awaitingReview.length > 0 && (
-        <section className="mt-8">
+        <section className="mt-10">
           <h2 className="ds-section-heading">
             Waiting for your approval
+            <span className="ds-count">{data.awaitingReview.length}</span>
           </h2>
-          <ul className="ds-list mt-2">
+          <ul className="ds-list mt-3">
             {data.awaitingReview.map((plan) => (
               <li key={plan.id} className="flex items-center justify-between px-4 py-3 text-sm">
                 <span className="font-medium text-ds-ink">
@@ -162,6 +171,7 @@ export default function DashboardPage({ me }: { me: Me }) {
           </ul>
         </section>
       )}
+      </div>
     </div>
   );
 }
@@ -183,11 +193,12 @@ function Section({
 }) {
   if (rows.length === 0) return null;
   return (
-    <section className="mt-8">
+    <section className="mt-10">
       <h2 className="ds-section-heading">
-        {title} <span className="text-ds-muted">({rows.length})</span>
+        {title}
+        <span className={`ds-count${kind === "no-contact" ? " ds-count--alert" : ""}`}>{rows.length}</span>
       </h2>
-      <ul className="ds-list mt-2">
+      <ul className="ds-list mt-3">
         {rows.map((row) => (
           <li
             key={row.id}

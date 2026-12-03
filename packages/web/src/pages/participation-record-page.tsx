@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -29,7 +30,7 @@ export default function ParticipationRecordPage() {
   }, [id]);
 
   if (error) return <p className="text-sm text-state-alert">{error}</p>;
-  if (!record) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!record) return <PageLoading />;
 
   const { enrollment } = record;
   const outcomeLine = {
@@ -40,7 +41,7 @@ export default function ParticipationRecordPage() {
   }[record.outcome];
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="max-w-2xl">
       <div className="mb-4 flex justify-end print:hidden">
         <button
           onClick={() => window.print()}

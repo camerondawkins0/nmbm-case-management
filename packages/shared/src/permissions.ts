@@ -62,6 +62,23 @@ export const PERMISSIONS = [
   "housing.authorizations",
   "housing.deposits.approve",
   "housing.export",
+  // Interim housing: the bed board. Seeing it, placing and moving people
+  // and recording their exit, writing up the reviews and the calls after
+  // they leave, and setting the house up are four different jobs, as in
+  // the WSL system the board came from.
+  "housing.beds.view",
+  "housing.beds.manage",
+  "housing.beds.follow_up",
+  "housing.beds.configure",
+  // Reports (R7/R8/M25). Building one and seeing it on screen keeps the
+  // data inside the system, where caseload scoping still applies; a
+  // download leaves the building; names in it make it a disclosure;
+  // sharing a saved one changes what other people's reports mean. Four
+  // different decisions, so four codes.
+  "reports.run",
+  "reports.export",
+  "reports.identified",
+  "reports.share",
   "admin.users.manage",
   "admin.settings.manage",
   // Change which permissions each role holds. NMBM decide their own
@@ -106,6 +123,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "housing.authorizations",
     "housing.deposits.approve",
     "housing.export",
+    "housing.beds.view",
+    "housing.beds.manage",
+    "housing.beds.follow_up",
+    "housing.beds.configure",
+    "reports.run",
+    "reports.export",
+    "reports.identified",
+    "reports.share",
     "feedback.submit",
   ],
   billing_coordinator: [
@@ -113,6 +138,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "housing.authorizations",
     "housing.deposits.approve",
     "housing.export",
+    "housing.beds.view",
+    "reports.run",
+    "reports.export",
+    "reports.identified",
     "feedback.submit",
   ],
   intake_specialist: [
@@ -145,6 +174,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "notes.write",
     "care_plans.write",
     "housing.write",
+    "housing.beds.view",
+    "housing.beds.manage",
+    "housing.beds.follow_up",
     "feedback.submit",
   ],
   program_manager: [
@@ -157,6 +189,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "participants.assign",
     "notes.approve",
     "housing.authorizations",
+    "housing.beds.view",
+    "housing.beds.manage",
+    "housing.beds.follow_up",
+    "housing.beds.configure",
+    "reports.run",
+    "reports.export",
+    "reports.identified",
+    "reports.share",
     "feedback.submit",
   ],
   apcc_acsw_intern: [
@@ -169,7 +209,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "referrals.write",
     "feedback.submit",
   ],
-  quality_assurance_coordinator: ["records.export", "participants.read.all", "follow_ups.record", "feedback.submit"],
+  quality_assurance_coordinator: [
+    "records.export",
+    "participants.read.all",
+    "follow_ups.record",
+    "reports.run",
+    "reports.export",
+    "feedback.submit",
+  ],
   system_administrator: [
     "admin.roles.manage",
     "assessments.manage",
@@ -178,6 +225,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "admin.settings.manage",
     "participants.read.all",
     "participants.assign",
+    "housing.beds.view",
+    "housing.beds.configure",
     "feedback.submit",
     "feedback.manage",
   ],
@@ -212,10 +261,18 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "housing.write": { group: "Housing", label: "Record housing work", description: "Record housing situation, log housing services, record tenancies and request deposits." },
   "housing.authorizations": { group: "Housing", label: "Record authorizations", description: "Record Community Supports authorizations asked for, and what the plan decided." },
   "housing.deposits.approve": { group: "Housing", label: "Approve deposits", description: "Approve or decline housing deposit requests, and record them paid." },
-  "housing.export": { group: "Housing", label: "Export housing services", description: "Download the housing service log for reporting and billing. Logged." },
+  "housing.export": { group: "Housing", label: "Export housing services", description: "Download the housing service log, and the interim housing stays, for reporting and billing. Logged." },
+  "housing.beds.view": { group: "Housing", label: "See the bed board", description: "See the interim housing bed board, stays and utilization. Residents' names only for clients they can see." },
+  "housing.beds.manage": { group: "Housing", label: "Place residents", description: "Place a client in a bed, move them, change their rent, hold the bed, record their exit." },
+  "housing.beds.follow_up": { group: "Housing", label: "Record stay reviews", description: "Write up a resident's 90-day and 6-month reviews, and the 30/60/90-day calls after they leave." },
+  "housing.beds.configure": { group: "Housing", label: "Set up the house", description: "Add and change houses, rooms, beds and their rates, take a bed out of service, and write each month's notes." },
   "admin.users.manage": { group: "Administration", label: "Manage staff", description: "Give staff their roles, and deactivate or reactivate accounts." },
   "admin.roles.manage": { group: "Administration", label: "Change permissions", description: "Change what each role can do, on this screen." },
-  "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, referral services and partners, consent forms." },
+  "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, referral services and partners, consent forms, and the housing placement lists and exit outcomes." },
+  "reports.run": { group: "Reports", label: "Build reports", description: "Build, save and run reports over the clients they can see, on screen." },
+  "reports.export": { group: "Reports", label: "Download reports", description: "Download a report as a spreadsheet. Logged." },
+  "reports.identified": { group: "Reports", label: "Names in reports", description: "Include names, dates of birth, Medi-Cal CINs, contact details and typed reasons in a report. Logged." },
+  "reports.share": { group: "Reports", label: "Share reports", description: "Make a saved report available to everyone who builds reports." },
   "feedback.submit": { group: "Administration", label: "Report issues", description: "Send feedback or report a problem." },
   "feedback.manage": { group: "Administration", label: "Triage feedback", description: "Work the feedback queue." },
 };
@@ -265,6 +322,13 @@ export const PERMISSION_NEEDS: Partial<Record<Permission, { anyOf: Permission[];
   "housing.authorizations": { anyOf: SEES_CLIENTS, why: "authorizations are recorded on a client's record" },
   "housing.deposits.approve": { anyOf: SEES_CLIENTS, why: "only deposits on records they can see reach them" },
   "housing.export": { anyOf: SEES_CLIENTS, why: "only clients they can see are in the download" },
+  "housing.beds.manage": { anyOf: ["housing.beds.view"], why: "people are placed from the bed board" },
+  "housing.beds.follow_up": { anyOf: ["housing.beds.view"], why: "reviews and calls are recorded from the bed board" },
+  "housing.beds.configure": { anyOf: ["housing.beds.view"], why: "the house is set up from the bed board" },
+  "reports.run": { anyOf: SEES_CLIENTS, why: "a report only holds clients they can see" },
+  "reports.export": { anyOf: ["reports.run"], why: "only a report they can build can be downloaded" },
+  "reports.identified": { anyOf: ["reports.run"], why: "it only decides what a report they build may show" },
+  "reports.share": { anyOf: ["reports.run"], why: "only a report they can save can be shared" },
   "notes.reviewed_clinically": { anyOf: ["notes.write"], why: "it only decides who reviews the notes they write" },
   "participants.assign": { anyOf: ["participants.read.all"], why: "reassigning needs sight of other caseloads" },
 };

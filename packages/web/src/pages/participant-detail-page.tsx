@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -17,6 +18,7 @@ import type { FollowUpSchedule } from "../lib/types.js";
 import { FollowUpCallForm } from "../components/follow-up-call-form.js";
 import { ClientDetailsSection } from "../components/client-details.js";
 import { HousingSection } from "../components/housing-section.js";
+import { PlacementsPanel } from "../components/interim-housing/placements-panel.js";
 import { todayInOrg } from "@nmbm/shared";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { TabList, TabPanel } from "../components/tabs.js";
@@ -83,7 +85,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   }, [record]);
 
   if (loadError) return <p className="text-sm text-state-alert">{loadError}</p>;
-  if (!record) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!record) return <PageLoading />;
 
   const { noContact, carePlan } = record.flags;
   const isOpen = record.episodeStatus === "open";
@@ -106,7 +108,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   }
 
   return (
-    <div className="ds-record mx-auto max-w-6xl">
+    <div className="ds-record">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">
@@ -201,6 +203,9 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
           asking them to remember the rule. */}
       {noContact.warning && record.episodeStatus === "open" && (
         <div className="nmbm-alert nmbm-alert--warn mt-6">
+          {/* One body, so the lines stack and read in order instead of
+              becoming three narrow columns (and spilling off a phone). */}
+          <div className="nmbm-alert__body">
           <p className="font-medium">
             {noContact.count} failed contact attempts — prepare exit documentation.
           </p>
@@ -230,6 +235,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
               )}
             </p>
           )}
+          </div>
         </div>
       )}
 
@@ -403,6 +409,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
 
       <TabPanel id="housing" active={tab} idPrefix="record">
         <div className="ds-col">
+            <PlacementsPanel participantId={record.id} me={me} />
             <HousingSection record={record} me={me} onChanged={setNotice} onError={setActionError} />
         </div>
       </TabPanel>

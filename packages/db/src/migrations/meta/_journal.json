@@ -148,6 +148,20 @@
       "when": 1764460800000,
       "tag": "0020_configurable_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1764633600000,
+      "tag": "0021_saved_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1764806400000,
+      "tag": "0022_interim_housing",
+      "breakpoints": true
     }
   ]
 }

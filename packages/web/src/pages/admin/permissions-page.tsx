@@ -1,5 +1,7 @@
+import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useRef } from "react";
 import { permissionWarnings, PERMISSION_INFO, type Permission } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
 import type { GridRole, PermissionGrid } from "../../lib/types.js";
@@ -17,7 +19,10 @@ type GridPermission = PermissionGrid["permissions"][number];
 // there for comparing, narrowed to the roles and rows asked for.
 export default function PermissionsPage() {
   const [grid, setGrid] = useState<PermissionGrid | null>(null);
-  const [saving, setSaving] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<{ state: "idle" | "saving" | "saved" | "failed"; said: string }>({
+    state: "idle",
+    said: "",
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -45,9 +50,21 @@ export default function PermissionsPage() {
   const [onlyDiffer, setOnlyDiffer] = useState(false);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
 
+  // Boxes being saved, and a count that a reload checks before it lands.
+  // A reload that began before a click has finished, or while another box
+  // is still saving, would put back boxes the person has already changed:
+  // they'd flick back for a moment and then forward again.
+  const pending = useRef(new Set<string>());
+  const loads = useRef(0);
+  // Whether any box in the current run of clicks was refused, so a later
+  // box saving doesn't cover it with "All changes saved".
+  const refused = useRef(false);
   const load = useCallback(() => {
+    const ticket = ++loads.current;
     api<PermissionGrid>("/api/admin/permissions")
-      .then(setGrid)
+      .then((g) => {
+        if (ticket === loads.current && pending.current.size === 0) setGrid(g);
+      })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load permissions"));
   }, []);
   useEffect(load, [load]);
@@ -66,33 +83,57 @@ export default function PermissionsPage() {
       )
     )
       return;
-    setSaving(`${role.code}:${permission.code}`);
-    say(null);
-    // Show the box as clicked straight away; a refusal puts it back when
-    // the grid reloads from the server below.
-    setGrid(
-      (g) =>
-        g && {
-          ...g,
-          grants: {
-            ...g.grants,
-            [role.code]: granted
-              ? [...(g.grants[role.code] ?? []), permission.code]
-              : (g.grants[role.code] ?? []).filter((c) => c !== permission.code),
+    // A second click on a box still saving would race the first to the
+    // server; the box already shows what the first one asked for.
+    const key = `${role.code}:${permission.code}`;
+    if (pending.current.has(key)) return;
+    if (pending.current.size === 0) {
+      // A fresh run of clicks: the last refusal has been read.
+      refused.current = false;
+      setError(null);
+    }
+    pending.current.add(key);
+    loads.current++;
+    setSaveState({ state: "saving", said: "" });
+    // Show the box as clicked straight away. Nothing else on the page
+    // changes while it saves: no box is disabled (a disabled box turns
+    // grey, so the whole grid blinked on every click) and the message
+    // above the grid isn't cleared and put back (which moved the grid down
+    // and up again).
+    const set = (on: boolean) =>
+      setGrid(
+        (g) =>
+          g && {
+            ...g,
+            grants: {
+              ...g.grants,
+              [role.code]: on
+                ? [...new Set([...(g.grants[role.code] ?? []), permission.code])]
+                : (g.grants[role.code] ?? []).filter((c) => c !== permission.code),
+            },
           },
-        },
-    );
+      );
+    set(granted);
     try {
       await api(`/api/admin/roles/${role.code}/permissions/${permission.code}`, {
         method: "PUT",
         body: JSON.stringify({ granted }),
       });
-      say(`${permission.label} ${granted ? "given to" : "removed from"} ${role.label}.`);
+      // "All changes saved" only once nothing else is still on its way.
+      setSaveState({
+        state: refused.current ? "failed" : pending.current.size > 1 ? "saving" : "saved",
+        said: `${permission.label} ${granted ? "given to" : "removed from"} ${role.label}.`,
+      });
     } catch (e) {
-      say(null, e instanceof ApiError ? e.message : "Could not save");
+      set(!granted);
+      refused.current = true;
+      setError(e instanceof ApiError ? e.message : "Could not save");
+      setSaveState({ state: "failed", said: `${permission.label} was not changed for ${role.label}.` });
     } finally {
-      setSaving(null);
-      load();
+      pending.current.delete(key);
+      // Once the last box has saved, fetch the grid for what only the
+      // server knows: the gold dots and the counts beside each role.
+      if (pending.current.size === 0) load();
     }
   }
 
@@ -104,7 +145,7 @@ export default function PermissionsPage() {
   }, [search, area]);
 
   if (error && !grid) return <p className="text-sm text-state-alert">{error}</p>;
-  if (!grid) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!grid) return <PageLoading />;
 
   const groups = [...new Set(grid.permissions.map((p) => p.group))];
   const selected = grid.roles.find((r) => r.code === params.get("role")) ?? grid.roles[0];
@@ -114,7 +155,7 @@ export default function PermissionsPage() {
   const filtersOn = Boolean(search || area || onlyHeld || onlyChanged || onlyDiffer);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">Permissions</h1>
@@ -224,6 +265,17 @@ export default function PermissionsPage() {
             Clear filters
           </button>
         )}
+        {/* Always on the page, so the words changing never moves the grid. */}
+        <p className="ml-auto pb-1 text-right text-xs text-ds-muted" aria-live="polite" title={saveState.said || undefined}>
+          {saveState.state === "saving"
+            ? "Saving…"
+            : saveState.state === "failed"
+              ? "Not saved"
+              : saveState.state === "saved"
+                ? "All changes saved"
+                : "Changes save as you click"}
+          {saveState.said && <span className="sr-only"> {saveState.said}</span>}
+        </p>
       </div>
 
       {view === "role" && selected && (
@@ -240,7 +292,6 @@ export default function PermissionsPage() {
                 (!onlyHeld || has(selected.code, p.code)) &&
                 (!onlyChanged || !selected.builtin || changeOf(selected.code, p.code)),
             )}
-            saving={saving}
             onToggle={toggle}
             changeOf={changeOf}
             onChanged={(message) => {
@@ -274,7 +325,6 @@ export default function PermissionsPage() {
                 (!onlyChanged || shown.some((r) => changeOf(r.code, p.code))),
             )
           }
-          saving={saving}
           onToggle={toggle}
           changeOf={changeOf}
           onOpen={selectRole}
@@ -406,7 +456,6 @@ function RoleDetail({
   role,
   groups,
   rows,
-  saving,
   onToggle,
   changeOf,
   onChanged,
@@ -417,7 +466,6 @@ function RoleDetail({
   role: GridRole;
   groups: string[];
   rows: GridPermission[];
-  saving: string | null;
   onToggle: (role: GridRole, permission: GridPermission, granted: boolean) => void;
   changeOf: (role: string, permission: Permission) => PermissionGrid["changes"][number] | undefined;
   onChanged: (message: string) => void;
@@ -518,7 +566,6 @@ function RoleDetail({
                   .filter((p) => p.group === group)
                   .map((permission) => {
                     const granted = held.includes(permission.code);
-                    const key = `${role.code}:${permission.code}`;
                     return (
                       <label
                         key={permission.code}
@@ -527,7 +574,6 @@ function RoleDetail({
                         <input
                           type="checkbox"
                           checked={granted}
-                          disabled={saving !== null}
                           onChange={(e) => onToggle(role, permission, e.target.checked)}
                           className="mt-0.5 h-4 w-4 shrink-0"
                         />
@@ -535,7 +581,6 @@ function RoleDetail({
                           <span className="flex items-center gap-2 text-sm font-medium text-ds-ink">
                             {permission.label}
                             <ChangedDot change={changeOf(role.code, permission.code)} />
-                            {saving === key && <span className="text-xs font-normal text-ds-muted">Saving…</span>}
                           </span>
                           <span className="block text-xs text-ds-muted">{permission.description}</span>
                         </span>
@@ -556,7 +601,6 @@ function CompareView({
   hidden,
   setHidden,
   rows,
-  saving,
   onToggle,
   changeOf,
   onOpen,
@@ -566,7 +610,6 @@ function CompareView({
   hidden: Set<string>;
   setHidden: (s: Set<string>) => void;
   rows: (shown: GridRole[]) => GridPermission[];
-  saving: string | null;
   onToggle: (role: GridRole, permission: GridPermission, granted: boolean) => void;
   changeOf: (role: string, permission: Permission) => PermissionGrid["changes"][number] | undefined;
   onOpen: (code: string) => void;
@@ -664,8 +707,7 @@ function CompareView({
                                   type="checkbox"
                                   aria-label={`${permission.label} — ${role.label}`}
                                   checked={granted}
-                                  disabled={saving !== null}
-                                  onChange={(e) => onToggle(role, permission, e.target.checked)}
+                                          onChange={(e) => onToggle(role, permission, e.target.checked)}
                                   className="h-4 w-4"
                                 />
                                 {change && (

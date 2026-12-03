@@ -82,7 +82,7 @@ export default function RecordExportPage() {
 
   if (!doc) {
     return (
-      <div className="mx-auto max-w-xl">
+      <div className="max-w-xl">
         <Link to={`/participants/${id}`} className="text-sm text-ds-muted underline-offset-2 hover:underline">
           ← Back to the record
         </Link>
@@ -132,7 +132,7 @@ export default function RecordExportPage() {
   const payer = PAYER_OPTIONS.find((o) => o.value === p.payer)?.label ?? "Not recorded";
 
   return (
-    <div className="mx-auto max-w-3xl text-ds-ink">
+    <div className="max-w-3xl text-ds-ink">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link to={`/participants/${id}`} className="text-sm text-ds-muted underline-offset-2 hover:underline">
           ← Back to the record

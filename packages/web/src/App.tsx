@@ -18,6 +18,7 @@ import FeedbackAdminPage from "./pages/admin/feedback-admin-page.js";
 import SettingsPage from "./pages/admin/settings-page.js";
 import FollowUpsPage from "./pages/follow-ups-page.js";
 import HousingPage from "./pages/housing-page.js";
+import ReportsPage from "./pages/reports-page.js";
 import FormsPage from "./pages/admin/forms-page.js";
 import FormBuilderPage from "./pages/admin/form-builder-page.js";
 import AssessmentPage from "./pages/assessment-page.js";
@@ -107,6 +108,7 @@ function StaffApp() {
         <Route path="/admin/permissions" element={<PermissionsPage />} />
         <Route path="/follow-ups" element={<FollowUpsPage me={me} />} />
         <Route path="/housing" element={<HousingPage me={me} />} />
+        <Route path="/reports" element={<ReportsPage me={me} />} />
         <Route path="/admin/forms" element={<FormsPage />} />
         <Route path="/admin/forms/:id" element={<FormBuilderPage />} />
         <Route path="/assessments/:id" element={<AssessmentPage me={me} />} />

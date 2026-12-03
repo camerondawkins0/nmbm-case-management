@@ -118,7 +118,7 @@ export default function IntakePage() {
   const label = "ds-field";
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div>
       <h1 className="ds-display">New {PARTICIPANT_LABEL.toLowerCase()}</h1>
       <p className="mt-1 text-sm text-ds-muted">
         Opens an episode and starts the 30-day care plan countdown.
@@ -137,7 +137,12 @@ export default function IntakePage() {
         </p>
       )}
 
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
+      <form onSubmit={submit} className="mt-6 flex flex-col gap-6">
+        {/* What admission needs on the left, the optional details beside it,
+            so the whole form fits on a laptop screen without scrolling. */}
+        <div className="ds-split ds-split--even">
+        <div className="nmbm-card flex flex-col gap-4">
+        <h2 className="ds-section-heading">Admission</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={label}>
             First name
@@ -203,10 +208,6 @@ export default function IntakePage() {
           )}
         </label>
 
-        <div className="border-t border-ds-border pt-4">
-          <DetailsFields value={details} onChange={setDetails} />
-        </div>
-
         <label className={label}>
           Assigned worker
           <select
@@ -223,6 +224,12 @@ export default function IntakePage() {
             ))}
           </select>
         </label>
+        </div>
+
+        <div className="nmbm-card">
+          <DetailsFields value={details} onChange={setDetails} />
+        </div>
+        </div>
 
         {returning && returning.length > 0 && (
           <div className="nmbm-alert nmbm-alert--warn">

@@ -1,6 +1,6 @@
 # Testing
 
-363 tests in `packages/api/test/`, run by vitest against a real Postgres.
+409 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -38,6 +38,7 @@ dev-login route, and assert on HTTP responses.
 | `caseload-workers.test.ts` | Cases only to people who can write notes and see clients, through admission, readmission and reassignment; retired roles don't count; facilitators are everyone active; a malformed id in the address is a 404 |
 | `client-details.test.ts` | Intake details tidied and stored, all optional, refused with a reason when malformed; a CIN unique even past "this is somebody else"; changed on the record by who can see the client, audited by field name only, no-op writes nothing; in the export |
 | `housing.test.ts` | Authorization states and unit counting; who records authorizations; what an approval must carry (money for deposits, units for time); denials with a reason; the renewal flag following its setting; work only inside a covering, approved, same-stay time authorization, still logged over the units but flagged; ending early refused past logged work; voiding only when nothing's against it; situation history and its current row; move-in writing the situation, one home at a time; deposits within the authorized amount even when two arrive at once, decided by someone else, paid after approval, never voided once paid; the overview scoped; the CSV by permission, scoped, formula-safe, without notes, audited; housing in the whole-record export |
+| `reports.test.ts` | Who can build, download, name and share; subjects behind their own permission (referrals received); a report holding only the runner's caseload, through joins too, empty for an empty caseload; identifying columns refused as columns, filters and counts unless names are asked for and held, and a look with names audited without filter values; counts with distinct clients; the date range; consent status derived; every column of every subject run as rows and counts; nothing outside the catalog, values checked against their column, filter text never a pattern; the CSV formula-safe, Yes/No, headed when empty, audited; saved reports run as the runner, shared but owner-edited, private a 404, sharing and names needing their permissions, retired not deleted |
 | `service-date.test.ts` | Today in Pacific time; earlier days within the stay; never future or before the stay; corrected on revision; M6 counted in order of service date, ties by when written |
 | `roles.test.ts` | Custom roles: who can make them, copying, case-insensitive names, working on the next request, built-in roles neither renamed nor retired, retiring only when unheld, a retired role granting and counting for nothing, a deploy leaving them alone; nobody giving a role (or reactivating someone) with more than they have; lockout by permission whichever role carries it, through revoking, deactivating and the grid |
 | `permissions.test.ts` | Who can change the grid; a grant or removal working on the next request; back to default leaving no stored difference; NMBM's choices surviving the real release seed; the lockout guard, and deactivated people not counting toward it; unknown roles and permissions; audit |
@@ -52,6 +53,7 @@ dev-login route, and assert on HTTP responses.
 | `record-export.test.ts` | Who can export; purpose required; the audit line with the purpose; the whole record with answers in words; scoping through a role that can export but only sees its own caseload |
 | `documents.test.ts` | Upload, confirm and open through the local storage stand-in; confirm refused until the file arrives; opaque keys; views audited; consent scans same-person only; type and size refused; tampered links refused; other workers' documents 404; void keeps the row and stops it opening |
 | `csv.test.ts` | The formula-injection guard and RFC 4180 quoting, no database |
+| `interim-housing.test.ts` | Bed-night arithmetic and monthly and quarterly utilization (outages, overrides, the exit day free); rent from the room unless given, explicit empty kept, a room-rate change leaving residents alone, rent changes audited; no overlapping or backdated clash on a bed, the exit day free, one bed per person, outages and enrollment refusing a placement, list options from the right list and not retired; names hidden off the caseload, `notShown`, 404 parity, 403s by permission; moves keeping dates; exit outcomes required, terminated still counted; hold; void; reviews derived and moving with the entry date, recorded once; calls only after exit and housed-at-90 after a void; retiring refused while occupied; duplicate room and bed names; month-note override; exit counts in Settings; the CSV scoped, formula-safe, without notes, audited; placements on the record |
 | `direct-access.test.ts` | Requests sent straight to the API with another worker's ids: a case manager with the same permissions can't read or write any part of the record, and nothing changes; narrow roles holding a reviewer, reassign, close, withdraw, export or follow-up permission reach only their own records; class rosters whole only for people who run classes; another site's page can't make a change; malformed parameters are a 400 or 404; nothing without a session; for each of 55 id-taking requests (housing included), someone else's id and an id that doesn't exist get identical answers (status and body) |
 | `routes-authorized.test.ts` | Reads `packages/api/src` and fails on any route with neither `authorize()` nor a `PUBLIC_BY_DESIGN` entry, and on entries that are no longer open; no database |
 | `sign-in.test.ts` | OAuth state, refusal reasons, session regeneration, idle timeout, form-post sign-out, audit |
@@ -73,6 +75,13 @@ test.
 
 | Rule broken | Caught by |
 |---|---|
+| Report drops the caseload condition, or treats an empty caseload as everyone | reports: caseload scoping, counts, dates, CSV, saved run as runner; empty caseload |
+| Report allows identifying columns without names, or names without the permission | reports: names refused; needs reports.identified; shared report re-checked |
+| Report reads the consent's stored status | reports: consent status derived |
+| Report counts rows as clients | reports: counts and saved run (added after this first went uncaught: every client had one row per group) |
+| Filter text used as an ILIKE pattern | reports: text not a pattern |
+| Saved report editable by others, private one visible, share without permission | reports: saved reports |
+| Referrals received open to anyone who reports | reports: referrals received only to the queue |
 | Close no longer ends the assignment | disenrollment: deactivation, former-worker window, readmission |
 | Active list stops filtering on open episode | disenrollment: read-all list (added after this first went uncaught) |
 | No-contact view counts per person, not per episode | disenrollment: readmission starts a fresh run |
@@ -98,6 +107,9 @@ test.
 | Sessions back in memory; ids stored unhashed; expired rows honored; sign-out not deleting the row; anonymous sessions saved | deployment |
 | Proxy never trusted; API 404s answered with the app; app routes not served; assets uncached; framing allowed; API responses cacheable; no HSTS | deployment |
 | Production starting without a secret; dev sign-in in production | deployment (the second first went uncaught — see below) |
+| Bed overlap checked against open placements only; the exit day counted as taken; voided placements still blocking a bed | interim-housing (the first went uncaught until a test placed into a stay that had already ended) |
+| Board naming clients off the viewer's caseload; placement export not scoped; placing without the caseload check | interim-housing |
+| An explicit empty rent replaced by the room's rate; reviews that never fell due before an exit still listed; voided placements listed; the exit day counted as a night | interim-housing |
 | Confirm not checking storage; pending rows listed; views not audited; voided file still opening; consent scan on another person; download not caseload-scoped | documents |
 | Upload signature ignoring type; size not enforced; signature not checked; key carrying the participant id; any file type accepted | documents (the key mutation was first written as a no-op and redone) |
 | Production falling back to local disk; CSP blocking uploads to Cloud Storage | deployment |

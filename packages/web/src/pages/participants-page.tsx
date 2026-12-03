@@ -1,3 +1,5 @@
+import { PageLoading } from "../components/page-loading.js";
+import { SlidingIndicator } from "../components/sliding-indicator.js";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api.js";
@@ -47,13 +49,13 @@ export default function ParticipantsPage({
       .catch(() => setClosed([]));
   }, [view, closed]);
 
-  if (!rows) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!rows) return <PageLoading />;
 
   const visible = onlyAttention ? rows.filter((r) => r.needsAttention) : rows;
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ds-display">{PARTICIPANT_LABEL_PLURAL}</h1>
         <div className="flex flex-wrap items-center gap-4">
           {canAdmit && (
@@ -64,16 +66,6 @@ export default function ParticipantsPage({
               New intake
             </Link>
           )}
-          {view === "active" && (
-            <label className="flex items-center gap-2 text-sm text-ds-secondary">
-              <input
-                type="checkbox"
-                checked={onlyAttention}
-                onChange={(e) => setOnlyAttention(e.target.checked)}
-              />
-              Needs attention only
-            </label>
-          )}
         </div>
       </div>
 
@@ -83,14 +75,23 @@ export default function ParticipantsPage({
         </p>
       )}
 
+      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
       <input
         type="search"
         value={searchText}
         onChange={(e) => setSearchText(e.target.value)}
         placeholder="Find by name or date of birth (4/3/1981)"
         aria-label="Find a client by name or date of birth"
-        className="nmbm-control mt-4 w-full max-w-md"
+        className="nmbm-control w-full max-w-md"
       />
+      {/* The filter sits with the search it narrows, not beside New intake. */}
+      {view === "active" && !searchQuery && (
+        <label className="ds-check">
+          <input type="checkbox" checked={onlyAttention} onChange={(e) => setOnlyAttention(e.target.checked)} />
+          Needs attention only
+        </label>
+      )}
+      </div>
 
       {searchQuery ? (
         <div className="mt-4">
@@ -98,46 +99,43 @@ export default function ParticipantsPage({
         </div>
       ) : (
       <>
-      <div role="tablist" className="mt-4 flex gap-1 border-b border-ds-border text-sm">
+      <div role="tablist" className="ds-tabs mt-6">
         {(["active", "closed"] as View[]).map((v) => (
           <button
             key={v}
             role="tab"
             aria-selected={view === v}
             onClick={() => setView(v)}
-            className={`-mb-px border-b-2 px-3 py-2 font-medium ${
-              view === v
-                ? "border-nmbm-gold text-ds-ink"
-                : "border-transparent text-ds-muted hover:text-ds-ink"
-            }`}
+            className="ds-tab"
           >
             {v === "active" ? `Active (${rows.length})` : seesAllClosed ? "Closed" : "Recently closed"}
           </button>
         ))}
+        <SlidingIndicator selector='[aria-selected="true"]' axis="x" className="ds-tabs__indicator" />
       </div>
 
       {view === "active" ? (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
+        <div className="ds-panel mt-4"><div className="ds-panel__scroll">
+          <table className="ds-table min-w-[720px]">
             <thead>
-              <tr className="border-b border-ds-border text-left text-xs uppercase tracking-wide text-ds-muted">
-                <th className="py-2 pr-4 font-semibold">Name</th>
-                <th className="py-2 pr-4 font-semibold">Plan</th>
-                <th className="py-2 pr-4 font-semibold">Enrolled</th>
-                <th className="py-2 pr-4 font-semibold">Status</th>
+              <tr>
+                <th>Name</th>
+                <th>Plan</th>
+                <th>Enrolled</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {visible.map((row) => (
-                <tr key={row.id} className="border-b border-ds-border">
-                  <td className="py-3 pr-4">
+                <tr key={row.id}>
+                  <td>
                     <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
                   </td>
-                  <td className="py-3 pr-4 text-ds-secondary">
+                  <td className="text-ds-secondary">
                     {row.payer ? (PAYER_LABELS[row.payer] ?? row.payer) : "—"}
                   </td>
-                  <td className="py-3 pr-4 text-ds-secondary">{row.startDate ? <DateText value={row.startDate} /> : "—"}</td>
-                  <td className="py-3 pr-4">
+                  <td className="text-ds-secondary">{row.startDate ? <DateText value={row.startDate} /> : "—"}</td>
+                  <td>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <MolinaLetterPill flags={row.flags.noContact} />
                       <NoContactPill flags={row.flags.noContact} />
@@ -148,7 +146,8 @@ export default function ParticipantsPage({
               ))}
             </tbody>
           </table>
-          {visible.length === 0 && <p className="py-6 text-sm text-ds-muted">Nothing to show.</p>}
+          </div>
+          {visible.length === 0 && <p className="ds-panel__empty">Nothing to show.</p>}
         </div>
       ) : (
         <ClosedTable rows={closed} seesAll={seesAllClosed} />
@@ -162,41 +161,44 @@ export default function ParticipantsPage({
 function ClosedTable({ rows, seesAll }: { rows: ClosedParticipantRow[] | null; seesAll: boolean }) {
   if (!rows) return <p className="mt-4 text-sm text-ds-muted">Loading…</p>;
   return (
-    <div className="mt-4 overflow-x-auto">
+    <div className="mt-4">
       <p className="mb-3 text-sm text-ds-muted">
         {seesAll
           ? `Former ${PARTICIPANT_LABEL_PLURAL.toLowerCase()}, most recently closed first. Nothing here counts toward anyone's caseload; open a record to see its history or readmit.`
           : `${PARTICIPANT_LABEL_PLURAL} whose case closed while you were their worker. You can still open their records, read-only, until the date shown.`}
       </p>
-      <table className="w-full min-w-[720px] border-collapse text-sm">
+      <div className="ds-panel"><div className="ds-panel__scroll">
+      <table className="ds-table min-w-[720px]">
         <thead>
-          <tr className="border-b border-ds-border text-left text-xs uppercase tracking-wide text-ds-muted">
-            <th className="py-2 pr-4 font-semibold">Name</th>
-            <th className="py-2 pr-4 font-semibold">Born</th>
-            <th className="py-2 pr-4 font-semibold">Enrolled</th>
-            <th className="py-2 pr-4 font-semibold">Closed</th>
-            <th className="py-2 pr-4 font-semibold">Reason</th>
-            {!seesAll && <th className="py-2 pr-4 font-semibold">Visible until</th>}
+          <tr>
+            <th>Name</th>
+            <th>Born</th>
+            <th>Enrolled</th>
+            <th>Closed</th>
+            <th>Reason</th>
+            {!seesAll && <th>Visible until</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id} className="border-b border-ds-border">
-              <td className="py-3 pr-4">
+            <tr key={row.id}>
+              <td>
                 <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
               </td>
-              <td className="py-3 pr-4 text-ds-secondary"><DateText value={row.dateOfBirth} /></td>
-              <td className="py-3 pr-4 text-ds-secondary"><DateText value={row.startDate} /></td>
-              <td className="py-3 pr-4 text-ds-secondary">{row.endDate ? <DateText value={row.endDate} /> : "—"}</td>
-              <td className="py-3 pr-4 text-ds-secondary">
+              <td className="text-ds-secondary"><DateText value={row.dateOfBirth} /></td>
+              <td className="text-ds-secondary"><DateText value={row.startDate} /></td>
+              <td className="text-ds-secondary">{row.endDate ? <DateText value={row.endDate} /> : "—"}</td>
+              <td className="text-ds-secondary">
                 {row.closureReason ? CLOSURE_REASON_LABELS[row.closureReason] : "—"}
               </td>
-              {!seesAll && <td className="py-3 pr-4 text-ds-secondary"><DateText value={row.accessUntil} /></td>}
+              {!seesAll && <td className="text-ds-secondary"><DateText value={row.accessUntil} /></td>}
             </tr>
           ))}
         </tbody>
       </table>
-      {rows.length === 0 && <p className="py-6 text-sm text-ds-muted">No closed records.</p>}
+      </div>
+      {rows.length === 0 && <p className="ds-panel__empty">No closed records.</p>}
+      </div>
     </div>
   );
 }

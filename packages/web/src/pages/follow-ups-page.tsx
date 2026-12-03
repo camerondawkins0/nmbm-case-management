@@ -34,7 +34,7 @@ export default function FollowUpsPage({ me }: { me: Me }) {
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <h1 className="ds-display">Follow-up calls</h1>
       <p className="mt-1 text-sm text-ds-muted">
         Calls to former clients at 3, 5, 9 and 12 months after their case closed — to see how
@@ -47,7 +47,11 @@ export default function FollowUpsPage({ me }: { me: Me }) {
         </p>
       )}
 
-      <section className="mt-8">
+      {/* Two columns on a wide screen: who asked to come back, and the
+          calls to make. A grid, not flowing columns, so opening a call's
+          form grows its own column without reshuffling the other. */}
+      <div className={makesCalls && queue ? "ds-split ds-split--even mt-8" : "mt-8"}>
+      <section>
         <h2 className="ds-section-heading">
           Asked to come back {requests && <span className="text-ds-muted">({requests.length})</span>}
         </h2>
@@ -81,12 +85,13 @@ export default function FollowUpsPage({ me }: { me: Me }) {
       </section>
 
       {makesCalls && queue && (
-        <>
+        <div className="ds-col">
           <QueueSection title="Overdue" tone="alert" items={queue.overdue} open={open} setOpen={setOpen} onSaved={saved} />
           <QueueSection title="Due now" tone="warn" items={queue.due} open={open} setOpen={setOpen} onSaved={saved} />
           <QueueSection title="Coming up in the next month" tone="muted" items={queue.upcoming} open={open} setOpen={setOpen} onSaved={saved} />
-        </>
+        </div>
       )}
+      </div>
     </div>
   );
 }

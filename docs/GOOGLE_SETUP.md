@@ -52,7 +52,7 @@ weight:
 | `GOOGLE_OIDC_CLIENT_ID` | the OAuth client |
 | `GOOGLE_OIDC_CLIENT_SECRET` | the OAuth client — Secret Manager in production, never the repo |
 | `GOOGLE_OIDC_REDIRECT_URI` | must equal one of the registered URIs above |
-| `GOOGLE_WORKSPACE_DOMAIN` | NMBM's primary Workspace domain, `nextmovebestmove.org` |
+| `GOOGLE_WORKSPACE_DOMAIN` | NMBM's primary Workspace domain, `nmbm.org` |
 | `SESSION_SECRET` | 32+ random characters — Secret Manager. The server refuses to start in production without it, because the development fallback is published in this repository |
 | `SESSION_IDLE_MINUTES` | Optional; default 60. Idle time before a session ends |
 | `TRUST_PROXY` | `true` on Cloud Run, which ends TLS in front of the app. Without it the Secure session cookie is never sent and sign-in fails with no error |
