@@ -5,6 +5,9 @@ import {
   CS_SERVICE_LABELS,
   CS_UNIT_LABELS,
   DEPOSIT_PURPOSE_LABELS,
+  EXIT_OUTCOME_COUNT_LABELS,
+  EXIT_OUTCOME_COUNTS,
+  type ExitOutcomeCount,
   FOLLOW_UP_OUTCOME_LABELS,
   HOUSING_ACTIVITY_LABELS,
   HOUSING_SITUATION_LABELS,
@@ -25,9 +28,11 @@ export type AdminItem = {
   label: string;
   description: string | null;
   consentType: ConsentType | null;
+  exitCounts: ExitOutcomeCount[] | null;
   retiredAt: string | null;
   notesUsing: number;
   templatesUsing: number;
+  staysUsing: number;
 };
 export type AdminList = { label: string; item: string; description: string; usedOn: string; items: AdminItem[] };
 export type AdminTemplate = {
@@ -93,7 +98,16 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
   const [editing, setEditing] = useState<string | null>(null);
   const [retiring, setRetiring] = useState<string | null>(null);
   const isForms = listKey === "consent_forms";
+  const isOutcomes = listKey === "housing_exit_outcomes";
+  const isHousing = listKey.startsWith("housing_");
   const noun = list.item;
+  const countsWords = (c: ExitOutcomeCount[] | null) =>
+    c && c.length > 0 ? `counts as ${c.map((x) => EXIT_OUTCOME_COUNT_LABELS[x].toLowerCase()).join(", ")}` : "counts toward nothing";
+  const usedOn = (item: AdminItem) =>
+    [
+      item.notesUsing > 0 && `on ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"}`,
+      item.staysUsing > 0 && `on ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"}`,
+    ].filter(Boolean);
 
   const reorder = (from: number, to: number) =>
     change(`/api/admin/config/lists/${listKey}/order`, "PUT", { ids: moved(active, from, to).map((i) => i.id) }, `Moved "${active[from].label}".`);
@@ -110,7 +124,11 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
 
       {active.length === 0 ? (
         <p className="mt-3 text-sm text-ds-muted">
-          None yet. Until there are some, the form asks for this as typed text.
+          {isOutcomes
+            ? "None yet. Until there are some, nobody's exit from a bed can be recorded."
+            : isHousing
+              ? "None yet. Until there are some, the placement form leaves this unset."
+              : "None yet. Until there are some, the form asks for this as typed text."}
         </p>
       ) : (
         <ol className="ds-list mt-3">
@@ -119,6 +137,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
               <li key={item.id} className="p-3">
                 <ItemForm
                   isForms={isForms}
+                  isOutcomes={isOutcomes}
                   noun={noun}
                   initial={item}
                   busy={busy}
@@ -134,12 +153,13 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
                 <span className="ds-num w-6 text-right text-xs text-ds-muted">{i + 1}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-ds-ink">{item.label}</span>
-                  {(item.description || item.consentType || item.notesUsing > 0) && (
+                  {(item.description || item.consentType || isOutcomes || usedOn(item).length > 0) && (
                     <span className="block text-xs text-ds-muted">
                       {[
                         item.consentType && CONSENT_TYPE_LABELS[item.consentType],
+                        isOutcomes && countsWords(item.exitCounts),
                         item.description,
-                        item.notesUsing > 0 && `on ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"}`,
+                        ...usedOn(item),
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -177,6 +197,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
                     <p className="flex-1">
                       Retire “{item.label}”? It comes off the form.
                       {item.notesUsing > 0 && ` The ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"} that name it keep it.`}
+                      {item.staysUsing > 0 && ` The ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"} that name it keep it.`}
                       {item.templatesUsing > 0 && ` ${item.templatesUsing} template${item.templatesUsing === 1 ? " uses" : "s use"} it and will leave the service for the worker to choose.`}
                       {" "}You can bring it back later.
                     </p>
@@ -209,6 +230,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
           <ItemForm
             key={list.items.length}
             isForms={isForms}
+            isOutcomes={isOutcomes}
             noun={noun}
             busy={busy}
             submitLabel={`Add ${noun}`}
@@ -224,8 +246,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
             {retired.map((item) => (
               <li key={item.id} className="flex items-center justify-between gap-2 text-sm text-ds-muted">
                 <span>
-                  {item.label}
-                  {item.notesUsing > 0 && ` · on ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"}`}
+                  {[item.label, ...usedOn(item)].join(" · ")}
                 </span>
                 <button
                   type="button"
@@ -248,6 +269,7 @@ const article = (w: string) => (/^[aeiou]/i.test(w) ? "an" : "a");
 
 function ItemForm({
   isForms,
+  isOutcomes = false,
   noun,
   initial,
   busy,
@@ -256,22 +278,29 @@ function ItemForm({
   onCancel,
 }: {
   isForms: boolean;
+  isOutcomes?: boolean;
   noun: string;
   initial?: AdminItem;
   busy: boolean;
   submitLabel: string;
-  onSubmit: (v: { label: string; description: string | null; consentType?: ConsentType }) => Promise<unknown>;
+  onSubmit: (v: { label: string; description: string | null; consentType?: ConsentType; exitCounts?: ExitOutcomeCount[] }) => Promise<unknown>;
   onCancel?: () => void;
 }) {
   const [label, setLabel] = useState(initial?.label ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [consentType, setConsentType] = useState<ConsentType>(initial?.consentType ?? "release_of_information");
+  const [exitCounts, setExitCounts] = useState<ExitOutcomeCount[]>(initial?.exitCounts ?? []);
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSubmit({ label: label.trim(), description: description.trim() || null, ...(isForms ? { consentType } : {}) });
+        void onSubmit({
+          label: label.trim(),
+          description: description.trim() || null,
+          ...(isForms ? { consentType } : {}),
+          ...(isOutcomes ? { exitCounts } : {}),
+        });
       }}
     >
       <label className="ds-field">
@@ -289,6 +318,25 @@ function ItemForm({
             ))}
           </select>
         </label>
+      )}
+      {isOutcomes && (
+        // What the outcome counts as is what the quarterly rates are summed
+        // over, so it's asked here, every time, rather than left to a later edit.
+        <fieldset className="ds-field sm:col-span-2">
+          <legend>Counts as</legend>
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
+            {EXIT_OUTCOME_COUNTS.map((c) => (
+              <label key={c} className="ds-check">
+                <input
+                  type="checkbox"
+                  checked={exitCounts.includes(c)}
+                  onChange={(e) => setExitCounts((now) => (e.target.checked ? [...now, c] : now.filter((x) => x !== c)))}
+                />
+                {EXIT_OUTCOME_COUNT_LABELS[c]}
+              </label>
+            ))}
+          </span>
+        </fieldset>
       )}
       <label className="ds-field sm:col-span-2">
         Description (optional)

@@ -44,7 +44,7 @@ function sections(me: Me): NavSection[] {
         { to: "/participants", label: PARTICIPANT_LABEL_PLURAL, icon: "clients" },
         { to: "/programs", label: "Programs", icon: "programs" },
         ...only(
-          ["housing.write", "housing.authorizations", "housing.deposits.approve", "housing.export"].some((p) => can(me, p)),
+          ["housing.write", "housing.authorizations", "housing.deposits.approve", "housing.export", "housing.beds.view"].some((p) => can(me, p)),
           { to: "/housing", label: "Housing", icon: "housing" },
         ),
         ...only(can(me, "incoming_referrals.manage"), { to: "/referrals-in", label: "Referrals in", icon: "referrals" }),

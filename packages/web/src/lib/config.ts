@@ -4,7 +4,7 @@ import { api } from "./api.js";
 
 // The lists NMBM's administrator keeps (Settings), as the forms offer
 // them: active items only, in the administrator's order.
-export type ConfigItem = { id: string; label: string; description: string | null; consentType: ConsentType | null };
+export type ConfigItem = { id: string; label: string; description: string | null; consentType: ConsentType | null; exitCounts: string[] | null };
 export type ConfigLists = Record<ConfigListKey, ConfigItem[]>;
 export type NoteTemplate = {
   id: string;
