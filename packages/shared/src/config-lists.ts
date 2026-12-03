@@ -64,6 +64,15 @@ export const CONFIG_LISTS = {
       "Where a resident went when they left. What each counts as is what the quarterly rates are summed over, so an outcome that counts as nothing counts toward nothing.",
     usedOn: "Record a resident's exit",
   },
+  // What a partner agency can tick when they refer someone through their
+  // link. Anything else goes in the form's "Additional needs" box.
+  partner_referral_needs: {
+    label: "Partner referral needs",
+    item: "need",
+    description:
+      "The needs and services a partner agency can tick when they refer someone through their partner link. They can also write in anything that isn't listed.",
+    usedOn: "A partner's referral form",
+  },
 } as const;
 
 export type ConfigListKey = keyof typeof CONFIG_LISTS;

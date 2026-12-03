@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { Db } from "@nmbm/db";
-import { incomingReferrals, partnerReferralLinks, users } from "@nmbm/db";
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { configListItems, incomingReferrals, partnerReferralLinks, users } from "@nmbm/db";
+import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import {
   todayInOrg,
   type IncomingReferralSource,
@@ -179,9 +179,27 @@ async function usableLink(db: Db, token: string, lock = false) {
   return link;
 }
 
+// The needs a partner can tick: the Settings list's active items, in the
+// administrator's order. Nothing about any person.
+async function needOptions(db: Db) {
+  return db
+    .select({ id: configListItems.id, label: configListItems.label, description: configListItems.description })
+    .from(configListItems)
+    .where(and(eq(configListItems.listKey, "partner_referral_needs"), isNull(configListItems.retiredAt)))
+    .orderBy(asc(configListItems.sortOrder), asc(configListItems.createdAt));
+}
+
 export async function partnerView(db: Db, token: string) {
   const link = await usableLink(db, token);
-  return { partnerName: link.partnerName };
+  return { partnerName: link.partnerName, needs: await needOptions(db) };
+}
+
+// A ticked need that isn't on the list, or was retired while the form
+// was open. Named as a field, like any other refusal from the form.
+export class NeedsRefused extends AppError {
+  constructor() {
+    super(400, "bad_request", "Some of the form needs another look.");
+  }
 }
 
 export class HourlyLimitReached extends AppError {
@@ -215,6 +233,13 @@ export async function submit(db: Db, token: string, input: PartnerReferralSubmit
       );
     if (recent.n >= limit) throw new HourlyLimitReached();
 
+    // What was ticked, checked against the list now, and kept as it read.
+    const options = await needOptions(tx);
+    const wanted = new Set(input.needIds);
+    const chosen = options.filter((o) => wanted.has(o.id));
+    if (chosen.length !== wanted.size) throw new NeedsRefused();
+    const requestedNeeds = chosen.map((o) => o.label);
+
     const referrer = [input.referrerName, input.referrerContact].filter(Boolean).join(", ");
     const [row] = await tx
       .insert(incomingReferrals)
@@ -236,7 +261,12 @@ export async function submit(db: Db, token: string, input: PartnerReferralSubmit
         postalCode: input.postalCode ?? null,
         payer: input.insurancePlan ?? null,
         insuranceProvider: input.insurancePlan ? null : (input.insuranceOther ?? null),
-        reason: input.needs,
+        requestedNeeds,
+        additionalNeeds: input.additionalNeeds ?? null,
+        // The queue and the reports read reason; it says the same thing
+        // in one line.
+        reason: [requestedNeeds.join(", "), input.additionalNeeds].filter(Boolean).join(". "),
+        consentAttestedAt: new Date(),
         recordedById: null,
         partnerLinkId: link.id,
       })

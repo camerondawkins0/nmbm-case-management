@@ -436,6 +436,11 @@ export type IncomingReferralDetail = {
   postalCode: string | null;
   // A plan the payer list doesn't name, as a partner wrote it.
   insuranceProvider: string | null;
+  // From a partner link: what they ticked, as it read then, and what
+  // they wrote; and when they confirmed the person agreed.
+  requestedNeeds: string[] | null;
+  additionalNeeds: string | null;
+  consentAttestedAt: string | null;
   reason: string;
   status: IncomingReferralStatus;
   createdAt: string;

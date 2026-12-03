@@ -68,7 +68,8 @@ const referral = (extra: Record<string, unknown> = {}) => ({
   firstName: unique("Rosa"),
   lastName: unique("Partnered"),
   dateOfBirth: "1984-02-29",
-  needs: "Housing navigation and a food pantry referral",
+  additionalNeeds: "Housing navigation and a food pantry referral",
+  consent: true,
   ...extra,
 });
 
@@ -118,11 +119,11 @@ describe("making partner links", () => {
 });
 
 describe("a partner's link", () => {
-  it("tells the partner only who the link is for", async () => {
+  it("tells the partner only who the link is for, and the needs they can tick", async () => {
     const { link, token } = await makeLink();
     const res = await partner("GET", token);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ partnerName: link.partnerName });
+    expect(res.body).toEqual({ partnerName: link.partnerName, needs: expect.any(Array) });
   });
 
   it("answers the same for a link that never existed, was revoked or has expired", async () => {
@@ -204,7 +205,9 @@ describe("sending a referral through a link", () => {
       postalCode: "90802",
       payer: "molina",
       insuranceProvider: null,
-      reason: sent.needs,
+      reason: sent.additionalNeeds,
+      additionalNeeds: sent.additionalNeeds,
+      requestedNeeds: [],
       recordedByName: null,
       reference: res.body.reference,
     });
@@ -241,7 +244,7 @@ describe("sending a referral through a link", () => {
       phone: `555-${secret}`,
     });
     expect(res.status).toBe(400);
-    expect(Object.keys(res.body.fields).sort()).toEqual(["dateOfBirth", "insurancePlan", "lastName", "needs", "phone"]);
+    expect(Object.keys(res.body.fields).sort()).toEqual(["consent", "dateOfBirth", "insurancePlan", "lastName", "needs", "phone"]);
     expect(res.raw).not.toContain(secret);
     expect(await referralsFrom(link.id)).toEqual([]);
   });
@@ -270,7 +273,7 @@ describe("sending a referral through a link", () => {
 
   it("turns away a body far bigger than a referral", async () => {
     const { link, token } = await makeLink();
-    const res = await partner("POST", token, referral({ needs: "x".repeat(20_000) }));
+    const res = await partner("POST", token, referral({ additionalNeeds: "x".repeat(20_000) }));
     expect(res.status).toBe(413);
     expect(await referralsFrom(link.id)).toEqual([]);
   });
@@ -292,6 +295,96 @@ describe("sending a referral through a link", () => {
     expect((await intake.get(`/api/incoming-referrals/${row.id}`)).body.status).toBe("admitted");
     const listed = (await admin.get("/api/partner-links")).body as { id: string; referralCount: number }[];
     expect(listed.find((l) => l.id === link.id)?.referralCount).toBe(1);
+  });
+});
+
+describe("what the partner says they need, and that the person agreed", () => {
+  async function addNeed(label: string) {
+    const res = await admin.post("/api/admin/config/lists/partner_referral_needs/items", { label });
+    expect(res.status).toBe(201);
+    return res.body as { id: string; label: string };
+  }
+
+  it("offers the Settings list's current needs on the form, and nothing retired", async () => {
+    const { token } = await makeLink();
+    const kept = await addNeed(unique("Food assistance "));
+    const retired = await addNeed(unique("Bus passes "));
+    expect((await admin.post(`/api/admin/config/items/${retired.id}/retire`)).status).toBe(200);
+    const view = (await partner("GET", token)).body as { needs: { id: string; label: string }[] };
+    expect(view.needs.map((n) => n.id)).toContain(kept.id);
+    expect(view.needs.map((n) => n.id)).not.toContain(retired.id);
+    expect(Object.keys(view).sort()).toEqual(["needs", "partnerName"]);
+  });
+
+  it("keeps what was ticked as it read then, with anything written in, in one line for the queue", async () => {
+    const { link, token } = await makeLink();
+    const housing = await addNeed(unique("Housing navigation "));
+    const food = await addNeed(unique("Food assistance "));
+    const res = await partner("POST", token, referral({ needIds: [food.id, housing.id], additionalNeeds: "Needs a Spanish speaker" }));
+    expect(res.status).toBe(200);
+    // Renaming the item afterward doesn't change what the partner asked for.
+    await admin.patch(`/api/admin/config/items/${housing.id}`, { label: unique("Renamed ") });
+    const [row] = await referralsFrom(link.id);
+    expect(row.requestedNeeds).toEqual([housing.label, food.label]);
+    expect(row.additionalNeeds).toBe("Needs a Spanish speaker");
+    expect(row.reason).toBe(`${housing.label}, ${food.label}. Needs a Spanish speaker`);
+  });
+
+  it("takes ticked needs alone, with no words", async () => {
+    const { link, token } = await makeLink();
+    const need = await addNeed(unique("Benefits help "));
+    expect((await partner("POST", token, referral({ needIds: [need.id], additionalNeeds: "" }))).status).toBe(200);
+    const [row] = await referralsFrom(link.id);
+    expect(row).toMatchObject({ requestedNeeds: [need.label], additionalNeeds: null, reason: need.label });
+  });
+
+  it("needs something ticked or written", async () => {
+    const { link, token } = await makeLink();
+    const res = await partner("POST", token, referral({ needIds: [], additionalNeeds: "  " }));
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.fields)).toEqual(["needs"]);
+    expect(await referralsFrom(link.id)).toEqual([]);
+  });
+
+  it("refuses a need that's retired, or from another list", async () => {
+    const { link, token } = await makeLink();
+    const retired = await addNeed(unique("Retired need "));
+    await admin.post(`/api/admin/config/items/${retired.id}/retire`);
+    const otherList = await admin.post("/api/admin/config/lists/referral_services/items", { label: unique("Service ") });
+    for (const id of [retired.id, otherList.body.id, "00000000-0000-4000-8000-000000000000"]) {
+      const res = await partner("POST", token, referral({ needIds: [id] }));
+      expect(res.status).toBe(400);
+      expect(Object.keys(res.body.fields)).toEqual(["needs"]);
+    }
+    expect(await referralsFrom(link.id)).toEqual([]);
+  });
+
+  it("accepts nothing without the partner confirming the person agreed, and records when they did", async () => {
+    const { link, token } = await makeLink();
+    for (const consent of [undefined, false, "yes"]) {
+      const res = await partner("POST", token, referral({ consent }));
+      expect(res.status).toBe(400);
+      expect(Object.keys(res.body.fields)).toEqual(["consent"]);
+    }
+    expect(await referralsFrom(link.id)).toEqual([]);
+    const before = Date.now();
+    await partner("POST", token, referral());
+    const [row] = await referralsFrom(link.id);
+    expect(row.consentAttestedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+  });
+
+  it("can't be stored through a link without that confirmation, even by the database", async () => {
+    const { link } = await makeLink();
+    await expect(
+      db.insert(incomingReferrals).values({
+        receivedDate: isoDaysAgo(0),
+        sourceType: "clinic",
+        firstName: "No",
+        lastName: "Consent",
+        reason: "x",
+        partnerLinkId: link.id,
+      }),
+    ).rejects.toThrow(/incoming_referrals_partner_consent/);
   });
 });
 

@@ -105,11 +105,15 @@ export const partnerReferralSubmitSchema = z.object({
     .date("Enter their date of birth")
     .refine((v) => v >= "1900-01-01" && v <= todayInOrg(), { message: "Check the date of birth" }),
   ...contactFields,
-  needs: z
-    .string({ required_error: "Say what they need help with" })
-    .trim()
-    .min(1, "Say what they need help with")
-    .max(2000, "Keep it under 2,000 characters"),
+  // Items from the partner_referral_needs list, checked against it when
+  // the referral arrives. At least one of these or additionalNeeds.
+  needIds: z.array(z.string().uuid("Choose from the list")).max(50).default([]),
+  additionalNeeds: optionalText(2000, "Keep it under 2,000 characters"),
+  // The partner confirms the person agreed to be referred and to these
+  // details being shared with NMBM. Nothing is accepted without it.
+  consent: z.literal(true, {
+    errorMap: () => ({ message: "Confirm the person agreed to be referred" }),
+  }),
   // One of the plans NMBM bill, or, if it's none of those, its name.
   insurancePlan: z.preprocess(blankToNull, z.enum(PAYERS).nullish()),
   insuranceOther: optionalText(120, "Keep it under 120 characters"),
@@ -118,5 +122,8 @@ export const partnerReferralSubmitSchema = z.object({
   // Left empty by people. A field no person sees, filled in by
   // something that fills in every field.
   website: z.string().max(500).optional(),
+}).refine((v) => v.needIds.length > 0 || !!v.additionalNeeds, {
+  message: "Tick at least one need, or describe what they need",
+  path: ["needs"],
 });
 export type PartnerReferralSubmit = z.infer<typeof partnerReferralSubmitSchema>;

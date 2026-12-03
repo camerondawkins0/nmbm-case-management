@@ -339,6 +339,15 @@ async function main() {
     "Behavioral health check-in",
   ]);
   await listed("referral_services", ["Housing navigation", "Food assistance", "Behavioral health", "Primary care", "Legal aid", "Employment"]);
+  await listed("partner_referral_needs", [
+    "Housing navigation",
+    "Food assistance",
+    "Benefits enrollment (Medi-Cal, CalFresh)",
+    "Behavioral health",
+    "Primary care",
+    "Transportation",
+    "Employment",
+  ]);
   await listed("referral_partners", ["Long Beach Housing Collaborative", "Wilmington Food Bank", "The Children's Clinic", "Legal Aid Foundation of Los Angeles"]);
   await listed("consent_forms", [
     ["Authorization to release information", "release_of_information"],
@@ -757,7 +766,10 @@ async function main() {
     state: "CA",
     postalCode: "90813",
     insuranceProvider: "Example Health Plan",
-    reason: "Behind on rent after losing hours at work; asked about food help too.",
+    requestedNeeds: ["Housing navigation", "Food assistance"],
+    additionalNeeds: "Behind on rent after losing hours at work.",
+    reason: "Housing navigation, Food assistance. Behind on rent after losing hours at work.",
+    consentAttestedAt: daysAgo(0),
     recordedById: null,
     partnerLinkId: partnerLink.id,
   });

@@ -15,14 +15,15 @@ const EMPTY = {
   city: "",
   state: "",
   postalCode: "",
-  needs: "",
+  additionalNeeds: "",
   insurancePlan: "",
   insuranceOther: "",
   referrerName: "",
   referrerContact: "",
   website: "",
 };
-type Field = keyof typeof EMPTY;
+type Field = keyof typeof EMPTY | "needs" | "consent";
+type NeedOption = { id: string; label: string; description: string | null };
 
 // The plan the person is on. "other" opens a box for its name.
 const OTHER = "other";
@@ -52,6 +53,9 @@ export default function PartnerReferralPage() {
   const [screen, setScreen] = useState<Screen>("loading");
   const [partnerName, setPartnerName] = useState("");
   const [form, setForm] = useState(EMPTY);
+  const [needOptions, setNeedOptions] = useState<NeedOption[]>([]);
+  const [needIds, setNeedIds] = useState<string[]>([]);
+  const [consent, setConsent] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [reference, setReference] = useState<string | null>(null);
@@ -63,6 +67,7 @@ export default function PartnerReferralPage() {
       const res = await call(token);
       if (res.status === 200) {
         setPartnerName(String(res.body.partnerName ?? ""));
+        setNeedOptions(Array.isArray(res.body.needs) ? (res.body.needs as NeedOption[]) : []);
         setScreen("form");
       } else if (res.status === 404) {
         setMessage(String(res.body.message ?? ""));
@@ -81,10 +86,16 @@ export default function PartnerReferralPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  const set = (key: Field) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+  const set = (key: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setForm((f) => ({ ...f, [key]: e.target.value }));
-    setFieldErrors((errs) => ({ ...errs, [key]: undefined }));
+    setMessage(null);
+    setFieldErrors((errs) => ({ ...errs, [key]: undefined, ...(key === "additionalNeeds" ? { needs: undefined } : {}) }));
   };
+
+  function toggleNeed(id: string) {
+    setNeedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+    setFieldErrors((errs) => ({ ...errs, needs: undefined }));
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -97,6 +108,8 @@ export default function PartnerReferralPage() {
         method: "POST",
         body: JSON.stringify({
           ...form,
+          needIds,
+          consent,
           insurancePlan: plan,
           insuranceOther: form.insurancePlan === OTHER ? form.insuranceOther : "",
         }),
@@ -106,6 +119,8 @@ export default function PartnerReferralPage() {
         // Gone from the page as soon as it's sent: on a shared computer
         // the next person shouldn't find it filled in.
         setForm(EMPTY);
+        setNeedIds([]);
+        setConsent(false);
         setScreen("sent");
         window.scrollTo(0, 0);
       } else if (res.status === 400 && res.body.fields) {
@@ -124,7 +139,7 @@ export default function PartnerReferralPage() {
     }
   }
 
-  const input = (key: Field, label: string, opts: { required?: boolean; type?: string; autoComplete?: string; className?: string; inputMode?: "numeric" | "tel" } = {}) => (
+  const input = (key: keyof typeof EMPTY, label: string, opts: { required?: boolean; type?: string; autoComplete?: string; className?: string; inputMode?: "numeric" | "tel" } = {}) => (
     <label className={`flex flex-col gap-1 text-sm ${opts.className ?? ""}`}>
       <span>
         {label}
@@ -223,21 +238,51 @@ export default function PartnerReferralPage() {
 
             <fieldset className="nmbm-card nmbm-card--dense mt-4">
               <legend className="ds-section-heading px-1">What they need</legend>
-              <label className="flex flex-col gap-1 text-sm">
+              {needOptions.length > 0 && (
+                <div role="group" aria-labelledby="needs-heading">
+                  <p id="needs-heading" className="text-sm">
+                    Needs or services<span className="text-state-alert"> *</span>
+                    <span className="text-ds-muted"> (tick any that apply)</span>
+                  </p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {needOptions.map((n) => (
+                      <label key={n.id} className="flex items-start gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={needIds.includes(n.id)}
+                          onChange={() => toggleNeed(n.id)}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          {n.label}
+                          {n.description && <span className="block text-xs text-ds-muted">{n.description}</span>}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <label className={`flex flex-col gap-1 text-sm ${needOptions.length > 0 ? "mt-4" : ""}`}>
                 <span>
-                  Needs or services<span className="text-state-alert"> *</span>
+                  {needOptions.length > 0 ? (
+                    "Additional needs"
+                  ) : (
+                    <>
+                      Needs or services<span className="text-state-alert"> *</span>
+                    </>
+                  )}
                 </span>
                 <textarea
-                  required
-                  rows={4}
-                  value={form.needs}
-                  onChange={set("needs")}
-                  placeholder="e.g. Housing navigation, food assistance, help with benefits"
-                  aria-invalid={fieldErrors.needs ? true : undefined}
+                  rows={3}
+                  value={form.additionalNeeds}
+                  onChange={set("additionalNeeds")}
+                  placeholder={needOptions.length > 0 ? "Anything not listed above" : "e.g. Housing navigation, food assistance, help with benefits"}
+                  aria-invalid={fieldErrors.needs || fieldErrors.additionalNeeds ? true : undefined}
                   className="nmbm-control"
                 />
-                {fieldErrors.needs && <span className="text-xs text-state-alert">{fieldErrors.needs}</span>}
+                {fieldErrors.additionalNeeds && <span className="text-xs text-state-alert">{fieldErrors.additionalNeeds}</span>}
               </label>
+              {fieldErrors.needs && <p className="mt-1 text-xs text-state-alert">{fieldErrors.needs}</p>}
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <label className="flex flex-col gap-1 text-sm">
                   Health insurance provider
@@ -263,6 +308,27 @@ export default function PartnerReferralPage() {
                 {input("referrerName", "Your name", { autoComplete: "name" })}
                 {input("referrerContact", "Your phone or email", { autoComplete: "email" })}
               </div>
+            </fieldset>
+
+            <fieldset className="nmbm-card nmbm-card--dense mt-4">
+              <legend className="ds-section-heading px-1">Consent</legend>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => {
+                    setConsent(e.target.checked);
+                    setFieldErrors((errs) => ({ ...errs, consent: undefined }));
+                  }}
+                  aria-invalid={fieldErrors.consent ? true : undefined}
+                  className="mt-0.5"
+                />
+                <span>
+                  The person agreed to be referred to NMBM and to these details being shared with them.
+                  <span className="text-state-alert"> *</span>
+                </span>
+              </label>
+              {fieldErrors.consent && <p className="mt-1 text-xs text-state-alert">{fieldErrors.consent}</p>}
             </fieldset>
 
             {/* Nobody fills this in: it's off the screen and out of the tab

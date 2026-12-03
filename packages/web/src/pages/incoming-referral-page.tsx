@@ -128,10 +128,45 @@ export default function IncomingReferralPage() {
             <dt className="text-xs text-ds-muted">Referrer's contact</dt>
             <dd>{r.sourceContact ?? "—"}</dd>
           </div>
-          <div className="sm:col-span-2">
-            <dt className="text-xs text-ds-muted">Why they were referred</dt>
-            <dd className="whitespace-pre-wrap">{r.reason}</dd>
-          </div>
+          {r.partnerLinkId ? (
+            <>
+              <div className="sm:col-span-2">
+                <dt className="text-xs text-ds-muted">Needs ticked</dt>
+                <dd>
+                  {r.requestedNeeds && r.requestedNeeds.length > 0 ? (
+                    <ul className="mt-1 flex flex-wrap gap-1.5">
+                      {r.requestedNeeds.map((n) => (
+                        <li key={n}>
+                          <Pill tone="muted">{n}</Pill>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    "None"
+                  )}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs text-ds-muted">Additional needs</dt>
+                <dd className="whitespace-pre-wrap">{r.additionalNeeds ?? "None given"}</dd>
+              </div>
+              {r.consentAttestedAt && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-ds-muted">Consent</dt>
+                  <dd>
+                    The partner confirmed the person agreed to be referred and to these details being shared (
+                    <Timestamp at={r.consentAttestedAt} withTime />
+                    ).
+                  </dd>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="sm:col-span-2">
+              <dt className="text-xs text-ds-muted">Why they were referred</dt>
+              <dd className="whitespace-pre-wrap">{r.reason}</dd>
+            </div>
+          )}
         </dl>
       </section>
 

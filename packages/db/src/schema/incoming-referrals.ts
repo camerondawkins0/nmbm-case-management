@@ -58,6 +58,9 @@ export const incomingReferrals = pgTable("incoming_referrals", {
   state: text("state"),
   postalCode: text("postal_code"),
   insuranceProvider: text("insurance_provider"),
+  requestedNeeds: text("requested_needs").array(),
+  additionalNeeds: text("additional_needs"),
+  consentAttestedAt: timestamp("consent_attested_at", { withTimezone: true }),
 });
 
 export const incomingReferralNotes = pgTable("incoming_referral_notes", {

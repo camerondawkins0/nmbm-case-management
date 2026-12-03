@@ -432,6 +432,8 @@ const SUBJECTS: Record<string, Subject> = {
       via_partner_link: { label: "Sent through a partner link", sql: yes("ir.partner_link_id IS NOT NULL"), type: "boolean" },
       payer: { label: "Health plan", ...labelled("ir.payer", PAYER_LABELS) },
       insurance_provider: { label: "Other health plan named", sql: "ir.insurance_provider", type: "text" },
+      // Ticked from a Settings list, so never free text about the person.
+      requested_needs: { label: "Needs ticked by the partner", sql: "array_to_string(ir.requested_needs, ', ')", type: "text" },
       status: { label: "Status", ...labelled("ir.status", sentenceCase(INCOMING_REFERRAL_STATUSES)) },
       close_reason: {
         label: "Closed because",

@@ -55,7 +55,8 @@ export default async function partnerReferralRoutes(fastify: FastifyInstance, op
         await service.partnerView(db, request.params.token);
         const fields: Record<string, string> = {};
         for (const issue of parsed.error.issues) {
-          const field = String(issue.path[0] ?? "form");
+          // A bad id in the ticked list is a problem with the list as a whole.
+          const field = issue.path[0] === "needIds" ? "needs" : String(issue.path[0] ?? "form");
           // Zod's own wording for these two quotes the value it got.
           fields[field] ??=
             issue.code === "invalid_enum_value"
@@ -64,6 +65,13 @@ export default async function partnerReferralRoutes(fastify: FastifyInstance, op
                 ? "Check this one"
                 : issue.message;
         }
+        // The "something they need" rule sits on the whole form, so Zod
+        // only checks it once every field passes. Checked here too, so the
+        // partner hears about it with everything else.
+        const body = (request.body ?? {}) as Record<string, unknown>;
+        const ticked = Array.isArray(body.needIds) && body.needIds.length > 0;
+        const written = typeof body.additionalNeeds === "string" && body.additionalNeeds.trim() !== "";
+        if (!ticked && !written) fields.needs ??= "Tick at least one need, or describe what they need";
         reply.code(400);
         return { error: "bad_request", message: "Some of the form needs another look.", fields };
       }
@@ -77,6 +85,14 @@ export default async function partnerReferralRoutes(fastify: FastifyInstance, op
       try {
         return await service.submit(db, request.params.token, parsed.data);
       } catch (e) {
+        if (e instanceof service.NeedsRefused) {
+          reply.code(400);
+          return {
+            error: "bad_request",
+            message: "Some of the form needs another look.",
+            fields: { needs: "The list of needs has changed. Reload the page and tick them again." },
+          };
+        }
         if (e instanceof service.HourlyLimitReached) {
           request.log.warn({ route: "partner-referrals" }, "partner link hourly limit reached");
           reply.header("retry-after", "3600");
