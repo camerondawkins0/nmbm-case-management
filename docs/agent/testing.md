@@ -1,6 +1,6 @@
 # Testing
 
-463 tests in `packages/api/test/`, run by vitest against a real Postgres.
+470 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
