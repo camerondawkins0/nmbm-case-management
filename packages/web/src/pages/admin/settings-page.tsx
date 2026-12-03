@@ -97,6 +97,9 @@ export default function SettingsPage() {
           <ListEditor listKey="referral_partners" list={config.lists.referral_partners} onChanged={loadConfig} />
           <ListEditor listKey="referral_services" list={config.lists.referral_services} onChanged={loadConfig} />
         </div>
+        <div className="mt-4">
+          <ListEditor listKey="partner_referral_needs" list={config.lists.partner_referral_needs} onChanged={loadConfig} />
+        </div>
       </TabPanel>
       <TabPanel id="consent-forms" active={tab} idPrefix="config">
         <ListEditor listKey="consent_forms" list={config.lists.consent_forms} onChanged={loadConfig} />

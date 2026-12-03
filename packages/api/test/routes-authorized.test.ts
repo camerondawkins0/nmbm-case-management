@@ -28,6 +28,8 @@ const PUBLIC_BY_DESIGN = new Map<string, string>([
   ["GET /api/self-serve/:token", "a participant's own form link; needs the cookie the passcode earned"],
   ["PATCH /api/self-serve/:token/answers", "a participant's own form link; needs the cookie the passcode earned"],
   ["POST /api/self-serve/:token/submit", "a participant's own form link; needs the cookie the passcode earned"],
+  ["GET /api/partner-referrals/:token", "a partner agency's referral link; the link's secret is the gate, and it returns only the partner's name"],
+  ["POST /api/partner-referrals/:token", "a partner agency's referral link; the secret is the gate, capped per link and per address, and returns nothing sent"],
 ]);
 
 function sourceFiles(dir: string): string[] {
