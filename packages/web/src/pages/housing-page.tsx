@@ -1,7 +1,7 @@
 import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { CS_SERVICE_LABELS, todayInOrg } from "@nmbm/shared";
+import { CS_SERVICE_LABELS, HOUSING_BED_TYPE_LABELS, HOUSING_BED_TYPES, todayInOrg, type HousingBedType } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
 import type { HousingOverview, Me } from "../lib/types.js";
@@ -80,6 +80,9 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
   const [error, setError] = useState<string | null>(null);
   const [placing, setPlacing] = useState<BedRow | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  // One kind of bed, or all of them, across the board, the placements and
+  // the figures alike.
+  const [bedType, setBedType] = useState<HousingBedType | "">("");
   const configure = can(me, "housing.beds.configure");
   const canPlace = can(me, "housing.beds.manage");
 
@@ -99,16 +102,24 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
     const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : "Could not load housing");
     api<Board>(`/api/housing/sites/${siteId}/board`).then(setBoard).catch(fail);
     api<{ placements: Placement[]; notShown: number }>(`/api/housing/sites/${siteId}/placements`).then(setPlacements).catch(fail);
-    api<{ monthly: UtilizationMonth[]; quarterly: UtilizationQuarter[] }>(`/api/housing/sites/${siteId}/utilization`).then(setUtilization).catch(fail);
     api<Setup>(`/api/housing/sites/${siteId}/setup`).then(setSetup).catch(fail);
   }, [siteId]);
   useEffect(load, [load]);
+  const loadUtilization = useCallback(() => {
+    if (!siteId) return;
+    api<{ monthly: UtilizationMonth[]; quarterly: UtilizationQuarter[] }>(`/api/housing/sites/${siteId}/utilization${bedType ? `?type=${bedType}` : ""}`)
+      .then(setUtilization)
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load housing"));
+  }, [siteId, bedType]);
+  useEffect(loadUtilization, [loadUtilization]);
 
   const changed = (message: string) => {
     setNotice(message);
     loadSites();
     load();
+    loadUtilization();
   };
+  const ofType = <T extends { bedType: HousingBedType }>(rows: T[]) => (bedType ? rows.filter((r) => r.bedType === bedType) : rows);
 
   if (error) return <p className="mt-4 text-sm text-state-alert">{error}</p>;
   if (!sites) return <p className="mt-4 text-sm text-ds-muted">Loading…</p>;
@@ -143,6 +154,19 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
               ) : (
                 <p className="ds-section-heading">{site?.name}</p>
               )}
+              {tab !== "rooms" && (
+                <label className="flex items-center gap-2 text-sm text-ds-secondary">
+                  Beds
+                  <select className="nmbm-control" value={bedType} onChange={(e) => setBedType(e.target.value as HousingBedType | "")}>
+                    <option value="">All types</option>
+                    {HOUSING_BED_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {HOUSING_BED_TYPE_LABELS[t]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <p className="text-sm text-ds-muted">
                 Occupancy is worked out from move-in and move-out dates, so a bed can't read as free while somebody is living in it.
               </p>
@@ -166,19 +190,23 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
                   onOpen={setOpened}
                   onChanged={changed}
                 />
-                {board.beds.length > 0 && <BoardSummary beds={board.beds} />}
+                {ofType(board.beds).length > 0 && <BoardSummary beds={ofType(board.beds)} />}
+                {bedType && board.beds.length > 0 && ofType(board.beds).length === 0 ? (
+                  <p className="nmbm-card nmbm-card--dense text-sm text-ds-muted">This house has no {HOUSING_BED_TYPE_LABELS[bedType].toLowerCase()} beds.</p>
+                ) : (
                 <BedBoard
-                  beds={board.beds}
+                  beds={ofType(board.beds)}
                   canPlace={canPlace && site?.active !== false}
                   onPick={(b) => (b.occupancy === "vacant" ? setPlacing(b) : b.stayId && setOpened(b.stayId))}
                 />
+                )}
               </div>
             )}
           </TabPanel>
 
           <TabPanel id="placements" active={tab} idPrefix="housing">
             <div className="mt-4">
-              {placements ? <PlacementsTable rows={placements.placements} notShown={placements.notShown} onOpen={setOpened} /> : <p className="text-sm text-ds-muted">Loading…</p>}
+              {placements ? <PlacementsTable rows={ofType(placements.placements)} notShown={placements.notShown} onOpen={setOpened} /> : <p className="text-sm text-ds-muted">Loading…</p>}
               {siteId && can(me, "housing.export") && <PlacementsExport siteId={siteId} />}
             </div>
           </TabPanel>
@@ -186,7 +214,7 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
           <TabPanel id="utilization" active={tab} idPrefix="housing">
             <div className="mt-4">
               {utilization && siteId ? (
-                <UtilizationTables siteId={siteId} monthly={utilization.monthly} quarterly={utilization.quarterly} canEdit={configure} onChanged={changed} />
+                <UtilizationTables siteId={siteId} bedType={bedType || null} monthly={utilization.monthly} quarterly={utilization.quarterly} canEdit={configure} onChanged={changed} />
               ) : (
                 <p className="text-sm text-ds-muted">Loading…</p>
               )}

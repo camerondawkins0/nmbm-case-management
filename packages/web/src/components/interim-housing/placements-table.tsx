@@ -5,6 +5,7 @@ import { Pill } from "../flags.js";
 import { money } from "../housing-section.js";
 import { useShowMore } from "../show-more.js";
 import { PersonLink } from "./bed-board.js";
+import { HOUSING_BED_TYPE_LABELS } from "@nmbm/shared";
 import { bedName, type Placement } from "./types.js";
 
 // Every placement in the house, newest first. The rent is a column, since
@@ -26,6 +27,7 @@ export function PlacementsTable({ rows, notShown, onOpen }: { rows: Placement[];
             <tr>
               <th>Resident</th>
               <th>Bed</th>
+              <th>Type</th>
               <th>Dates</th>
               <th className="is-right">Nights</th>
               <th className="is-right">Rent</th>
@@ -39,6 +41,7 @@ export function PlacementsTable({ rows, notShown, onOpen }: { rows: Placement[];
                   <PersonLink p={s} />
                 </td>
                 <td className="is-mono">{bedName(s)}</td>
+                <td>{HOUSING_BED_TYPE_LABELS[s.bedType]}</td>
                 <td className="is-mono">
                   <DateText value={s.entryDate} /> → {s.exitDate ? <DateText value={s.exitDate} /> : "now"}
                 </td>

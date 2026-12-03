@@ -269,6 +269,10 @@ the same thing when M23 work starts.
     rooms, beds and rents? Nothing is set up until an administrator adds
     it on the Rooms and beds tab (the demo uses an invented "Example
     House").
+  - *Bed types.* Each bed is emergency, transitional or interim (Cameron's
+    three), set by room or bed, and every placement counts as the type
+    of bed it was in. Do funders want the figures split by type, and does
+    each type have its own length-of-stay limit or review cadence?
   - *Reviews and calls.* Built with WSL's 90-day and 6-month reviews in
     a stay and calls 30, 60 and 90 days after leaving. Are those NMBM's?
     Each is one constant.
