@@ -75,7 +75,7 @@ Below, `<project>` is `nmbm-dev-cms` for staging or
 `nmbm-cms-1226-gardena` for production.
 
 0. **Create the project.** Console → project picker → New project, under
-   the `nextmovebestmove.org` organization. Set the **project ID** (click
+   the `nmbm.org` organization. Set the **project ID** (click
    *Edit* under the name) to the id in the table above, then attach
    billing. Or, in Cloud Shell:
 
@@ -88,9 +88,9 @@ Below, `<project>` is `nmbm-dev-cms` for staging or
 
    ```bash
    # staging
-   PROJECT_ID=nmbm-dev-cms WORKSPACE_DOMAIN=nextmovebestmove.org ENVIRONMENT=staging ./deploy/setup-gcp.sh
+   PROJECT_ID=nmbm-dev-cms WORKSPACE_DOMAIN=nmbm.org ENVIRONMENT=staging ./deploy/setup-gcp.sh
    # production
-   PROJECT_ID=nmbm-cms-1226-gardena WORKSPACE_DOMAIN=nextmovebestmove.org ./deploy/setup-gcp.sh
+   PROJECT_ID=nmbm-cms-1226-gardena WORKSPACE_DOMAIN=nmbm.org ./deploy/setup-gcp.sh
    ```
 
    It prints the values for step 3. The Cloud SQL instance takes several
@@ -125,7 +125,7 @@ Below, `<project>` is `nmbm-dev-cms` for staging or
    | `_SQL_INSTANCE` | `nmbm-dev-cms:us-west2:nmbm-db` | `nmbm-cms-1226-gardena:us-west2:nmbm-db` |
    | `_RUNTIME_SA` | `nmbm-run@nmbm-dev-cms.iam.gserviceaccount.com` | `nmbm-run@nmbm-cms-1226-gardena.iam.gserviceaccount.com` |
    | `_DOCUMENTS_BUCKET` | `nmbm-dev-cms-nmbm-documents` | `nmbm-cms-1226-gardena-nmbm-documents` |
-   | `_WORKSPACE_DOMAIN` | `nextmovebestmove.org` | `nextmovebestmove.org` |
+   | `_WORKSPACE_DOMAIN` | `nmbm.org` | `nmbm.org` |
    | `_GOOGLE_CLIENT_ID` | staging OAuth client id | production OAuth client id |
    | `_REDIRECT_URI` | `https://placeholder.invalid/auth/google/callback` until step 5 | same |
    | `_MAX_INSTANCES` | `1` | leave unset (3) |
@@ -143,10 +143,14 @@ Below, `<project>` is `nmbm-dev-cms` for staging or
      --repo-owner=camerondawkins0 --repo-name=nmbm-case-management \
      --branch-pattern='^dev$' --build-config=cloudbuild.yaml \
      --service-account="projects/nmbm-dev-cms/serviceAccounts/nmbm-build@nmbm-dev-cms.iam.gserviceaccount.com" \
-     --substitutions=_SQL_INSTANCE=nmbm-dev-cms:us-west2:nmbm-db,_RUNTIME_SA=nmbm-run@nmbm-dev-cms.iam.gserviceaccount.com,_WORKSPACE_DOMAIN=nextmovebestmove.org,_GOOGLE_CLIENT_ID=<client id>,_DOCUMENTS_BUCKET=nmbm-dev-cms-nmbm-documents,_REDIRECT_URI=https://placeholder.invalid/auth/google/callback,_MAX_INSTANCES=1,_SEED_SYNTHETIC=true
+     --substitutions=_SQL_INSTANCE=nmbm-dev-cms:us-west2:nmbm-db,_RUNTIME_SA=nmbm-run@nmbm-dev-cms.iam.gserviceaccount.com,_WORKSPACE_DOMAIN=nmbm.org,_GOOGLE_CLIENT_ID=<client id>,_DOCUMENTS_BUCKET=nmbm-dev-cms-nmbm-documents,_REDIRECT_URI=https://placeholder.invalid/auth/google/callback,_MAX_INSTANCES=1,_SEED_SYNTHETIC=true
    ```
 
-4. **First deploy.** Click *Run* on the trigger (or push to its branch).
+4. **First deploy.** (If an earlier build left the service answering
+   every visitor with Google's bare "Forbidden" page, run
+   `gcloud run services update nmbm-app --project=<project> --region=us-west2 --no-invoker-iam-check`
+   once; builds from this version set it themselves.)
+    Click *Run* on the trigger (or push to its branch).
    The service URL appears at the end of the build log.
 
 5. **Fix the redirect URI.** Add `https://<service-url>/auth/google/callback`
@@ -155,7 +159,7 @@ Below, `<project>` is `nmbm-dev-cms` for staging or
    explains why this is two passes, and how a custom domain avoids it.
 
 6. **The first administrator.** Sign in once with your
-   `nextmovebestmove.org` account — you will land on "waiting for
+   `nmbm.org` account — you will land on "waiting for
    access", which is correct. Then:
 
    ```bash
@@ -167,7 +171,7 @@ Below, `<project>` is `nmbm-dev-cms` for staging or
    by that administrator, and audited there. On staging, the invented
    participants are there to work with; the invented staff (at
    `example.org`) can't sign in, because sign-in only accepts
-   `nextmovebestmove.org` accounts.
+   `nmbm.org` accounts.
 
 7. **Check document upload once.** Open any test record, upload a small
    PDF under Documents, and open it. If the upload fails in the browser

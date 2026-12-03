@@ -124,7 +124,10 @@ the same thing when M23 work starts.
 ## Reporting
 
 - **M25** — Still unanswered: which report currently takes longest to
-  put together, and where the time goes.
+  put together, and where the time goes. The report builder is built
+  (subjects, columns, counts, CSV, saved and shared reports); the answer
+  tells us which saved reports to set up for NMBM first and which
+  columns the catalog is missing.
 
 ## Decision, ownership, timing (Part 4) — all six still open
 

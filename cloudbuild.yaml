@@ -96,12 +96,17 @@ steps:
       - -c
       - |
         set -euo pipefail
+        # Reachable without a Google identity at Cloud Run's door; the app
+        # does its own sign-in. Not --allow-unauthenticated: that grants
+        # allUsers run.invoker, which NMBM's org policy (domain
+        # restricted sharing) refuses, and the deploy only warns — the
+        # service then answers every visitor with a bare 403.
         gcloud run deploy "${_SERVICE}" \
           --image="${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/app:${SHORT_SHA}" \
           --region="${_REGION}" \
           --service-account="${_RUNTIME_SA}" \
           --set-cloudsql-instances="${_SQL_INSTANCE}" \
-          --allow-unauthenticated \
+          --no-invoker-iam-check \
           --port=8080 --cpu=1 --memory=512Mi \
           --min-instances=${_MIN_INSTANCES} --max-instances=${_MAX_INSTANCES} --timeout=60s \
           --set-env-vars="NODE_ENV=production,TRUST_PROXY=true,DATABASE_SOCKET_DIR=/cloudsql/${_SQL_INSTANCE},GOOGLE_OIDC_CLIENT_ID=${_GOOGLE_CLIENT_ID},GOOGLE_OIDC_REDIRECT_URI=${_REDIRECT_URI},GOOGLE_WORKSPACE_DOMAIN=${_WORKSPACE_DOMAIN},DOCUMENTS_BUCKET=${_DOCUMENTS_BUCKET}" \

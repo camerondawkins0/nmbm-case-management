@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -84,7 +85,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   }, [record]);
 
   if (loadError) return <p className="text-sm text-state-alert">{loadError}</p>;
-  if (!record) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!record) return <PageLoading />;
 
   const { noContact, carePlan } = record.flags;
   const isOpen = record.episodeStatus === "open";

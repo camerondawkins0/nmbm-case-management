@@ -11,8 +11,8 @@
 # the Google Cloud BAA must be in place before real client data, and it
 # is NOT the same agreement as the Google Workspace BAA.
 #
-#   PROJECT_ID=nmbm-cms-1226-gardena WORKSPACE_DOMAIN=nextmovebestmove.org ./deploy/setup-gcp.sh
-#   PROJECT_ID=nmbm-dev-cms WORKSPACE_DOMAIN=nextmovebestmove.org ENVIRONMENT=staging ./deploy/setup-gcp.sh
+#   PROJECT_ID=nmbm-cms-1226-gardena WORKSPACE_DOMAIN=nmbm.org ./deploy/setup-gcp.sh
+#   PROJECT_ID=nmbm-dev-cms WORKSPACE_DOMAIN=nmbm.org ENVIRONMENT=staging ./deploy/setup-gcp.sh
 #
 # Staging and production are separate projects, so every name below is
 # the same in both and only PROJECT_ID tells them apart. ENVIRONMENT

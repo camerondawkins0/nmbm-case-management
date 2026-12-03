@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { visibleQuestionIds, type AnswerValue, type Answers } from "@nmbm/shared";
@@ -114,7 +115,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
   }
 
   if (error && !assessment) return <p className="text-sm text-state-alert">{error}</p>;
-  if (!assessment) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!assessment) return <PageLoading />;
 
   const { form } = assessment;
   // A participant's own form is theirs to fill in; staff see it, but

@@ -1,3 +1,5 @@
+import { PageLoading } from "../components/page-loading.js";
+import { SlidingIndicator } from "../components/sliding-indicator.js";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api.js";
@@ -47,13 +49,13 @@ export default function ParticipantsPage({
       .catch(() => setClosed([]));
   }, [view, closed]);
 
-  if (!rows) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!rows) return <PageLoading />;
 
   const visible = onlyAttention ? rows.filter((r) => r.needsAttention) : rows;
 
   return (
     <div className="max-w-5xl">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ds-display">{PARTICIPANT_LABEL_PLURAL}</h1>
         <div className="flex flex-wrap items-center gap-4">
           {canAdmit && (
@@ -64,16 +66,6 @@ export default function ParticipantsPage({
               New intake
             </Link>
           )}
-          {view === "active" && (
-            <label className="flex items-center gap-2 text-sm text-ds-secondary">
-              <input
-                type="checkbox"
-                checked={onlyAttention}
-                onChange={(e) => setOnlyAttention(e.target.checked)}
-              />
-              Needs attention only
-            </label>
-          )}
         </div>
       </div>
 
@@ -83,14 +75,23 @@ export default function ParticipantsPage({
         </p>
       )}
 
+      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
       <input
         type="search"
         value={searchText}
         onChange={(e) => setSearchText(e.target.value)}
         placeholder="Find by name or date of birth (4/3/1981)"
         aria-label="Find a client by name or date of birth"
-        className="nmbm-control mt-4 w-full max-w-md"
+        className="nmbm-control w-full max-w-md"
       />
+      {/* The filter sits with the search it narrows, not beside New intake. */}
+      {view === "active" && !searchQuery && (
+        <label className="ds-check">
+          <input type="checkbox" checked={onlyAttention} onChange={(e) => setOnlyAttention(e.target.checked)} />
+          Needs attention only
+        </label>
+      )}
+      </div>
 
       {searchQuery ? (
         <div className="mt-4">
@@ -110,6 +111,7 @@ export default function ParticipantsPage({
             {v === "active" ? `Active (${rows.length})` : seesAllClosed ? "Closed" : "Recently closed"}
           </button>
         ))}
+        <SlidingIndicator selector='[aria-selected="true"]' axis="x" className="ds-tabs__indicator" />
       </div>
 
       {view === "active" ? (

@@ -1,3 +1,4 @@
+import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -136,7 +137,7 @@ export default function FormBuilderPage() {
     }).then(() => setChanged(false));
 
   if (error && !form) return <p className="text-sm text-state-alert">{error}</p>;
-  if (!form || !version) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!form || !version) return <PageLoading />;
 
   const isDraft = version.status === "draft";
   const hasDraft = form.versions.some((v) => v.status === "draft");

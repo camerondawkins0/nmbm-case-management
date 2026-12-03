@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CS_SERVICE_LABELS, todayInOrg } from "@nmbm/shared";
@@ -280,7 +281,7 @@ function CommunitySupports({ me }: { me: Me }) {
   }, []);
 
   if (error) return <p className="text-sm text-state-alert">{error}</p>;
-  if (!data) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!data) return <PageLoading />;
 
   const person = (p: { participantId: string; firstName: string; lastName: string }) => (
     <Link to={`/participants/${p.participantId}?tab=housing`} className="ds-person hover:underline">

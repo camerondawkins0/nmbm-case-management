@@ -231,13 +231,20 @@ textarea.nmbm-control { resize: vertical; min-height: 80px; }
 .ds-side__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ds-side__collapse { color: var(--ink-muted); }
 
-/* Collapsed: a rail of icons. Labels are hidden from sight but not from
-   screen readers, and each link carries a title for the pointer. */
-.ds-app.is-collapsed .ds-side__head, .ds-app.is-collapsed .ds-side__nav, .ds-app.is-collapsed .ds-side__foot { padding-left: var(--space-2); padding-right: var(--space-2); }
-.ds-app.is-collapsed .ds-side__brand { justify-content: center; }
-.ds-app.is-collapsed .ds-side__link { justify-content: center; padding-left: 0; padding-right: 0; }
-.ds-app.is-collapsed .ds-side__text, .ds-app.is-collapsed .ds-side__brand .ds-side__product { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.ds-app.is-collapsed .ds-side__label { height: 1px; margin: 0 var(--space-2) var(--space-2); padding: 0; overflow: hidden; color: transparent; background: var(--border); }
+/* Collapsed: a rail of icons. Every icon sits 22px in from the edge in
+   both states (10px of rail padding, 12px of link padding), so folding the
+   rail only narrows it: nothing slides sideways. Labels fade and are cut
+   by the rail's edge rather than removed, so screen readers still read
+   them, and each link carries a title for the pointer. Section labels keep
+   their height and turn into a rule, so nothing moves up or down either. */
+.ds-side__brand .ds-side__product { min-width: 0; overflow: hidden; }
+.ds-side__head, .ds-side__nav, .ds-side__foot { padding-left: 10px; padding-right: 10px; }
+.ds-side__text, .ds-side__product { transition: opacity var(--motion-2) var(--ease-out); }
+.ds-app.is-collapsed .ds-side__text, .ds-app.is-collapsed .ds-side__product { opacity: 0; pointer-events: none; }
+.ds-side__label { position: relative; transition: color var(--motion-2) var(--ease-out); }
+.ds-side__label::after { content: ""; position: absolute; left: 12px; right: 12px; top: 50%; height: 1px; background: var(--app-line, var(--border)); opacity: 0; transition: opacity var(--motion-2) var(--ease-out); }
+.ds-app.is-collapsed .ds-side__label { color: transparent; }
+.ds-app.is-collapsed .ds-side__label::after { opacity: 1; }
 
 /* The signed-in person: initials, then name and roles. */
 .ds-avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: var(--radius-full); background: var(--surface-subtle); border: 1px solid var(--border); color: var(--ink); font: 600 12px/1 var(--font-sans); letter-spacing: 0.02em; }
@@ -269,9 +276,9 @@ textarea.nmbm-control { resize: vertical; min-height: 80px; }
   .ds-app__main { padding: var(--space-6) var(--space-4); }
   .ds-side__collapse { display: none; }
   /* Collapsing is a desktop choice; the drawer always shows its labels. */
-  .ds-app.is-collapsed .ds-side__text, .ds-app.is-collapsed .ds-side__brand .ds-side__product { position: static; width: auto; height: auto; clip: auto; }
-  .ds-app.is-collapsed .ds-side__link { justify-content: flex-start; padding: 6px var(--space-3); }
-  .ds-app.is-collapsed .ds-side__label { height: auto; margin: 0 0 var(--space-1); padding: 0 var(--space-3); color: var(--ink-muted); background: none; }
+  .ds-app.is-collapsed .ds-side__text, .ds-app.is-collapsed .ds-side__product { opacity: 1; pointer-events: auto; }
+  .ds-app.is-collapsed .ds-side__label { color: var(--ink-muted); }
+  .ds-app.is-collapsed .ds-side__label::after { opacity: 0; }
   .ds-account-menu__panel { left: 0; right: 0; bottom: calc(100% + var(--space-2)); width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .ds-side { transition: none !important; } }
@@ -478,3 +485,43 @@ a.nmbm-card:hover, .nmbm-card.is-link:hover { transform: translateY(-2px); box-s
 .ds-bed--vacant { border-style: dashed; box-shadow: none; }
 .ds-bed--offline { background: var(--surface-subtle); box-shadow: none; color: var(--ink-muted); }
 [data-theme="high-contrast"] .ds-bed { border-width: 2px; }
+
+/* ---- Refresh: page headers, loading, and quieter chrome ----
+   Every page opens the same way: the serif title, then one line on what
+   the page is for in the secondary ink at reading size, then the work. */
+.ds-app__main .ds-display + p.text-ds-muted { max-width: 72ch; margin-top: var(--space-2); font-size: 15px; line-height: 22px; color: var(--ink-secondary); }
+.ds-app__main .ds-display { text-wrap: balance; }
+.ds-app__main h2.ds-section-heading { letter-spacing: -0.005em; }
+
+/* Loading: the outline of a page, shimmering. Hidden for its first 150ms
+   so a quick answer never flashes it. */
+.ds-loading { display: flex; flex-direction: column; gap: var(--space-3); max-width: 56rem; animation: ds-fade 240ms var(--ease-out, ease-out) 150ms backwards; }
+.ds-loading > * { animation: none; }
+.ds-skeleton { display: block; border-radius: var(--radius-md); background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 6%, transparent) 0%, color-mix(in srgb, var(--ink) 11%, transparent) 50%, color-mix(in srgb, var(--ink) 6%, transparent) 100%); background-size: 200% 100%; animation: ds-shimmer 1.4s linear infinite !important; }
+.ds-skeleton--title { width: 260px; height: 36px; }
+.ds-skeleton--line { width: min(520px, 80%); height: 16px; margin-bottom: var(--space-4); }
+.ds-skeleton--block { height: 64px; border-radius: var(--radius-lg); }
+@keyframes ds-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .ds-skeleton { animation: none !important; } }
+
+/* The side rail: a hairline under the logo, hover in a warm tint rather
+   than grey, so the gold-and-black pill stays the only strong mark. */
+.ds-side__head { padding-bottom: var(--space-4); margin-bottom: var(--space-2); border-bottom: 1px solid var(--app-line); }
+.ds-side__nav { padding-top: var(--space-1); }
+.ds-side__link:hover:not(.is-active) { background: color-mix(in srgb, var(--gold) 9%, var(--surface)); color: var(--ink); }
+.ds-avatar { margin-left: -4px; background: color-mix(in srgb, var(--gold) 22%, var(--surface-raised)); border-color: color-mix(in srgb, var(--gold) 40%, var(--app-line)); }
+[data-theme="high-contrast"] .ds-side__link:hover:not(.is-active) { background: none; }
+
+/* Tabs breathe a little more and sit on a hairline. */
+.ds-tabs { gap: var(--space-1); }
+.ds-tab { padding-top: 8px; padding-bottom: 8px; }
+
+/* Cards: titles a touch firmer, rows inside them softer-cornered. */
+.nmbm-card { border-radius: var(--radius-lg); }
+.nmbm-card .ds-row { border-radius: var(--radius-md); }
+.ds-panel__empty { color: var(--ink-secondary); }
+
+/* Text boxes: a warmer focus edge and a hover that doesn't jump to black. */
+.nmbm-control:hover:not(:disabled):not(:focus-visible) { border-color: color-mix(in srgb, var(--ink) 55%, var(--border-control)); }
+[data-theme="high-contrast"] .nmbm-control:hover:not(:disabled) { border-color: var(--ink); }
+.ds-side__brand { padding: 2px; }
