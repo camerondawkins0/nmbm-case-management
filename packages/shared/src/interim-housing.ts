@@ -15,6 +15,20 @@ import { addDays } from "./participant-details.js";
 export const HOUSING_STAY_STATES = ["active", "on_hold", "terminated"] as const;
 export type HousingStayState = (typeof HOUSING_STAY_STATES)[number];
 
+// What kind of bed it is, which is what a funder counts placements by: an
+// emergency bed for a night or a few weeks, a transitional one for a stay
+// with a plan, an interim one while somebody waits for a home. Set per bed,
+// since one room can hold more than one kind; a room sets all its beds at
+// once. Fixed here because Cameron named the three for NMBM.
+export const HOUSING_BED_TYPES = ["emergency", "transitional", "interim"] as const;
+export type HousingBedType = (typeof HOUSING_BED_TYPES)[number];
+export const HOUSING_BED_TYPE_LABELS: Record<HousingBedType, string> = {
+  emergency: "Emergency",
+  transitional: "Transitional",
+  interim: "Interim",
+};
+const bedType = z.enum(HOUSING_BED_TYPES);
+
 // The reviews of a stay, counted from the day they moved in, and the
 // calls after they leave, counted from the day they left. The schedule is
 // derived, never stored (hard rule 9): only a review or call somebody
@@ -67,14 +81,18 @@ export const housingRoomCreateSchema = z.object({
   // Made with its beds, because a room with no beds holds nobody and is
   // the commonest way to end up with a board that looks broken.
   bedLabels: z.array(z.string().trim().min(1).max(10)).min(1, "A room needs at least one bed").max(20),
+  // The screen always asks. Interim when a request doesn't say, so a page
+  // still open from before types existed keeps working through a deploy.
+  bedType: bedType.default("interim"),
 });
 export const housingRoomUpdateSchema = z
-  .object({ name: z.string().trim().min(1).max(40).optional(), monthlyRent: rent, active: z.boolean().optional() })
+  // bedType sets every bed in the room that's in use.
+  .object({ name: z.string().trim().min(1).max(40).optional(), monthlyRent: rent, active: z.boolean().optional(), bedType: bedType.optional() })
   .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to change");
 
-export const housingBedCreateSchema = z.object({ label: z.string().trim().min(1).max(10) });
+export const housingBedCreateSchema = z.object({ label: z.string().trim().min(1).max(10), bedType: bedType.default("interim") });
 export const housingBedUpdateSchema = z
-  .object({ label: z.string().trim().min(1).max(10).optional(), active: z.boolean().optional() })
+  .object({ label: z.string().trim().min(1).max(10).optional(), active: z.boolean().optional(), bedType: bedType.optional() })
   .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to change");
 
 // A bed out of service for a while. A bed gone for good is retired instead.
@@ -82,6 +100,8 @@ export const housingOutageCreateSchema = z
   .object({ startsOn: day, endsOn: day.nullish(), reason: optionalText(300) })
   .refine((v) => !v.endsOn || v.endsOn >= v.startsOn, { message: "An outage can't end before it starts", path: ["endsOn"] });
 export const housingOutageEndSchema = z.object({ endsOn: day });
+// The Utilization tab, for one kind of bed or the whole house.
+export const housingUtilizationQuerySchema = z.object({ type: bedType.optional() });
 
 const placementFields = {
   agreementId: z.string().uuid().nullish(),

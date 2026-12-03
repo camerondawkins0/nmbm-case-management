@@ -83,7 +83,7 @@ export const assessmentLinks = pgTable("assessment_links", {
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
 });
 
-// The kiosk (migration 0023). One way into a 'self' assessment: the
+// The kiosk (migration 0024). One way into a 'self' assessment: the
 // worker gets a short code, the tablet takes it. State is derived from
 // these timestamps — see modules/assessments/kiosk.ts.
 export const assessmentKioskSessions = pgTable("assessment_kiosk_sessions", {

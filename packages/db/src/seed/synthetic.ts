@@ -898,16 +898,20 @@ async function main() {
     ).map((r) => [r.label, r.id]),
   );
   const [house] = await db.insert(housingSites).values({ name: "Example House", createdById: adminId }).returning();
+  // Room 1 is transitional, room 2 interim, and room 3's one bed is kept
+  // for emergencies, so the type filter has something to show.
   const bedIds = new Map<string, string>();
-  for (const [index, [room, rent, labels]] of ([
-    ["1", "650.00", ["A", "B"]],
-    ["2", "550.00", ["A", "B", "C"]],
-    ["3", "800.00", ["A"]],
+  const bedTypes = new Map<string, "emergency" | "transitional" | "interim">();
+  for (const [index, [room, rent, labels, bedType]] of ([
+    ["1", "650.00", ["A", "B"], "transitional"],
+    ["2", "550.00", ["A", "B", "C"], "interim"],
+    ["3", "800.00", ["A"], "emergency"],
   ] as const).entries()) {
     const [roomRow] = await db.insert(housingRooms).values({ siteId: house.id, name: room, monthlyRent: rent, sortOrder: index + 1 }).returning();
     for (const [i, label] of labels.entries()) {
-      const [bed] = await db.insert(housingBeds).values({ roomId: roomRow.id, label, sortOrder: i + 1 }).returning();
+      const [bed] = await db.insert(housingBeds).values({ roomId: roomRow.id, label, bedType, sortOrder: i + 1 }).returning();
       bedIds.set(`${room}${label}`, bed.id);
+      bedTypes.set(`${room}${label}`, bedType);
     }
   }
   await db.insert(housingBedOutages).values({
@@ -931,6 +935,7 @@ async function main() {
       .insert(housingStays)
       .values({
         bedId: bedIds.get(bed)!,
+        bedType: bedTypes.get(bed)!,
         participantId,
         entryDate: isoDate(daysAgo(entryAgo)),
         exitDate: exitAgo === undefined ? null : isoDate(daysAgo(exitAgo)),

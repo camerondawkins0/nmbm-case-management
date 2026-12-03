@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, ApiError } from "../../lib/api.js";
 import { Dialog } from "../dialog.js";
+import { HOUSING_BED_TYPE_LABELS, type HousingBedType } from "@nmbm/shared";
 import type { UtilizationMonth, UtilizationQuarter } from "./types.js";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
@@ -12,23 +13,35 @@ const num = (v: number | null) => (v === null ? "—" : String(Math.round(v * 10
 // could have produced. Everybody in the house counts; nobody is named.
 export function UtilizationTables({
   siteId,
+  bedType,
   monthly,
   quarterly,
-  canEdit,
+  canEdit: canEditHouse,
   onChanged,
 }: {
   siteId: string;
+  // Figures for one kind of bed. The month note and its hand-set bed count
+  // are the whole house's, so they're read-only here: saving one from a
+  // filtered view would clear the house's count.
+  bedType: HousingBedType | null;
   monthly: UtilizationMonth[];
   quarterly: UtilizationQuarter[];
   canEdit: boolean;
   onChanged: (message: string) => void;
 }) {
   const [editing, setEditing] = useState<UtilizationMonth | null>(null);
+  const canEdit = canEditHouse && !bedType;
   if (monthly.length === 0) {
     return <p className="nmbm-card nmbm-card--dense text-sm text-ds-muted">Nothing to report yet. The months fill in once somebody is placed.</p>;
   }
   return (
     <div className="flex flex-col gap-6">
+      {bedType && (
+        <p className="text-sm text-ds-muted">
+          {HOUSING_BED_TYPE_LABELS[bedType]} beds only, as each bed is set now, and the stays placed as {HOUSING_BED_TYPE_LABELS[bedType].toLowerCase()}. Month notes
+          are for the whole house{canEditHouse ? "; choose All types to change one" : ""}.
+        </p>
+      )}
       <section>
         <h2 className="ds-section-heading mb-2">By month</h2>
         <div className="nmbm-table-wrap">
