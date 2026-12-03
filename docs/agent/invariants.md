@@ -753,6 +753,12 @@ transaction. So:
 - **Same derivations as the screens** (rule 9): consent status from its
   dates, open days to today, the current housing situation as the latest
   unvoided one. Voided records are left out.
+- **The bed board reports as the board derives it**: nights from entry to
+  exit or today (the exit day isn't a night), exit outcomes by their
+  flags never their names, reviews and follow-up calls as a derived
+  schedule joined to the ones somebody did (a review falling due after
+  they left is "Left before due", not overdue), and behind
+  `housing.beds.view` like the board itself.
 - **Counts say how many clients**, not just how many rows, because "how
   many people" is the figure a funder means.
 - **A download never silently stops.** Past 50,000 rows it's refused with

@@ -317,3 +317,50 @@ describe("saved reports", () => {
     expect(row!.retiredById).toBe(directorId);
   });
 });
+
+describe("interim housing (the bed board)", () => {
+  it("reports stays, reviews and follow-up calls as the board derives them, behind housing.beds.view", async () => {
+    const admin = await signIn(app, (await staff(db, "system_administrator")).email);
+    const outcome = await admin.post("/api/admin/config/lists/housing_exit_outcomes/items", {
+      label: `Permanent ${Date.now()}`,
+      exitCounts: ["positive_housing"],
+    });
+    expect(outcome.status, JSON.stringify(outcome.body)).toBe(201);
+    const houseName = `Report house ${Date.now()}`;
+    const site = await director.post("/api/housing/sites", { name: houseName });
+    await director.post("/api/housing/rooms", { siteId: site.body.id, name: "1", bedLabels: ["A"], monthlyRent: "450.00" });
+    const bedId = (await director.get(`/api/housing/sites/${site.body.id}/setup`)).body.rooms[0].beds[0].id;
+    const resident = await admit(db, { workerId: workerA.id, actorId: directorId, startDate: isoDaysAgo(300) });
+    const placed = await director.post("/api/housing/placements", { bedId, participantId: resident.participantId, entryDate: isoDaysAgo(200) });
+    expect(placed.status, JSON.stringify(placed.body)).toBe(201);
+    const exited = await director.post(`/api/housing/placements/${placed.body.id}/exit`, { exitDate: isoDaysAgo(40), exitOutcomeId: outcome.body.id });
+    expect(exited.status, JSON.stringify(exited.body)).toBe(200);
+    await director.post(`/api/housing/placements/${placed.body.id}/reviews`, { dayOffset: 90, completedOn: isoDaysAgo(110), note: "Fine." });
+
+    const house = { column: "house", op: "eq", value: houseName };
+    const stays = await director.post("/api/reports/run", { subject: "bed_stays", columns: ["bed", "nights", "in_bed_now", "exit_positive_housing", "exit_institution", "enrolled_in_education"], filters: [house] });
+    expect(stays.status, JSON.stringify(stays.body)).toBe(200);
+    expect(stays.body.rows).toEqual([{ bed: "A", nights: 160, in_bed_now: false, exit_positive_housing: true, exit_institution: false, enrolled_in_education: null }]);
+
+    const reviews = await director.post("/api/reports/run", { subject: "bed_reviews", columns: ["review", "status"], filters: [house] });
+    expect(reviews.body.rows).toEqual(
+      expect.arrayContaining([
+        { review: "90-day review", status: "Done" },
+        // Due 20 days ago, but they left 40 days ago: not overdue work.
+        { review: "6-month review", status: "Left before due" },
+      ]),
+    );
+
+    // 40 days out: the 30-day call is overdue, 60 and 90 are still to
+    // come, and nobody has said whether they're housed.
+    const calls = await director.post("/api/reports/run", { subject: "bed_follow_ups", columns: ["call", "status", "still_housed"], filters: [house] });
+    expect(calls.body.rows.map((r: { call: string; status: string; still_housed: unknown }) => [r.call, r.status, r.still_housed]).sort()).toEqual([
+      ["30-day call", "Overdue", null],
+      ["60-day call", "Upcoming", null],
+      ["90-day call", "Upcoming", null],
+    ]);
+
+    const noBoard = await signIn(app, (await staffWith(db, ["participants.read.all", "reports.run"])).email);
+    expect((await noBoard.post("/api/reports/run", { subject: "bed_stays", columns: ["bed"] })).status).toBe(403);
+  });
+});
