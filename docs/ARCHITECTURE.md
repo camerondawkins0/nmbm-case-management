@@ -227,7 +227,7 @@ cases a page reachable after signing in. Current as of migration `0018`.
 | Interim housing | The bed board for NMBM's own house: rooms and beds set up on screen, beds out of service for a while, placing a client in a bed (one at a time, no overlaps), rent per resident, moving within the house, holds, exits with an outcome from Settings, 90-day and 6-month reviews and 30/60/90-day calls derived from the dates, monthly and quarterly utilization with notes, a placements CSV; and the client's placements on their record | `modules/interim-housing/`, `/housing` |
 | Settings (M31) | Values NMBM's administrator changes without a deploy, audited. One so far: the former-worker access window | `lib/settings.ts`, `/admin/settings` |
 | Staff administration (U9) | Grant and revoke roles, deactivate and reactivate — refused while a worker still holds open assignments | `modules/admin/` |
-| Reports (R7/R8/M25) | A report builder ported from WSL's: pick a subject (clients, stays, contacts, care plans, referrals out and in, consents, follow-ups, forms, program enrollments and attendance, five housing subjects), its columns or what to count by, dates and filters; run it on screen, print it, download it as CSV, save and share it. Every report covers only the clients the person running it can see; names need their own permission and are logged; downloads are logged | `lib/reporting.ts`, `modules/reports/`, `/reports` |
+| Reports (R7/R8/M25) | A report builder ported from WSL's: pick a subject (clients, stays, contacts, care plans, referrals out and in, consents, follow-ups, forms, program enrollments and attendance, five Community Supports housing subjects, and the interim housing bed board: stays, reviews and follow-up calls), its columns or what to count by, dates and filters; run it on screen, print it, download it as CSV, save and share it. Every report covers only the clients the person running it can see; names need their own permission and are logged; downloads are logged | `lib/reporting.ts`, `modules/reports/`, `/reports` |
 | CSV safety | One function every export goes through, which stops a spreadsheet running text a participant typed as a formula | `lib/csv.ts` |
 | Audit (M30) | Append-only, written inside the transaction that performs the action, read-only endpoint | `plugins/audit.ts` |
 | Feedback (M31) | In-app issue reporting and a triage queue, because NMBM has no IT staff | `modules/feedback/`, `docs/SUPPORT.md` |
@@ -265,7 +265,7 @@ Two different reasons, and they shouldn't be reported as one number.
 
 **Not blocked — ours to do:**
 
-- **Test coverage stops at the API.** 409 tests run through the real
+- **Test coverage stops at the API.** 438 tests run through the real
   server against a real Postgres on every push, covering every rule in
   `docs/agent/invariants.md`, and each has been proved by breaking the
   rule and watching it fail. The web app has no automated tests; its

@@ -15,8 +15,13 @@ import {
   DEPOSIT_PURPOSE_LABELS,
   DEPOSIT_STATUSES,
   EPISODE_CLOSURE_REASONS,
+  EXIT_OUTCOME_COUNTS,
+  EXIT_OUTCOME_COUNT_LABELS,
   FOLLOW_UP_OUTCOME_LABELS,
   HOUSED_SITUATIONS,
+  HOUSING_FOLLOW_UP_OFFSETS,
+  HOUSING_REVIEW_OFFSETS,
+  HOUSING_STAY_STATES,
   HOUSING_ACTIVITY_LABELS,
   HOUSING_SITUATION_LABELS,
   INCOMING_REFERRAL_CLOSE_REASONS,
@@ -583,6 +588,155 @@ const SUBJECTS: Record<string, Subject> = {
       recorded_by: { label: "Recorded by", sql: staffName("hs.recorded_by_id"), type: "text" },
     },
     defaultColumns: ["client_ref", "situation", "effective", "housed", "current"],
+  },
+
+  // The interim housing bed board (migration 0022): who was in which bed,
+  // for how long, and how they left. Behind housing.beds.view, like the
+  // board itself. Nights are counted the board's way (nightsWithin in
+  // @nmbm/shared): the day they moved in is a night, the day they left
+  // isn't, and a stay still running counts to today.
+  bed_stays: {
+    label: "Interim housing stays",
+    group: "Housing",
+    description: "One row per stay in a bed: house, room, nights, and how the stay ended. Exit outcomes count as NMBM set them up in Settings.",
+    from: `housing_stays hst JOIN participants p ON p.id = hst.participant_id
+           JOIN housing_beds hb ON hb.id = hst.bed_id
+           JOIN housing_rooms hr ON hr.id = hb.room_id
+           JOIN housing_sites site ON site.id = hr.site_id
+           LEFT JOIN config_list_items agr ON agr.id = hst.agreement_id
+           LEFT JOIN config_list_items rsrc ON rsrc.id = hst.referral_source_id
+           LEFT JOIN config_list_items pop ON pop.id = hst.target_population_id
+           LEFT JOIN config_list_items xo ON xo.id = hst.exit_outcome_id`,
+    where: "hst.voided_at IS NULL",
+    date: { sql: "hst.entry_date", label: "Moved in" },
+    scopedToClients: true,
+    requires: ["housing.beds.view"],
+    columns: {
+      ...CLIENT,
+      house: { label: "House", sql: "site.name", type: "text" },
+      room: { label: "Room", sql: "hr.name", type: "text" },
+      bed: { label: "Bed", sql: "hb.label", type: "text" },
+      state: { label: "State", ...labelled("hst.state", sentenceCase(HOUSING_STAY_STATES, { on_hold: "On hold" })) },
+      entry_date: { label: "Moved in", sql: "hst.entry_date", type: "date" },
+      exit_date: { label: "Left", sql: "hst.exit_date", type: "date" },
+      nights: { label: "Nights", sql: "(COALESCE(hst.exit_date, :today) - hst.entry_date)", type: "number" },
+      // As the board decides it: in the bed today, and not terminated.
+      in_bed_now: {
+        label: "In the bed today",
+        sql: yes("hst.entry_date <= :today AND (hst.exit_date IS NULL OR hst.exit_date > :today) AND hst.state <> 'terminated'"),
+        type: "boolean",
+      },
+      monthly_rent: { label: "Monthly rent", sql: "hst.monthly_rent", type: "number" },
+      agreement: { label: "Agreement", sql: "agr.label", type: "text" },
+      referral_source: { label: "Referred by", sql: "rsrc.label", type: "text" },
+      target_population: { label: "Target population", sql: "pop.label", type: "text" },
+      exit_outcome: { label: "Exit outcome", sql: "xo.label", type: "text" },
+      // From the outcome's flags, never its name: renaming an outcome
+      // mustn't change what it counts as.
+      ...Object.fromEntries(
+        EXIT_OUTCOME_COUNTS.map((flag) => [
+          `exit_${flag}`,
+          {
+            label: `Exit: ${EXIT_OUTCOME_COUNT_LABELS[flag].toLowerCase()}`,
+            sql: `(hst.exit_outcome_id IS NOT NULL AND '${flag}' = ANY(COALESCE(xo.exit_counts, '{}')))`,
+            type: "boolean" as const,
+          },
+        ]),
+      ),
+      // Null stays blank: nobody asking isn't "no".
+      enrolled_in_education: { label: "Enrolled in education", sql: "hst.enrolled_in_education", type: "boolean" },
+      service_plan_completed: { label: "Service plan completed", sql: "hst.service_plan_completed", type: "boolean" },
+      reviews_done: {
+        label: "Reviews done",
+        sql: "(SELECT count(*)::int FROM housing_stay_reviews r WHERE r.stay_id = hst.id AND r.voided_at IS NULL)",
+        type: "number",
+      },
+      vacancy_reason: { label: "Why the bed came free", sql: "hst.vacancy_reason", type: "text", identified: true },
+      notes: { label: "Notes", sql: "hst.notes", type: "text", identified: true },
+    },
+    defaultColumns: ["client_ref", "house", "bed", "entry_date", "exit_date", "nights", "exit_outcome"],
+  },
+
+  // Reviews as they fall due, done or not. The schedule is derived from
+  // the entry date (HOUSING_REVIEW_OFFSETS); only a review somebody did is
+  // a row, so "overdue" is a due date passed with no row.
+  bed_reviews: {
+    label: "Interim housing reviews",
+    group: "Housing",
+    description: "One row per 90-day and 6-month review of a stay, whether it's been done, is overdue or is still to come.",
+    from: `housing_stays hst JOIN participants p ON p.id = hst.participant_id
+           JOIN housing_beds hb ON hb.id = hst.bed_id
+           JOIN housing_rooms hr ON hr.id = hb.room_id
+           JOIN housing_sites site ON site.id = hr.site_id
+           CROSS JOIN (VALUES ${HOUSING_REVIEW_OFFSETS.map((o) => `(${o})`).join(", ")}) AS sched(day_offset)
+           LEFT JOIN housing_stay_reviews rv ON rv.stay_id = hst.id AND rv.day_offset = sched.day_offset AND rv.voided_at IS NULL`,
+    where: "hst.voided_at IS NULL",
+    date: { sql: "(hst.entry_date + sched.day_offset)", label: "Due" },
+    scopedToClients: true,
+    requires: ["housing.beds.view"],
+    columns: {
+      ...CLIENT,
+      house: { label: "House", sql: "site.name", type: "text" },
+      bed: { label: "Bed", sql: "hb.label", type: "text" },
+      review: {
+        label: "Review",
+        sql: "(CASE sched.day_offset WHEN 180 THEN '6-month review' ELSE sched.day_offset || '-day review' END)",
+        type: "choice",
+        options: HOUSING_REVIEW_OFFSETS.map((o) => (o === 180 ? "6-month review" : `${o}-day review`)),
+      },
+      due_on: { label: "Due", sql: "(hst.entry_date + sched.day_offset)", type: "date" },
+      done_on: { label: "Done", sql: "rv.completed_on", type: "date" },
+      status: {
+        label: "Status",
+        sql: `(CASE WHEN rv.id IS NOT NULL THEN 'Done'
+                    WHEN hst.exit_date IS NOT NULL AND hst.exit_date <= hst.entry_date + sched.day_offset THEN 'Left before due'
+                    WHEN hst.entry_date + sched.day_offset < :today THEN 'Overdue'
+                    ELSE 'Upcoming' END)`,
+        type: "choice",
+        options: ["Done", "Overdue", "Upcoming", "Left before due"],
+      },
+      done_by: { label: "Done by", sql: staffName("rv.recorded_by_id"), type: "text" },
+    },
+    defaultColumns: ["client_ref", "house", "review", "due_on", "status", "done_on"],
+  },
+
+  // The 30/60/90-day calls after somebody leaves, derived from the exit
+  // date the same way. still_housed is blank until the call is made: an
+  // unmade call is not a "no".
+  bed_follow_ups: {
+    label: "Interim housing follow-up calls",
+    group: "Housing",
+    description: "One row per 30, 60 and 90-day call after somebody left a bed: made or not, and whether they were still housed.",
+    from: `housing_stays hst JOIN participants p ON p.id = hst.participant_id
+           JOIN housing_beds hb ON hb.id = hst.bed_id
+           JOIN housing_rooms hr ON hr.id = hb.room_id
+           JOIN housing_sites site ON site.id = hr.site_id
+           LEFT JOIN config_list_items xo ON xo.id = hst.exit_outcome_id
+           CROSS JOIN (VALUES ${HOUSING_FOLLOW_UP_OFFSETS.map((o) => `(${o})`).join(", ")}) AS sched(day_offset)
+           LEFT JOIN housing_stay_follow_ups fu ON fu.stay_id = hst.id AND fu.day_offset = sched.day_offset AND fu.voided_at IS NULL`,
+    where: "hst.voided_at IS NULL AND hst.exit_date IS NOT NULL",
+    date: { sql: "(hst.exit_date + sched.day_offset)", label: "Due" },
+    scopedToClients: true,
+    requires: ["housing.beds.view"],
+    columns: {
+      ...CLIENT,
+      house: { label: "House", sql: "site.name", type: "text" },
+      left_on: { label: "Left", sql: "hst.exit_date", type: "date" },
+      exit_outcome: { label: "Exit outcome", sql: "xo.label", type: "text" },
+      call: { label: "Call", sql: "(sched.day_offset || '-day call')", type: "choice", options: HOUSING_FOLLOW_UP_OFFSETS.map((o) => `${o}-day call`) },
+      due_on: { label: "Due", sql: "(hst.exit_date + sched.day_offset)", type: "date" },
+      made_on: { label: "Made", sql: "fu.completed_on", type: "date" },
+      status: {
+        label: "Status",
+        sql: "(CASE WHEN fu.id IS NOT NULL THEN 'Made' WHEN hst.exit_date + sched.day_offset < :today THEN 'Overdue' ELSE 'Upcoming' END)",
+        type: "choice",
+        options: ["Made", "Overdue", "Upcoming"],
+      },
+      still_housed: { label: "Still housed", sql: "fu.still_housed", type: "boolean" },
+      made_by: { label: "Made by", sql: staffName("fu.recorded_by_id"), type: "text" },
+      call_note: { label: "Call note", sql: "fu.note", type: "text", identified: true },
+    },
+    defaultColumns: ["client_ref", "left_on", "call", "due_on", "status", "still_housed"],
   },
 };
 
