@@ -209,7 +209,8 @@ export default function IncomingReferralsPage() {
                 {r.status === "closed" && <Pill tone="muted">{r.closeReason ? REFERRAL_CLOSE_LABELS[r.closeReason] : "closed"}</Pill>}
               </div>
               <p className="mt-0.5 text-xs text-ds-muted">
-                {r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]} · received <DateText value={r.receivedDate} />
+                {r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]}
+                {r.viaPartnerLink && " (partner link)"} · received <DateText value={r.receivedDate} />
                 {r.dateOfBirth && (
                   <>
                     {" "}

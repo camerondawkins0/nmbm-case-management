@@ -392,10 +392,30 @@ export type IncomingReferralRow = {
   closeReason: IncomingReferralCloseReason | null;
   participantId: string | null;
   outcomeReportedAt: string | null;
-  recordedByName: string;
+  recordedByName: string | null;
+  viaPartnerLink: boolean;
   lastActivity: string | null;
   attempts: number;
   daysWaiting: number;
+};
+
+export type PartnerLink = {
+  id: string;
+  partnerName: string;
+  sourceType: IncomingReferralSource;
+  partnerContact: string | null;
+  expiresOn: string | null;
+  createdAt: string;
+  createdByName: string;
+  revokedAt: string | null;
+  referralCount: number;
+  lastReferralAt: string | null;
+  state: "live" | "expired" | "revoked";
+};
+
+export type IssuedPartnerLink = {
+  link: { id: string; partnerName: string; expiresOn: string | null };
+  token: string;
 };
 
 export type IncomingReferralDetail = {
@@ -409,10 +429,20 @@ export type IncomingReferralDetail = {
   dateOfBirth: string | null;
   phone: string | null;
   payer: Payer | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  // A plan the payer list doesn't name, as a partner wrote it.
+  insuranceProvider: string | null;
   reason: string;
   status: IncomingReferralStatus;
   createdAt: string;
+  // Null when a partner sent it through their link.
   recordedByName: string | null;
+  partnerLinkId: string | null;
+  reference: string | null;
   participantId: string | null;
   admittedAt: string | null;
   admittedByName: string | null;

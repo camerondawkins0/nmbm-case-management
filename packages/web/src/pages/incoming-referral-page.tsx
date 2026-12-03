@@ -1,7 +1,7 @@
 import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { INCOMING_REFERRAL_CLOSE_REASONS, type IncomingReferralCloseReason } from "@nmbm/shared";
+import { INCOMING_REFERRAL_CLOSE_REASONS, formatPhone, type IncomingReferralCloseReason } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { PAYER_OPTIONS, REFERRAL_CLOSE_LABELS, REFERRAL_SOURCE_LABELS } from "../lib/labels.js";
 import type { IncomingReferralDetail } from "../lib/types.js";
@@ -58,6 +58,9 @@ export default function IncomingReferralPage() {
   if (!r) return <PageLoading />;
 
   const payer = PAYER_OPTIONS.find((p) => p.value === r.payer)?.label;
+  const address = [r.addressLine1, r.addressLine2, [r.city, [r.state, r.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ")]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <div>
@@ -72,7 +75,15 @@ export default function IncomingReferralPage() {
           <p className="mt-1 text-sm text-ds-muted">
             Referred by {r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]}
             {r.sourceName && ` (${REFERRAL_SOURCE_LABELS[r.sourceType].toLowerCase()})`} · received{" "}
-            <DateText value={r.receivedDate} /> · recorded by {r.recordedByName}
+            <DateText value={r.receivedDate} />
+            {r.partnerLinkId ? (
+              <>
+                {" "}
+                · sent through their partner link{r.reference && <>, reference <span className="font-mono">{r.reference}</span></>}
+              </>
+            ) : (
+              <> · recorded by {r.recordedByName}</>
+            )}
           </p>
         </div>
         {r.status === "admitted" && <Pill tone="ok">admitted</Pill>}
@@ -101,12 +112,18 @@ export default function IncomingReferralPage() {
           </div>
           <div>
             <dt className="text-xs text-ds-muted">Phone</dt>
-            <dd>{r.phone ?? "Not given"}</dd>
+            <dd>{r.phone ? formatPhone(r.phone) : "Not given"}</dd>
           </div>
           <div>
             <dt className="text-xs text-ds-muted">Payer</dt>
-            <dd>{payer ?? "Not known"}</dd>
+            <dd>{payer ?? (r.insuranceProvider ? `${r.insuranceProvider} (as the referrer wrote it)` : "Not known")}</dd>
           </div>
+          {address && (
+            <div className="sm:col-span-2">
+              <dt className="text-xs text-ds-muted">Address</dt>
+              <dd>{address}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-xs text-ds-muted">Referrer's contact</dt>
             <dd>{r.sourceContact ?? "—"}</dd>

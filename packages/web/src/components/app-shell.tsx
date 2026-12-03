@@ -70,6 +70,7 @@ function sections(me: Me): NavSection[] {
         ...only(can(me, "admin.users.manage"), { to: "/admin/users", label: "Staff", icon: "staff" }),
         ...only(can(me, "feedback.manage"), { to: "/admin/feedback", label: "Feedback", icon: "feedback" }),
         ...only(can(me, "admin.roles.manage"), { to: "/admin/permissions", label: "Permissions", icon: "permissions" }),
+        ...only(can(me, "partner_links.manage"), { to: "/admin/partner-links", label: "Partner links", icon: "partnerLinks" }),
         ...only(can(me, "admin.settings.manage"), { to: "/admin/settings", label: "Settings", icon: "settings" }),
       ],
     },

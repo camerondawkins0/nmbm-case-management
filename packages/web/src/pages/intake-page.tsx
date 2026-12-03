@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
 import type { AssignableWorker, IncomingReferralDetail } from "../lib/types.js";
-import { PARTICIPANT_LABEL, todayInOrg } from "@nmbm/shared";
+import { PARTICIPANT_LABEL, formatPhone, todayInOrg } from "@nmbm/shared";
 import type { Payer } from "@nmbm/shared";
 import { SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { PAYER_OPTIONS } from "../lib/labels.js";
@@ -67,6 +67,16 @@ export default function IntakePage() {
           lastName: r.lastName,
           dateOfBirth: r.dateOfBirth ?? "",
           payer: r.payer ?? "",
+        }));
+        // What a partner sent with the referral, so it isn't typed twice.
+        setDetails((d) => ({
+          ...d,
+          phone: r.phone ? formatPhone(r.phone) : d.phone,
+          addressLine1: r.addressLine1 ?? d.addressLine1,
+          addressLine2: r.addressLine2 ?? d.addressLine2,
+          city: r.city ?? d.city,
+          state: r.state ?? d.state,
+          postalCode: r.postalCode ?? d.postalCode,
         }));
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load the referral"));

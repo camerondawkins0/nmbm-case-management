@@ -7,7 +7,7 @@ import type { AssessmentLinkState, IssuedLink } from "../lib/types.js";
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 
-function CopyLine({ label, value }: { label: string; value: string }) {
+export function CopyLine({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-1">

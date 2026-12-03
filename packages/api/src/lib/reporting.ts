@@ -429,7 +429,9 @@ const SUBJECTS: Record<string, Subject> = {
         ...labelled("ir.source_type", sentenceCase(INCOMING_REFERRAL_SOURCES, { court_probation: "Court or probation", community_org: "Community organization", self: "Self-referral" })),
       },
       source_name: { label: "Referred by", sql: "ir.source_name", type: "text" },
+      via_partner_link: { label: "Sent through a partner link", sql: yes("ir.partner_link_id IS NOT NULL"), type: "boolean" },
       payer: { label: "Health plan", ...labelled("ir.payer", PAYER_LABELS) },
+      insurance_provider: { label: "Other health plan named", sql: "ir.insurance_provider", type: "text" },
       status: { label: "Status", ...labelled("ir.status", sentenceCase(INCOMING_REFERRAL_STATUSES)) },
       close_reason: {
         label: "Closed because",
@@ -446,6 +448,8 @@ const SUBJECTS: Record<string, Subject> = {
       last_name: { label: "Last name", sql: "ir.last_name", type: "text", identified: true },
       date_of_birth: { label: "Date of birth", sql: "ir.date_of_birth", type: "date", identified: true },
       phone: { label: "Phone", sql: "ir.phone", type: "text", identified: true },
+      city: { label: "City", sql: "ir.city", type: "text", identified: true },
+      postal_code: { label: "ZIP code", sql: "ir.postal_code", type: "text", identified: true },
       reason: { label: "Reason for referral", sql: "ir.reason", type: "text", identified: true },
     },
     defaultColumns: ["received", "source_type", "source_name", "status", "admitted"],

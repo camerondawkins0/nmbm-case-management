@@ -8,6 +8,7 @@ import {
 } from "@nmbm/shared";
 import { conflict, notFound } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { referenceOf } from "../partner-links/service.js";
 
 const OPEN = ["new", "contacting"] as const;
 
@@ -27,7 +28,9 @@ function summary() {
     closeReason: incomingReferrals.closeReason,
     participantId: incomingReferrals.participantId,
     outcomeReportedAt: incomingReferrals.outcomeReportedAt,
+    // Null for one a partner sent through their link: nobody here typed it.
     recordedByName: recordedBy.displayName,
+    viaPartnerLink: sql<boolean>`${incomingReferrals.partnerLinkId} is not null`,
   };
 }
 
@@ -58,7 +61,7 @@ export async function list(db: Db, view: "open" | "outcome_owed" | "all") {
       attempts: sql<number>`(select count(*)::int from ${incomingReferralNotes} n where n.referral_id = "incoming_referrals"."id")`,
     })
     .from(incomingReferrals)
-    .innerJoin(recordedBy, eq(recordedBy.id, incomingReferrals.recordedById))
+    .leftJoin(recordedBy, eq(recordedBy.id, incomingReferrals.recordedById))
     .where(where)
     .orderBy(view === "all" ? desc(incomingReferrals.receivedDate) : asc(incomingReferrals.receivedDate));
   return rows.map((r) => ({
@@ -103,6 +106,8 @@ export async function get(db: Db, id: string) {
   };
   return {
     ...row,
+    // The partner quotes this on the phone; it's what their form showed.
+    reference: row.partnerLinkId ? referenceOf(row.id) : null,
     recordedByName: await name(row.recordedById),
     admittedByName: await name(row.admittedById),
     closedByName: await name(row.closedById),

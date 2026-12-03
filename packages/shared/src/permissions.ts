@@ -41,6 +41,10 @@ export const PERMISSIONS = [
   // holds names of people who aren't participants yet, so it isn't
   // open to every worker.
   "incoming_referrals.manage",
+  // Give a partner agency a link that sends referrals into that queue
+  // without signing in, and revoke it. Opens a door from outside, so
+  // it sits with whoever looks after the system.
+  "partner_links.manage",
   // A participant's complete record as one document — for their own
   // request, a court, a transfer of care. A disclosure, so it's audited
   // with a purpose and held by few.
@@ -218,6 +222,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "feedback.submit",
   ],
   system_administrator: [
+    "partner_links.manage",
     "admin.roles.manage",
     "assessments.manage",
     "programs.manage",
@@ -252,6 +257,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "consents.write": { group: "Consents, referrals and documents", label: "Record consents", description: "Record signed consent forms and revoke them." },
   "referrals.write": { group: "Consents, referrals and documents", label: "Refer out", description: "Refer clients to partner agencies and record what happened." },
   "incoming_referrals.manage": { group: "Consents, referrals and documents", label: "Work referrals in", description: "Record people referred to NMBM and admit or close them." },
+  "partner_links.manage": { group: "Consents, referrals and documents", label: "Give partners referral links", description: "Make the links partner agencies use to send referrals in without signing in, and revoke them." },
   "documents.write": { group: "Consents, referrals and documents", label: "Upload documents", description: "Upload scans to a record and void ones filed in error." },
   "assessments.write": { group: "Forms", label: "Fill in forms", description: "Fill in forms on a record and send forms to participants." },
   "assessments.manage": { group: "Forms", label: "Build forms", description: "Create, edit and publish NMBM's forms." },
