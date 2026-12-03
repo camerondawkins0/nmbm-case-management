@@ -1,3 +1,4 @@
+import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api.js";
 import type { AppSetting } from "../../lib/types.js";
@@ -56,7 +57,7 @@ export default function SettingsPage() {
   }, [load, loadConfig]);
 
   if (error && !settings) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;
-  if (!settings || !config) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!settings || !config) return <PageLoading />;
 
   return (
     <div className="ds-record">

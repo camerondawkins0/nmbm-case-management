@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.js";
 import { Link } from "react-router-dom";
@@ -24,7 +25,7 @@ export default function DashboardPage({ me }: { me: Me }) {
     api<ReturnedNote[]>("/api/notes/returned").then(setReturned).catch(() => setReturned([]));
   }, [me]);
 
-  if (!data) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!data) return <PageLoading />;
 
   const firstName = me.displayName.split(" ")[0];
   const nothingDue =

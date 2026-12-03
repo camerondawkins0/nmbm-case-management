@@ -18,3 +18,4 @@ export * from "./assessments.js";
 export * from "./incoming-referrals.js";
 export * from "./housing.js";
 export * from "./config-lists.js";
+export * from "./reports.js";

@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -60,7 +61,7 @@ export default function NoteReviewPage() {
   const groups = useMemo(() => groupByCaseManager(notes ?? []), [notes]);
 
   if (error) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;
-  if (!notes) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!notes) return <PageLoading />;
 
   return (
     <div>
@@ -143,7 +144,7 @@ export function CaseManagerNotesPage() {
   }
 
   if (error) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;
-  if (!notes) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!notes) return <PageLoading />;
 
   const heading = name ?? (caseManagerId === NO_CASE_MANAGER ? NO_CASE_MANAGER_NAME : "This case manager");
 

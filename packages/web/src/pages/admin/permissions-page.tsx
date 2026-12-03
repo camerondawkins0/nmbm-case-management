@@ -1,3 +1,4 @@
+import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { permissionWarnings, PERMISSION_INFO, type Permission } from "@nmbm/shared";
@@ -104,7 +105,7 @@ export default function PermissionsPage() {
   }, [search, area]);
 
   if (error && !grid) return <p className="text-sm text-state-alert">{error}</p>;
-  if (!grid) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!grid) return <PageLoading />;
 
   const groups = [...new Set(grid.permissions.map((p) => p.group))];
   const selected = grid.roles.find((r) => r.code === params.get("role")) ?? grid.roles[0];

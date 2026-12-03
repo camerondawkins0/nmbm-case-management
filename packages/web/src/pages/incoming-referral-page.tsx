@@ -1,3 +1,4 @@
+import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { INCOMING_REFERRAL_CLOSE_REASONS, type IncomingReferralCloseReason } from "@nmbm/shared";
@@ -54,7 +55,7 @@ export default function IncomingReferralPage() {
   }
 
   if (error && !r) return <p className="text-sm text-state-alert">{error}</p>;
-  if (!r) return <p className="text-sm text-ds-muted">Loading…</p>;
+  if (!r) return <PageLoading />;
 
   const payer = PAYER_OPTIONS.find((p) => p.value === r.payer)?.label;
 
