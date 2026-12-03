@@ -23,6 +23,7 @@ import FormsPage from "./pages/admin/forms-page.js";
 import FormBuilderPage from "./pages/admin/form-builder-page.js";
 import AssessmentPage from "./pages/assessment-page.js";
 import SelfServePage from "./pages/self-serve-page.js";
+import KioskPage from "./pages/kiosk-page.js";
 import IncomingReferralsPage from "./pages/incoming-referrals-page.js";
 import IncomingReferralPage from "./pages/incoming-referral-page.js";
 import RecordExportPage from "./pages/record-export-page.js";
@@ -39,6 +40,12 @@ export default function App() {
         <Route path="/f/:token" element={<SelfServePage />} />
       </Routes>
     );
+  }
+  // The assessment kiosk, likewise: a tablet a participant holds. The
+  // staff app is never loaded here, so there's no session check to
+  // fall back to, no navigation, and no sign-in page to reach.
+  if (location.pathname === "/kiosk" || location.pathname === "/kiosk/") {
+    return <KioskPage />;
   }
   return <StaffApp />;
 }

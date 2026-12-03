@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0021`.
+Where things are. Current as of migration `0023`.
 
 ## Packages
 
@@ -37,7 +37,7 @@ splits out `audit.ts` for the same reason.
 
 ## API routes
 
-153 routes across 20 modules, plus five on the auth plugin and two on the
+161 routes across 20 modules, plus five on the auth plugin and two on the
 local storage stand-in. Every route outside `PUBLIC_BY_DESIGN` carries
 an `authorize()` or `authorizeAny()` preHandler, and the permission it
 requires is named in the file. `test/routes-authorized.test.ts` reads
@@ -54,7 +54,7 @@ the source and fails on any route that has neither — see testing.md.
 | `consents` | `POST /api/consents`, `POST /api/consents/:id/revoke` |
 | `referrals` | `POST /api/referrals`, `POST /api/referrals/:id/outcome` |
 | `programs` | `GET /api/programs`, `POST /api/programs`, `POST /api/cohorts`, `GET /api/cohorts/:id`, `POST /api/cohorts/:id/status` (start, complete, cancel, reopen), `PATCH /api/programs/:id`, `PATCH /api/cohorts/:id`, `POST /api/cohorts/:id/sessions`, `POST /api/cohorts/:id/enrollments`, `POST /api/enrollments/:id/withdraw`, `POST /api/sessions/:id/attendance`, `GET /api/enrollments/:id/participation` |
-| `assessments` | Forms: `GET /api/assessment-forms`, `POST /api/assessment-forms`, `GET /api/assessment-forms/:id`, `POST /api/assessment-forms/:id/drafts`, `POST /api/assessment-forms/:id/active`, `GET /api/assessment-versions/:id`, `PUT /api/assessment-versions/:id/questions` (draft only), `POST /api/assessment-versions/:id/publish`. On a record: `GET /api/participants/:id/assessments`, `POST /api/participants/:id/assessments`, `GET /api/assessments/:id`, `PATCH /api/assessments/:id/answers`, `POST /api/assessments/:id/complete`, `POST /api/assessments/:id/void`. The participant's link: `POST /api/participants/:id/assessment-links` (make one), `POST /api/assessments/:id/link` (replace it), `POST /api/assessments/:id/link/revoke`; and, public by design in `self-serve-routes.ts`, `POST /api/self-serve/:token/unlock`, `GET /api/self-serve/:token`, `PATCH /api/self-serve/:token/answers`, `POST /api/self-serve/:token/submit` |
+| `assessments` | Forms: `GET /api/assessment-forms`, `POST /api/assessment-forms`, `GET /api/assessment-forms/:id`, `POST /api/assessment-forms/:id/drafts`, `POST /api/assessment-forms/:id/active`, `GET /api/assessment-versions/:id`, `PUT /api/assessment-versions/:id/questions` (draft only), `POST /api/assessment-versions/:id/publish`. On a record: `GET /api/participants/:id/assessments`, `POST /api/participants/:id/assessments`, `GET /api/assessments/:id`, `PATCH /api/assessments/:id/answers`, `POST /api/assessments/:id/complete`, `POST /api/assessments/:id/void`. The participant's link: `POST /api/participants/:id/assessment-links` (make one), `POST /api/assessments/:id/link` (replace it), `POST /api/assessments/:id/link/revoke`; and, public by design in `self-serve-routes.ts`, `POST /api/self-serve/:token/unlock`, `GET /api/self-serve/:token`, `PATCH /api/self-serve/:token/answers`, `POST /api/self-serve/:token/submit`. The kiosk: `POST /api/participants/:id/kiosk-sessions` (start a form on it, returns a code), `POST /api/assessments/:id/kiosk` (a new code, to carry on), `POST /api/assessments/:id/kiosk/end`; and, public by design in `kiosk-routes.ts`, `POST /api/kiosk/start` (takes the code, signs out any staff session), `GET /api/kiosk/form`, `PATCH /api/kiosk/answers`, `POST /api/kiosk/submit`, `POST /api/kiosk/leave` |
 | `incoming-referrals` | `GET /api/incoming-referrals?view=open\|outcome_owed\|all`, `GET /api/incoming-referrals/counts`, `POST /api/incoming-referrals`, `GET /api/incoming-referrals/:id`, `POST /api/incoming-referrals/:id/notes`, `POST /api/incoming-referrals/:id/close`, `POST /api/incoming-referrals/:id/link` (to an already-active record), `POST /api/incoming-referrals/:id/outcome-reported`. Admitting from one goes through intake or readmission with `incomingReferralId` |
 | `record-export` | `POST /api/participants/:id/record-export` — the whole record, with a purpose; audited |
 | `documents` | `GET /api/participants/:id/documents`, `POST /api/participants/:id/documents` (returns a signed upload link), `POST /api/documents/:id/confirm`, `GET /api/documents/:id/download-url`, `POST /api/documents/:id/void` |
@@ -108,6 +108,7 @@ first is behind the session check.
 | Path | Page | What it's for |
 |---|---|---|
 | `/f/:token` | `self-serve-page.tsx` | A participant's own form: passcode, then one form. Routed before the session check in `App.tsx` and uses its own fetch, never `lib/api.ts` |
+| `/kiosk` | `kiosk-page.tsx` | The assessment kiosk a tablet sits on: code, one form, thank you, back to the code screen. Locks itself when left (`kiosk_idle_minutes`). Routed before the session check, own fetch, like `/f/:token`; a worker handing over their own device arrives with the code in the fragment |
 | `/login` | `login-page.tsx` | Google sign-in, the reason for any refusal (`?error=` codes from `SIGN_IN_ERRORS` in `@nmbm/shared`), and the dev sign-in panel when the server offers it |
 | — | `holding-pages.tsx` | Shown instead of the app: signed in with no role yet, or the server can't be reached |
 | `/` | `dashboard-page.tsx` | What needs attention: care plan clocks, the no-contact ladder, notes awaiting review, referrals with no outcome |
@@ -155,7 +156,9 @@ money string is formatted for display. `client-details.tsx` is the details boxes
 record's Details section. `question-field.tsx` renders one question, the same way for the
 staff page, the builder's preview and the participant's link.
 `participant-link.tsx` shows a new link and passcode once, and a
-link's state with its replace and withdraw actions.
+link's state with its replace and withdraw actions; `kiosk-handover.tsx`
+does the same for a kiosk code. `participant-form.tsx` is the form as a
+participant sees it, with its autosave, shared by the link and the kiosk.
 
 `lib/use-me.ts` tells signed out, session expired and server
 unreachable apart; `lib/api.ts` handles a session ending mid-page;
@@ -176,7 +179,7 @@ module layout. `enums.ts` wraps `as const` arrays from `@nmbm/shared` in
 `pgEnum`, so an enum is declared once and used in both places — same
 convention as the WSL system this was adapted from.
 
-47 tables and one view:
+49 tables and one view:
 
 | File | Tables |
 |---|---|
@@ -192,7 +195,7 @@ convention as the WSL system this was adapted from.
 | `feedback.ts` | `feedback_items` |
 | `settings.ts` | `app_settings` — one row per setting somebody has changed |
 | `follow-ups.ts` | `follow_up_calls` — one row per call attempt; the schedule isn't stored |
-| `assessments.ts` | `assessment_forms`, `assessment_form_versions`, `assessment_questions`, `assessments`, `assessment_links` (hashes only) — answers are a jsonb map keyed by each question's stable id |
+| `assessments.ts` | `assessment_forms`, `assessment_form_versions`, `assessment_questions`, `assessments`, `assessment_links` (hashes only), `assessment_kiosk_sessions` (hashes only; state derived from its timestamps), `kiosk_code_misses` (wrong codes by address, for the guessing limit) — answers are a jsonb map keyed by each question's stable id |
 | `incoming-referrals.ts` | `incoming_referrals`, `incoming_referral_notes` |
 | `documents.ts` | `documents` — uploaded files; the bytes are in Cloud Storage under an opaque key |
 | `housing.ts` | `cs_authorizations`, `housing_statuses`, `housing_services`, `tenancies`, `housing_deposits` — every one voided, never deleted |
@@ -226,6 +229,7 @@ in order in `meta/_journal.json`:
 | `0017_care_plan_per_stay_and_clinical_review` | Unique care plan per episode (fails, deliberately, on a database that already has two); `notes.clinical_review`, backfilled for interns' notes |
 | `0019_housing_community_supports` | The five housing tables and their enums; checks for what an approved authorization must carry, money only on deposits, one current tenancy, a deposit never approved by who asked or voided once paid |
 | `0022_interim_housing` | The eight bed-board tables; one open placement per bed and per person, one live review or call per milestone, an exit outcome exactly when there's an exit date; the housing list keys and `config_list_items.exit_counts` |
+| `0023_assessment_kiosk` | `assessment_kiosk_sessions` (one open per form, unused codes unique) and `kiosk_code_misses` |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds

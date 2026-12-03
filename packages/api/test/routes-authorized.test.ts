@@ -28,6 +28,11 @@ const PUBLIC_BY_DESIGN = new Map<string, string>([
   ["GET /api/self-serve/:token", "a participant's own form link; needs the cookie the passcode earned"],
   ["PATCH /api/self-serve/:token/answers", "a participant's own form link; needs the cookie the passcode earned"],
   ["POST /api/self-serve/:token/submit", "a participant's own form link; needs the cookie the passcode earned"],
+  ["POST /api/kiosk/start", "the assessment kiosk; the worker's one-use code is the gate, misses are counted, and it signs out any staff session"],
+  ["GET /api/kiosk/form", "the assessment kiosk; needs the cookie the code earned"],
+  ["PATCH /api/kiosk/answers", "the assessment kiosk; needs the cookie the code earned"],
+  ["POST /api/kiosk/submit", "the assessment kiosk; needs the cookie the code earned"],
+  ["POST /api/kiosk/leave", "the assessment kiosk; ends only the session its own cookie names"],
 ]);
 
 function sourceFiles(dir: string): string[] {

@@ -28,6 +28,29 @@ export const APP_SETTINGS = {
     min: 1,
     max: 30,
   },
+  // The kiosk (M13): how long a code a worker reads out stays good for
+  // being typed into the tablet. Long enough to walk the client to it;
+  // short enough that a code jotted down and left behind is dead by the
+  // time anyone else finds it.
+  kiosk_code_minutes: {
+    label: "Kiosk codes last (minutes)",
+    description:
+      "How long a kiosk code works before it's typed in. It works once either way. 5 to 120 minutes.",
+    default: 30,
+    min: 5,
+    max: 120,
+  },
+  // A tablet set down in a waiting room locks itself after this long
+  // without a touch, so the next person to pick it up finds the code
+  // screen, not somebody's half-finished answers.
+  kiosk_idle_minutes: {
+    label: "Kiosk locks after (idle minutes)",
+    description:
+      "Minutes without a touch before the kiosk locks. Answers so far are kept; carrying on needs a new code. 2 to 30 minutes.",
+    default: 10,
+    min: 2,
+    max: 30,
+  },
   // Housing: how far ahead an authorization coming to its end is
   // flagged, so a renewal can be asked for before services lapse.
   cs_authorization_warning_days: {

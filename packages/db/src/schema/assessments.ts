@@ -82,3 +82,27 @@ export const assessmentLinks = pgTable("assessment_links", {
   accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
 });
+
+// The kiosk (migration 0023). One way into a 'self' assessment: the
+// worker gets a short code, the tablet takes it. State is derived from
+// these timestamps — see modules/assessments/kiosk.ts.
+export const assessmentKioskSessions = pgTable("assessment_kiosk_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  assessmentId: uuid("assessment_id").notNull().references(() => assessments.id),
+  codeHash: text("code_hash").notNull(),
+  createdById: uuid("created_by_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }).notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  accessHash: text("access_hash"),
+  accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  endedById: uuid("ended_by_id").references(() => users.id),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+});
+
+export const kioskCodeMisses = pgTable("kiosk_code_misses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  address: text("address").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});

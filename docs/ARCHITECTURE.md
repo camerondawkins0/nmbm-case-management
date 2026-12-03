@@ -182,12 +182,17 @@ TypeScript on Long Beach's day rather than in SQL views; and the KPI
 "Reporting" tab waits on the reports work, with a placements CSV in its
 place. `modules/interim-housing/`, `docs/agent/invariants.md`.
 
-**Kiosk / self-serve intake matches WSL directly, but isn't built.** M13
-— NMBM already
+**The assessment kiosk follows WSL's pattern.** M13 — NMBM already
 sends the comprehensive needs assessment by email/text and fills it on
-tablets. This is the same participant-facing kiosk pattern WSL built:
-outside the staff app, one form, no other participant's record visible,
-self-locking.
+tablets. The email/text route is the participant's link (`/f/:token`);
+the tablet route is the kiosk (`/kiosk`). A worker starts the form on
+the record ("The participant, on the kiosk") and gets a six-character
+code; the tablet takes it and shows that one form and nothing else. As
+in WSL, the tablet never holds a staff session — entering a code signs
+out any there — and it locks itself when left. Unlike WSL there's no
+separate instrument engine: a kiosk session is one more way into an
+ordinary `self` assessment, so it shares every rule the link follows.
+`modules/assessments/kiosk.ts`, `docs/agent/invariants.md`.
 
 ## Data model note
 

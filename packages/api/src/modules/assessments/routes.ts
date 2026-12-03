@@ -14,6 +14,7 @@ import { resolveScope, canSeeParticipant, canWriteParticipant } from "../../lib/
 import { notFound } from "../../plugins/errors.js";
 import * as service from "./service.js";
 import * as links from "./links.js";
+import * as kiosk from "./kiosk.js";
 
 // Reading a form's questions is needed to fill one in as much as to
 // build one.
@@ -105,8 +106,10 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     async (request) => {
       await assertVisible(request.currentUser!.id, request.params.id);
       const rows = await service.listForParticipant(db, request.params.id);
-      const states = await links.linkStates(db, rows.filter((r) => r.mode === "self").map((r) => r.id));
-      return rows.map((r) => ({ ...r, link: states.get(r.id) ?? null }));
+      const own = rows.filter((r) => r.mode === "self").map((r) => r.id);
+      const states = await links.linkStates(db, own);
+      const kiosks = await kiosk.kioskStates(db, own);
+      return rows.map((r) => ({ ...r, link: states.get(r.id) ?? null, kiosk: kiosks.get(r.id) ?? null }));
     },
   );
 
@@ -128,8 +131,10 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
       const row = await service.find(db, request.params.id);
       await assertVisible(request.currentUser!.id, row.participantId, "Assessment");
       const detail = await service.get(db, request.params.id);
-      const states = await links.linkStates(db, row.mode === "self" ? [row.id] : []);
-      return { ...detail, link: states.get(row.id) ?? null };
+      const own = row.mode === "self" ? [row.id] : [];
+      const states = await links.linkStates(db, own);
+      const kiosks = await kiosk.kioskStates(db, own);
+      return { ...detail, link: states.get(row.id) ?? null, kiosk: kiosks.get(row.id) ?? null };
     },
   );
 
@@ -187,6 +192,40 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
       await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
       reply.code(201);
       return links.reissue(db, request.params.id, request.currentUser!.id);
+    },
+  );
+
+  // The kiosk: the participant fills the form in on a tablet at NMBM.
+  // What comes back is a short code, shown to the worker once.
+  fastify.post<{ Params: { id: string } }>(
+    "/api/participants/:id/kiosk-sessions",
+    { preHandler: authorize("assessments.write") },
+    async (request, reply) => {
+      const { formId } = sendToParticipantSchema.parse(request.body);
+      await assertWritable(request.currentUser!.id, request.params.id);
+      reply.code(201);
+      return kiosk.startOnKiosk(db, request.params.id, formId, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/assessments/:id/kiosk",
+    { preHandler: authorize("assessments.write") },
+    async (request, reply) => {
+      const row = await service.find(db, request.params.id);
+      await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
+      reply.code(201);
+      return kiosk.reissue(db, request.params.id, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/assessments/:id/kiosk/end",
+    { preHandler: authorize("assessments.write") },
+    async (request) => {
+      const row = await service.find(db, request.params.id);
+      await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
+      return kiosk.end(db, request.params.id, request.currentUser!.id);
     },
   );
 

@@ -162,6 +162,13 @@
       "when": 1764806400000,
       "tag": "0022_interim_housing",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1764979200000,
+      "tag": "0023_assessment_kiosk",
+      "breakpoints": true
     }
   ]
 }
