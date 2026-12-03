@@ -39,7 +39,7 @@ export default function DashboardPage({ me }: { me: Me }) {
     !data.reEnrollmentRequests;
 
   return (
-    <div className="max-w-4xl">
+    <div>
       <h1 className="ds-display">Good morning, {firstName}</h1>
       <div className="ds-stats mt-6">
         <Link to="/participants" className="ds-stat">
@@ -80,6 +80,9 @@ export default function DashboardPage({ me }: { me: Me }) {
         </p>
       )}
 
+      {/* Each group is its own piece of work, so on a wide screen they sit
+          side by side in columns instead of one long stack. */}
+      <div className="ds-flow mt-10">
       {returned.length > 0 && (
         <section className="mt-10">
           <h2 className="ds-section-heading">
@@ -167,6 +170,7 @@ export default function DashboardPage({ me }: { me: Me }) {
           </ul>
         </section>
       )}
+      </div>
     </div>
   );
 }

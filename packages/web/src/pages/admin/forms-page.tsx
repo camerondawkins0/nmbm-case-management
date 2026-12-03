@@ -38,7 +38,7 @@ export default function FormsPage() {
   if (!forms) return <p className="text-sm text-ds-muted">Loading…</p>;
 
   return (
-    <div className="max-w-3xl">
+    <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ds-display">Forms</h1>
         {!creating && (
@@ -63,7 +63,7 @@ export default function FormsPage() {
       )}
 
       {creating && (
-        <div className="nmbm-card nmbm-card--dense mt-4">
+        <div className="nmbm-card nmbm-card--dense mt-4 max-w-3xl">
           <label className="flex flex-col gap-1 text-sm">
             Name
             <input
@@ -102,7 +102,7 @@ export default function FormsPage() {
       {forms.length === 0 && !creating && (
         <p className="mt-6 text-sm text-ds-muted">No forms yet.</p>
       )}
-      <ul className="mt-6 flex flex-col gap-2">
+      <ul className="ds-tiles mt-6">
         {forms.map((f) => (
           <li key={f.id} className="ds-row">
             <div className="flex flex-wrap items-center justify-between gap-2">

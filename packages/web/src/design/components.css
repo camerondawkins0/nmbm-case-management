@@ -461,3 +461,51 @@ a.nmbm-card:hover, .nmbm-card.is-link:hover { transform: translateY(-2px); box-s
   .ds-stat__value { font-size: 26px; line-height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .ds-stat, a.nmbm-card { transition: none; } a.ds-stat:hover, a.nmbm-card:hover { transform: none; } }
+
+/* Page width. A page fills the work area rather than stopping at a reading
+   column with a band of empty canvas to its right. It stops at 1680px on a
+   very wide monitor, where a row would otherwise be a long walk from a
+   name on the left to its status on the right. Running text keeps a
+   readable line however wide the page gets. */
+.ds-app__main > * { max-width: 1680px; }
+.ds-app__main p:not(.nmbm-alert):not(.ds-panel__empty) { max-width: 88ch; }
+
+/* Groups that each stand on their own (the attention lists on Today, the
+   housing queues, the follow-up calls) flow into columns: one on a phone,
+   two on a laptop, three on a wide monitor. Columns rather than a grid, so
+   a short group tucks under another instead of leaving a hole beside a
+   long one; they read down, then across, so the first group is still the
+   first thing seen. */
+.ds-flow { columns: 3 26rem; column-gap: var(--space-8); }
+.ds-flow > * { break-inside: avoid; margin-top: 0 !important; margin-bottom: var(--space-8); }
+
+/* Things of one kind side by side, as many as fit: programs, forms, case
+   managers with notes waiting, staff. Each keeps a comfortable width
+   rather than one stretched across the page. */
+.ds-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); align-items: start; }
+.ds-tiles--wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr)); }
+.ds-tiles > * { margin-top: 0 !important; }
+
+/* A page that is one piece of work and what goes with it: the work on the
+   left, the context and next steps beside it. One column until the page
+   is wide enough for both. */
+.ds-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.ds-split > * { min-width: 0; }
+@media (min-width: 1100px) {
+  .ds-split { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .ds-split--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ds-split--aside { grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); }
+}
+.ds-tiles > .ds-list:has(a) { transition: background-color .12s; }
+.ds-tiles > .ds-list:has(a):hover { background: color-mix(in srgb, var(--gold) 6%, var(--surface-raised)); }
+.ds-split > * { margin-top: 0 !important; }
+
+/* The form builder's live preview, beside the questions on a wide screen. */
+.ds-builder__preview { display: none; }
+@media (min-width: 1100px) {
+  .ds-builder__preview { display: block; position: sticky; top: var(--space-6); max-height: calc(100vh - var(--space-12)); overflow-y: auto; }
+}
+
+/* Phone: the top bar keeps its own height on a short page, and the page
+   takes what's left, rather than the two sharing the spare height. */
+@media (max-width: 767px) { .ds-app { grid-template-rows: auto minmax(0, 1fr); } }

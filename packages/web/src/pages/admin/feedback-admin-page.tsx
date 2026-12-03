@@ -52,7 +52,7 @@ export default function FeedbackAdminPage() {
   }
 
   return (
-    <div className="max-w-5xl">
+    <div>
       <h1 className="ds-display">Feedback queue</h1>
       <div className="mt-6">
         {error && <p className="text-sm text-state-alert">{error}</p>}
