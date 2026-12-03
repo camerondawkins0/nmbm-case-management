@@ -108,7 +108,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   }
 
   return (
-    <div className="ds-record max-w-6xl">
+    <div className="ds-record">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">
@@ -203,6 +203,9 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
           asking them to remember the rule. */}
       {noContact.warning && record.episodeStatus === "open" && (
         <div className="nmbm-alert nmbm-alert--warn mt-6">
+          {/* One body, so the lines stack and read in order instead of
+              becoming three narrow columns (and spilling off a phone). */}
+          <div className="nmbm-alert__body">
           <p className="font-medium">
             {noContact.count} failed contact attempts — prepare exit documentation.
           </p>
@@ -232,6 +235,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
               )}
             </p>
           )}
+          </div>
         </div>
       )}
 

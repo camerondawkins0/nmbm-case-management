@@ -172,7 +172,7 @@ export default function ReportsPage({ me }: { me: Me }) {
   const ready = mode === "rows" ? columns.length > 0 : groupBy.length > 0;
 
   return (
-    <div className="max-w-6xl">
+    <div>
       <div className="print:hidden">
         <h1 className="ds-display">Reports</h1>
         <p className="mt-1 text-sm text-ds-muted">

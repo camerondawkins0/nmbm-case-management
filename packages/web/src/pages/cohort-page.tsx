@@ -113,7 +113,7 @@ export default function CohortPage({ me }: { me: Me }) {
   const open = data.cohort.status === "planned" || data.cohort.status === "running";
 
   return (
-    <div className="max-w-5xl">
+    <div>
       <Link to="/programs" className="text-sm text-ds-muted underline-offset-2 hover:underline">
         ← Programs
       </Link>

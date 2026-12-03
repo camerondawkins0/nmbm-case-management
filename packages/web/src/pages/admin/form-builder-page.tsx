@@ -144,8 +144,34 @@ export default function FormBuilderPage() {
   const ordered = questions.map((q, i) => ({ ...q, sortOrder: i }));
   const visible = visibleQuestionIds(ordered, previewAnswers);
 
+  const previewCard = (
+    <div className="nmbm-card nmbm-card--dense flex flex-col gap-5">
+      <p className="text-xs text-ds-muted">
+        Try answering — follow-up questions appear and disappear as they will for staff.
+        Nothing here is saved.
+      </p>
+      {ordered
+        .filter((q) => visible.has(q.stableId))
+        .map((q) => (
+          <QuestionField
+            key={q.stableId}
+            question={q}
+            value={previewAnswers[q.stableId]}
+            onChange={(v: AnswerValue | null) =>
+              setPreviewAnswers((a) => {
+                const next = { ...a };
+                if (v === null) delete next[q.stableId];
+                else next[q.stableId] = v;
+                return next;
+              })
+            }
+          />
+        ))}
+    </div>
+  );
+
   return (
-    <div className="max-w-3xl">
+    <div>
       <Link to="/admin/forms" className="text-sm text-ds-muted underline-offset-2 hover:underline">
         ← Forms
       </Link>
@@ -194,31 +220,13 @@ export default function FormBuilderPage() {
       )}
 
       {preview ? (
-        <div className="nmbm-card nmbm-card--dense mt-6 flex flex-col gap-5">
-          <p className="text-xs text-ds-muted">
-            Try answering — follow-up questions appear and disappear as they will for staff.
-            Nothing here is saved.
-          </p>
-          {ordered
-            .filter((q) => visible.has(q.stableId))
-            .map((q) => (
-              <QuestionField
-                key={q.stableId}
-                question={q}
-                value={previewAnswers[q.stableId]}
-                onChange={(v: AnswerValue | null) =>
-                  setPreviewAnswers((a) => {
-                    const next = { ...a };
-                    if (v === null) delete next[q.stableId];
-                    else next[q.stableId] = v;
-                    return next;
-                  })
-                }
-              />
-            ))}
-        </div>
+        <div className="mt-6">{previewCard}</div>
       ) : (
-        <>
+        // On a wide screen the preview sits beside the questions and follows
+        // every edit, so there is no switching back and forth to check a
+        // show-if rule. Narrower, it is the Preview button as before.
+        <div className="ds-split ds-split--even mt-6">
+        <div>
           {!isDraft && (
             <div className="nmbm-alert nmbm-alert--info mt-4">
               This version is published and can't be changed.{" "}
@@ -542,7 +550,11 @@ export default function FormBuilderPage() {
               A retired form can't be started. Everything already filled in stays on the record.
             </p>
           </div>
-        </>
+        </div>
+        <aside className="ds-builder__preview" aria-label="Preview">
+          {previewCard}
+        </aside>
+        </div>
       )}
     </div>
   );

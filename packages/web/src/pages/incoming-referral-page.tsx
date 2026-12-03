@@ -60,7 +60,7 @@ export default function IncomingReferralPage() {
   const payer = PAYER_OPTIONS.find((p) => p.value === r.payer)?.label;
 
   return (
-    <div className="max-w-3xl">
+    <div>
       <Link to="/referrals-in" className="text-sm text-ds-muted underline-offset-2 hover:underline">
         ← Referrals in
       </Link>
@@ -89,6 +89,10 @@ export default function IncomingReferralPage() {
         </p>
       )}
 
+      {/* The referral and its history on the left; while it's open, what
+          happens next sits beside it rather than below the notes. */}
+      <div className={`${open ? "ds-split " : ""}mt-6`}>
+      <div className="ds-col">
       <section className="nmbm-card nmbm-card--dense mt-6">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           <div>
@@ -194,6 +198,7 @@ export default function IncomingReferralPage() {
           </form>
         )}
       </section>
+      </div>
 
       {open && (
         <section className="nmbm-card nmbm-card--dense mt-8">
@@ -296,6 +301,7 @@ export default function IncomingReferralPage() {
           )}
         </section>
       )}
+      </div>
     </div>
   );
 }

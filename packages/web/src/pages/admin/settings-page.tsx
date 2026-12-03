@@ -61,7 +61,7 @@ export default function SettingsPage() {
   if (!settings || !config) return <PageLoading />;
 
   return (
-    <div className="ds-record max-w-4xl">
+    <div className="ds-record">
       <h1 className="ds-display">Settings</h1>
       <p className="mt-1 text-sm text-ds-muted">
         How the rest of the system is set up: its limits, and the lists its forms offer. A change applies to everyone as soon as it is saved,
@@ -80,7 +80,7 @@ export default function SettingsPage() {
         label="Settings sections"
       />
       <TabPanel id="limits" active={tab} idPrefix="config">
-        <ul className="flex flex-col gap-4">
+        <ul className="ds-tiles ds-tiles--wide">
           {settings.map((setting) => (
             <SettingCard key={setting.key} setting={setting} onSaved={load} />
           ))}

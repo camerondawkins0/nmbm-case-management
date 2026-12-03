@@ -54,7 +54,7 @@ export default function ParticipantsPage({
   const visible = onlyAttention ? rows.filter((r) => r.needsAttention) : rows;
 
   return (
-    <div className="max-w-5xl">
+    <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ds-display">{PARTICIPANT_LABEL_PLURAL}</h1>
         <div className="flex flex-wrap items-center gap-4">

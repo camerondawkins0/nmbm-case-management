@@ -51,7 +51,7 @@ export default function HousingPage({ me }: { me: Me }) {
   const choose = (id: string) => setParams(id === tabs[0]?.id ? {} : { tab: id }, { replace: true });
 
   return (
-    <div className="max-w-6xl">
+    <div>
       <h1 className="ds-display">Housing</h1>
       {tabs.length > 1 && (
         <div className="mt-4">
@@ -290,12 +290,13 @@ function CommunitySupports({ me }: { me: Me }) {
   );
 
   return (
-    <div className="max-w-4xl">
+    <div>
       <p className="mt-4 text-sm text-ds-muted">
         Community Supports for the clients you can see: what's waiting on somebody, and who's moved in.
         {" "}{data.active.length} active authorization{data.active.length === 1 ? "" : "s"}.
       </p>
 
+      <div className="ds-flow mt-6">
       <List title="Authorizations awaiting the plan's decision" empty="None waiting." rows={data.awaitingDecision}>
         {(a) => (
           <>
@@ -341,6 +342,7 @@ function CommunitySupports({ me }: { me: Me }) {
           </>
         )}
       </List>
+      </div>
 
       {can(me, "housing.export") && <ExportPanel />}
     </div>

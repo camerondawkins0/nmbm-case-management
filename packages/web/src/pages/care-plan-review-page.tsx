@@ -46,7 +46,7 @@ export default function CarePlanReviewPage() {
   if (!plans) return <PageLoading />;
 
   return (
-    <div className="max-w-3xl">
+    <div>
       <h1 className="ds-display">Care plans awaiting review</h1>
       <p className="mt-1 text-sm text-ds-muted">
         {plans.length === 0 ? "Nothing waiting." : `${plans.length} waiting for a decision.`}
@@ -58,7 +58,7 @@ export default function CarePlanReviewPage() {
         </p>
       )}
 
-      <ul className="mt-6 flex flex-col gap-4">
+      <ul className="ds-tiles ds-tiles--wide mt-6">
         {plans.map((plan) => (
           <li key={plan.id} className="nmbm-card nmbm-card--dense">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
