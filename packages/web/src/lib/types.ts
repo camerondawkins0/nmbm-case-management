@@ -122,6 +122,9 @@ export type AuditEntry = {
   createdAt: string;
   actorName: string | null;
   actorEmail: string | null;
+  // Set when the entry is about a client and the reader can't see every
+  // client: the server blanks detail and entityId rather than leak a name.
+  redacted?: boolean;
 };
 
 export type PendingNote = {

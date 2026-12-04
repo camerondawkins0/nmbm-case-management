@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { SlidingIndicator } from "./sliding-indicator.js";
 
 export type TabDef = { id: string; label: string; badge?: React.ReactNode };
@@ -20,6 +20,43 @@ export function TabList({
   label: string;
 }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const strip = useRef<HTMLDivElement>(null);
+
+  // On a narrow screen the strip scrolls sideways with no scrollbar, so
+  // it says which ends have more tabs past them (the stylesheet fades
+  // those edges), and brings the open tab into view: one opened from a
+  // link or by the arrow keys can otherwise be off the edge.
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const mark = () => {
+      const start = el.scrollLeft > 1;
+      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      const more = start && end ? "both" : start ? "start" : end ? "end" : null;
+      if (more) el.dataset.more = more;
+      else delete el.dataset.more;
+    };
+    mark();
+    el.addEventListener("scroll", mark, { passive: true });
+    const observer = new ResizeObserver(mark);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener("scroll", mark);
+      observer.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = strip.current;
+    const tab = refs.current[active];
+    if (!el || !tab || el.scrollWidth <= el.clientWidth) return;
+    // Set by hand rather than scrollIntoView, which can also scroll the page.
+    const left = tab.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft;
+    const pad = 40;
+    if (left - pad < el.scrollLeft) el.scrollLeft = Math.max(0, left - pad);
+    else if (left + tab.offsetWidth + pad > el.scrollLeft + el.clientWidth)
+      el.scrollLeft = left + tab.offsetWidth + pad - el.clientWidth;
+  }, [active]);
 
   function onKeyDown(e: React.KeyboardEvent) {
     const i = tabs.findIndex((t) => t.id === active);
@@ -36,7 +73,7 @@ export function TabList({
   }
 
   return (
-    <div className="ds-tabs" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+    <div ref={strip} className="ds-tabs" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
       {tabs.map((t) => (
         <button
           key={t.id}

@@ -16,6 +16,7 @@ import ParticipationRecordPage from "./pages/participation-record-page.js";
 import FeedbackPage from "./pages/feedback-page.js";
 import FeedbackAdminPage from "./pages/admin/feedback-admin-page.js";
 import SettingsPage from "./pages/admin/settings-page.js";
+import AuditPage from "./pages/admin/audit-page.js";
 import FollowUpsPage from "./pages/follow-ups-page.js";
 import HousingPage from "./pages/housing-page.js";
 import ReportsPage from "./pages/reports-page.js";
@@ -123,6 +124,7 @@ function StaffApp() {
         <Route path="/feedback" element={<FeedbackPage />} />
         <Route path="/admin/feedback" element={<FeedbackAdminPage />} />
         <Route path="/admin/settings" element={<SettingsPage />} />
+        <Route path="/admin/audit" element={<AuditPage />} />
         <Route path="/admin/permissions" element={<PermissionsPage />} />
         <Route path="/admin/partner-links" element={<PartnerLinksPage />} />
         <Route path="/follow-ups" element={<FollowUpsPage me={me} />} />
