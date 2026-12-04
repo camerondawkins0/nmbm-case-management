@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { Db } from "@nmbm/db";
-import { permissions, rolePermissionOverrides, rolePermissions, roles, userRoles, users } from "@nmbm/db";
+import { outsideAccounts, permissions, rolePermissionOverrides, rolePermissions, roles, userRoles, users } from "@nmbm/db";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import {
   DEFAULT_ROLE_PERMISSIONS,
@@ -21,7 +21,10 @@ import { getPermissions } from "../../plugins/authorize.js";
  * reactivating an account.
  * ------------------------------------------------------------------ */
 
-// Active people, holding an active role, that carries the permission.
+// Active NMBM people, holding an active role, that carries the
+// permission. Outside accounts don't count: NMBM must never be left
+// needing someone outside to fix their own system, and revoking that
+// person from the outside list would then leave nobody at all.
 async function activeHolders(db: Db, code: Permission) {
   const [{ count }] = await db
     .select({ count: sql<number>`count(distinct ${users.id})::int` })
@@ -30,7 +33,14 @@ async function activeHolders(db: Db, code: Permission) {
     .innerJoin(roles, eq(roles.id, userRoles.roleId))
     .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
     .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
-    .where(and(eq(users.active, true), eq(roles.active, true), eq(permissions.code, code)));
+    .where(
+      and(
+        eq(users.active, true),
+        eq(roles.active, true),
+        eq(permissions.code, code),
+        sql`not exists (select 1 from ${outsideAccounts} oa where oa.email = lower("users"."email"))`,
+      ),
+    );
   return count;
 }
 

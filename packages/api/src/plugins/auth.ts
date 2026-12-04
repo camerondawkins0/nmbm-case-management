@@ -14,6 +14,7 @@ import {
 } from "@nmbm/shared";
 import { writeAudit } from "./audit.js";
 import { findOrProvisionUser } from "../modules/admin/invites.js";
+import { openOutsideEntry, outsideStatus } from "../lib/outside-accounts.js";
 import { PostgresSessionStore } from "./session-store.js";
 
 declare module "fastify" {
@@ -124,7 +125,7 @@ export default fp(async function authPlugin(fastify: FastifyInstance, opts: { db
     return returnTo;
   }
 
-  fastify.get<{ Querystring: { returnTo?: string } }>(
+  fastify.get<{ Querystring: { returnTo?: string; outside?: string } }>(
     "/auth/google/login",
     async (request, reply) => {
       if (!configured) {
@@ -148,7 +149,11 @@ export default fp(async function authPlugin(fastify: FastifyInstance, opts: { db
       url.searchParams.set("response_type", "code");
       url.searchParams.set("scope", "openid email profile");
       url.searchParams.set("state", state);
-      url.searchParams.set("hd", workspaceDomain!);
+      // Asked for from the login page's outside-account link: without the
+      // domain hint, so Google offers accounts outside the Workspace.
+      // Changes nothing about who gets in — the callback checks the
+      // outside list either way.
+      if (request.query.outside !== "1") url.searchParams.set("hd", workspaceDomain!);
       // Staff are often signed into a personal Google account in the
       // same browser. Asking every time is what stops that account being
       // picked silently and refused with no idea why.
@@ -202,7 +207,11 @@ export default fp(async function authPlugin(fastify: FastifyInstance, opts: { db
       // `hd` on the authorize request is a UI hint, not enforcement —
       // Google will still return a token for another domain if the user
       // picks one, so the domain is checked again here.
-      if (payload.hd !== workspaceDomain) {
+      // The one exception: an exact address NMBM's staff administrators
+      // put on the outside list. Checked after Google has verified the
+      // address, so listing gmail.com's jane.doe lets in that account
+      // and nobody else's.
+      if (payload.hd !== workspaceDomain && !(await openOutsideEntry(db, payload.email))) {
         request.log.warn({ domain: payload.hd ?? "(personal account)" }, "sign-in refused: outside the Workspace domain");
         return refuse(reply, "wrong_domain");
       }
@@ -329,6 +338,13 @@ export default fp(async function authPlugin(fastify: FastifyInstance, opts: { db
 
     const [user] = await db.select().from(users).where(eq(users.id, userId));
     if (user?.active) {
+      // Taken off the outside list: out on the next request, not at the
+      // end of a session that could run for the rest of the working day.
+      const { outside, allowed } = await outsideStatus(db, user.id);
+      if (outside && !allowed) {
+        await request.session.destroy();
+        return;
+      }
       request.session.lastSeenAt = now;
       request.currentUser = { id: user.id, email: user.email, displayName: user.displayName };
     }

@@ -34,6 +34,9 @@ function storeCollapsed(value: boolean) {
   }
 }
 
+const seesClients = (me: Me) =>
+  ["participants.read.own", "participants.read.all", "participants.read.closed"].some((p) => can(me, p));
+
 function sections(me: Me): NavSection[] {
   const only = (permission: boolean, link: NavLink) => (permission ? [link] : []);
   const all: NavSection[] = [
@@ -41,8 +44,14 @@ function sections(me: Me): NavSection[] {
       label: null,
       links: [
         { to: "/", label: "Today", icon: "today" },
-        { to: "/participants", label: PARTICIPANT_LABEL_PLURAL, icon: "clients" },
-        { to: "/programs", label: "Programs", icon: "programs" },
+        // Hidden from anyone who can't open a record (an outside
+        // maintainer): the page would only be an error.
+        ...only(seesClients(me), { to: "/participants", label: PARTICIPANT_LABEL_PLURAL, icon: "clients" }),
+        ...only(can(me, "participants.read.own") || can(me, "participants.read.all"), {
+          to: "/programs",
+          label: "Programs",
+          icon: "programs",
+        }),
         ...only(
           ["housing.write", "housing.authorizations", "housing.deposits.approve", "housing.export", "housing.beds.view"].some((p) => can(me, p)),
           { to: "/housing", label: "Housing", icon: "housing" },

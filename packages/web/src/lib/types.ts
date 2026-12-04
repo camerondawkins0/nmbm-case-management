@@ -100,7 +100,21 @@ export type AdminUser = {
   displayName: string;
   active: boolean;
   deactivatedAt: string | null;
+  // Signs in from outside NMBM's Workspace; capped to non-client work.
+  outside: boolean;
   roles: { code: string; label: string }[];
+};
+
+// A Google account outside the Workspace allowed to sign in.
+export type OutsideAccount = {
+  id: string;
+  email: string;
+  note: string;
+  createdAt: string;
+  createdByName: string;
+  revokedAt: string | null;
+  revokedByName: string | null;
+  signedIn: boolean;
 };
 
 // Someone added on the Staff page who hasn't signed in yet.

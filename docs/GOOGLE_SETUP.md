@@ -31,12 +31,23 @@ matters for the next item.
 **An OAuth client**, type *Web application*. Two settings carry real
 weight:
 
-- **User type: Internal.** Only available when the project sits in the
-  Workspace org, which is what super-admin access buys. Internal means
-  Google itself refuses to issue a token to anyone outside NMBM's
-  domain — a stronger guarantee than the `hd` parameter, which is only
-  a UI hint on the authorize request. Keep both: the app re-checks the
-  domain on the token it receives (`packages/api/src/plugins/auth.ts`).
+- **User type (Audience): Internal, unless someone outside NMBM needs in.**
+  Internal is only available when the project sits in the Workspace
+  org, which is what super-admin access buys, and means Google itself
+  refuses to issue a token to anyone outside NMBM's domain — a stronger
+  guarantee than the `hd` parameter, which is only a UI hint on the
+  authorize request. The app re-checks the domain on the token it
+  receives either way (`packages/api/src/plugins/auth.ts`).
+
+  **Outside accounts** (Staff page → Outside accounts) only work with
+  the audience set to **External, In production**: Internal refuses
+  them at Google before the app is asked. With only `openid email
+  profile` requested, External needs no Google verification review and
+  shows no unverified-app warning. What changes is that Google no
+  longer filters: the app's own check — the Workspace domain on the
+  verified token, or an exact address on the outside list — is the only
+  gate. Both are covered by `test/sign-in.test.ts` and
+  `test/outside-accounts.test.ts`.
 - **Authorized redirect URIs**, exactly:
   - `http://localhost:8080/auth/google/callback` — local development
   - `https://<service-url>/auth/google/callback` — production
@@ -81,6 +92,11 @@ knowing about when setting this up:
   on the Staff page; until then they see a holding page, not an app
   full of errors. To skip that wait, add the person's address and
   roles on the Staff page before they first sign in.
+- **Someone outside NMBM** (a developer looking after the system) signs
+  in from the login page's "Sign in with your own Google account" link,
+  which leaves out the `hd` hint so Google offers their own accounts.
+  Their exact address must be on the Staff page's Outside accounts list
+  first, and the OAuth audience must be External (above).
 
 ## Scopes
 

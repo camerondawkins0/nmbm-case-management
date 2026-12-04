@@ -1,12 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
 import { z } from "zod";
-import { authorize } from "../../plugins/authorize.js";
+import { authorize, authorizeAny, getPermissions } from "../../plugins/authorize.js";
 import * as service from "./service.js";
 import * as audit from "./audit.js";
 import * as invites from "./invites.js";
+import * as outside from "./outside-accounts.js";
 import {
   appSettingUpdateSchema,
+  outsideAccountCreateSchema,
   roleCreateSchema,
   rolePermissionSchema,
   roleUpdateSchema,
@@ -99,12 +101,40 @@ export default async function adminRoutes(fastify: FastifyInstance, opts: { db: 
   // this". Read-only by construction — there is no write endpoint.
   fastify.get<{ Querystring: { limit?: string } }>(
     "/api/admin/audit",
-    { preHandler: authorize("admin.settings.manage") },
+    { preHandler: authorizeAny(["admin.settings.manage", "admin.audit.view"]) },
     async (request) => {
       // A limit that isn't a whole number used to reach the database as NaN.
       const { limit } = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(request.query);
-      return audit.listRecent(db, limit);
+      const held = await getPermissions(db, request.currentUser!.id);
+      return audit.listRecent(db, limit, { clientDetail: held.has("participants.read.all") });
     },
+  );
+
+  // Google accounts outside the Workspace allowed to sign in, by exact
+  // address. Kept by whoever manages staff; an outside account can never
+  // hold that permission itself (OUTSIDE_ACCOUNT_PERMISSIONS), so it
+  // can't let anyone else in.
+  fastify.get(
+    "/api/admin/outside-accounts",
+    { preHandler: authorize("admin.users.manage") },
+    async () => outside.listOutsideAccounts(db),
+  );
+
+  fastify.post(
+    "/api/admin/outside-accounts",
+    { preHandler: authorize("admin.users.manage") },
+    async (request, reply) => {
+      const input = outsideAccountCreateSchema.parse(request.body);
+      const created = await outside.addOutsideAccount(db, input, request.currentUser!.id);
+      reply.code(201);
+      return created;
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/admin/outside-accounts/:id/revoke",
+    { preHandler: authorize("admin.users.manage") },
+    async (request) => outside.revokeOutsideAccount(db, request.params.id, request.currentUser!.id),
   );
 
   // M31: settings NMBM change themselves, without asking for a deploy.

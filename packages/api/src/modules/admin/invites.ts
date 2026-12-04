@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { conflict, notFound } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { assertActorHoldsRole } from "./permissions.js";
+import { openOutsideEntry, workspaceDomain } from "../../lib/outside-accounts.js";
 
 // Staff added before their first sign-in, so they arrive with their roles
 // instead of on the no-role holding page waiting for an administrator to
@@ -19,17 +20,12 @@ type InviteInput = { email: string; displayName?: string | null; roleCodes: stri
 const isUniqueViolation = (e: unknown) => (e as { code?: string }).code === "23505";
 const ONE_OPEN = "That address already has an invite waiting. Edit that one instead.";
 
-// Read per call, as the auth plugin reads it at start-up: tests start
-// servers with different environments in one process.
-export function workspaceDomain() {
-  const domain = process.env.GOOGLE_WORKSPACE_DOMAIN?.trim().toLowerCase();
-  return domain || null;
-}
-
 // Sign-in only ever lets in an address Google vouches for on this
-// domain, so an invite for any other address could never be used — and
-// would sit on the Staff page looking as if it might.
-function assertOnDomain(email: string) {
+// domain, or one on the outside list, so an invite for any other address
+// could never be used — and would sit on the Staff page looking as if it
+// might.
+async function assertCanSignIn(db: Db, email: string) {
+  if (await openOutsideEntry(db, email)) return;
   const domain = workspaceDomain();
   if (!domain) {
     throw conflict(
@@ -37,7 +33,9 @@ function assertOnDomain(email: string) {
     );
   }
   if (email.split("@")[1] !== domain) {
-    throw conflict(`Only ${domain} addresses can sign in, so only they can be added.`);
+    throw conflict(
+      `Only ${domain} addresses can sign in, so only they can be added. Someone outside NMBM needs adding to the outside accounts list first.`,
+    );
   }
 }
 
@@ -143,7 +141,7 @@ export async function listInvites(db: Db) {
 }
 
 export async function createInvite(db: Db, input: InviteInput, actorId: string) {
-  assertOnDomain(input.email);
+  await assertCanSignIn(db, input.email);
   await assertNoAccount(db, input.email);
   const chosen = await resolveRoles(db, input.roleCodes, actorId);
 
@@ -181,7 +179,7 @@ export async function updateInvite(
 
   const email = input.email ?? invite.email;
   if (email !== invite.email) {
-    assertOnDomain(email);
+    await assertCanSignIn(db, email);
     await assertNoAccount(db, email);
     changes.push(`address ${invite.email} → ${email}`);
   }

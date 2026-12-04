@@ -402,7 +402,7 @@ the Permissions page (`admin.roles.manage`) changes it.
 - A change is refused if it would leave no *active* person holding
   `admin.roles.manage` or `admin.users.manage` (`LOCKOUT_PERMISSIONS`):
   nobody could undo it from the app.
-- Only the nine built-in roles are managed this way.
+- Only the ten built-in roles are managed this way.
 
 **NMBM add roles of their own** (`roles.builtin = false`).
 
@@ -825,6 +825,29 @@ transaction. So:
 `numeric` Postgres columns, string in Zod schemas, string across the API
 boundary. Applies to stipends (M18/M19) and, once built, billing (M22).
 A float turns a currency amount into something like 450.09999999999997.
+
+## Someone outside NMBM gets in by exact address, and never near a client
+
+- Sign-in takes the Workspace domain on Google's verified token, or an
+  exact address on the outside list (`outside_accounts`, migration
+  0028), kept on the Staff page by `admin.users.manage`. Nothing else.
+  NMBM's own domain can't be put on the list.
+- Whoever is or ever was on the list is an outside account, decided by
+  the list, not by the address's domain. `getPermissions` caps an
+  outside account to `OUTSIDE_ACCOUNT_PERMISSIONS` (feedback, building
+  forms, changing permissions, reading the audit log) whatever its
+  roles hold, so widening a role on the Permissions page — which the
+  outside account may do — can't reach a client, staff management,
+  settings, or the list itself. Removed from the list, it has nothing,
+  and its session ends on the next request.
+- Outside accounts don't count toward the lockout guard: NMBM must
+  never need someone outside to fix their own system.
+- The audit log (`admin.settings.manage` or `admin.audit.view`) shows
+  entries about anything but the system itself (an allowlist of entity
+  types in `admin/audit.ts`) without their detail or id to a reader who
+  can't see every client. New entity types are hidden until added there.
+- Feedback is typed by staff and could name a client. That's the one
+  place this relies on people rather than the server.
 
 ## Staff can be added before they sign in, with their roles chosen
 

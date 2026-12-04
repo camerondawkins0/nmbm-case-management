@@ -1,10 +1,11 @@
 import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../lib/api.js";
-import type { AdminUser, AuditEntry, StaffInvite } from "../../lib/types.js";
+import type { AdminUser, AuditEntry, OutsideAccount, StaffInvite } from "../../lib/types.js";
 import { Pill } from "../../components/flags.js";
 import { Timestamp } from "../../components/dates.js";
 import { StaffInvites, type RoleChoice as Role } from "./staff-invites.js";
+import { OutsideAccounts } from "./outside-accounts.js";
 
 // M31: "Dayna and myself until we get an IT." Until this screen, the
 // only way to give someone a role was to run a seed script against the
@@ -15,6 +16,7 @@ export default function AdminUsersPage() {
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<Record<string, string>>({});
+  const [outside, setOutside] = useState<OutsideAccount[]>([]);
   const [invites, setInvites] = useState<{ domain: string | null; invites: StaffInvite[] }>({ domain: null, invites: [] });
 
   const load = useCallback(() => {
@@ -23,6 +25,7 @@ export default function AdminUsersPage() {
     api<{ domain: string | null; invites: StaffInvite[] }>("/api/admin/staff-invites")
       .then(setInvites)
       .catch(() => setInvites({ domain: null, invites: [] }));
+    api<OutsideAccount[]>("/api/admin/outside-accounts").then(setOutside).catch(() => setOutside([]));
     // Only an admin.settings.manage holder gets the trail; a user
     // manager without it simply sees no panel.
     api<AuditEntry[]>("/api/admin/audit?limit=12").then(setAudit).catch(() => setAudit([]));
@@ -60,6 +63,8 @@ export default function AdminUsersPage() {
 
       <StaffInvites invites={invites.invites} domain={invites.domain} roles={roles} run={run} />
 
+      <OutsideAccounts accounts={outside} run={run} />
+
       <h2 className="ds-section-heading mt-10">Accounts</h2>
 
       <ul className="ds-tiles ds-tiles--wide mt-3">
@@ -70,6 +75,7 @@ export default function AdminUsersPage() {
                 <span className="font-medium text-ds-ink">{user.displayName}</span>
                 <span className="ml-2 text-sm text-ds-muted">{user.email}</span>
               </div>
+              {user.outside && <Pill tone="gold">Outside NMBM · no client access</Pill>}
               {user.active ? (
                 <Pill tone="ok">Active</Pill>
               ) : (

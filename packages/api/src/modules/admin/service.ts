@@ -19,6 +19,8 @@ export async function listUsers(db: Db) {
       deactivatedAt: users.deactivatedAt,
       roleCode: roles.code,
       roleLabel: roles.label,
+      // On the outside list, now or before: capped, whatever their roles.
+      outside: sql<boolean>`exists (select 1 from outside_accounts oa where oa.email = lower("users"."email"))`,
     })
     .from(users)
     .leftJoin(userRoles, eq(userRoles.userId, users.id))
@@ -33,6 +35,7 @@ export async function listUsers(db: Db) {
     displayName: string;
     active: boolean;
     deactivatedAt: Date | null;
+    outside: boolean;
     roles: { code: string; label: string }[];
   }>();
 
@@ -43,6 +46,7 @@ export async function listUsers(db: Db) {
       displayName: row.displayName,
       active: row.active,
       deactivatedAt: row.deactivatedAt,
+      outside: row.outside,
       roles: [],
     };
     if (row.roleCode && row.roleLabel) {

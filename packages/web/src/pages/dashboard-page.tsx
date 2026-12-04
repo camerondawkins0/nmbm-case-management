@@ -11,6 +11,39 @@ import { Timestamp } from "../components/dates.js";
 // a report nobody opens. Everything on this screen is something someone
 // has to do today.
 export default function DashboardPage({ me }: { me: Me }) {
+  // Everything below is about clients. Someone who can't see any — an
+  // outside maintainer — gets where they can go instead of a page that
+  // waits forever for a list it will never be given.
+  if (!can(me, "participants.read.own") && !can(me, "participants.read.all")) return <NoCaseloadHome me={me} />;
+  return <CaseloadDashboard me={me} />;
+}
+
+function NoCaseloadHome({ me }: { me: Me }) {
+  const places = [
+    can(me, "feedback.manage") && { to: "/admin/feedback", label: "Feedback queue" },
+    can(me, "assessments.manage") && { to: "/admin/forms", label: "Forms" },
+    can(me, "admin.roles.manage") && { to: "/admin/permissions", label: "Permissions" },
+    (can(me, "admin.audit.view") || can(me, "admin.settings.manage")) && { to: "/admin/audit", label: "Audit log" },
+    can(me, "feedback.submit") && { to: "/feedback", label: "Report an issue" },
+  ].filter((p): p is { to: string; label: string } => Boolean(p));
+  return (
+    <div>
+      <h1 className="ds-display">Hello, {me.displayName.split(" ")[0]}</h1>
+      <p className="mt-1 text-sm text-ds-muted">Your access doesn't include client records. You can go to:</p>
+      <ul className="ds-list mt-4 max-w-md">
+        {places.map((p) => (
+          <li key={p.to}>
+            <Link to={p.to} className="block px-3 py-2 text-ds-ink hover:underline">
+              {p.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function CaseloadDashboard({ me }: { me: Me }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [returned, setReturned] = useState<ReturnedNote[]>([]);
 

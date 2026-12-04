@@ -10,6 +10,11 @@ export const ROLES = [
   "apcc_acsw_intern",
   "quality_assurance_coordinator",
   "system_administrator",
+  // Not a discovery role: someone outside NMBM who looks after the
+  // system (Cameron, Dec 2026). Signs in with an account on the outside
+  // allowlist, and whatever this role is given, an outside account is
+  // capped to OUTSIDE_ACCOUNT_PERMISSIONS — no client information.
+  "outside_maintainer",
 ] as const;
 
 export type Role = (typeof ROLES)[number];
@@ -25,4 +30,5 @@ export const ROLE_LABELS: Record<Role, string> = {
   apcc_acsw_intern: "APCC / ACSW Intern",
   quality_assurance_coordinator: "Quality Assurance Coordinator",
   system_administrator: "System Administrator",
+  outside_maintainer: "Outside Maintainer",
 };

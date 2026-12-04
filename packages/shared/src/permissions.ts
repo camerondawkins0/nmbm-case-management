@@ -88,6 +88,10 @@ export const PERMISSIONS = [
   // Change which permissions each role holds. NMBM decide their own
   // grid; this is how they change it without a developer.
   "admin.roles.manage",
+  // Read the audit trail and nothing else in administration. Entries
+  // about clients come back without their details unless the reader can
+  // see every client (modules/admin/audit.ts).
+  "admin.audit.view",
   "feedback.submit", // any logged-in user — NMBM has no dedicated IT staff (M31), see docs/SUPPORT.md
   "feedback.manage", // triage/status changes — restricted, see docs/SUPPORT.md
 ] as const;
@@ -234,6 +238,16 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "housing.beds.configure",
     "feedback.submit",
     "feedback.manage",
+    "admin.audit.view",
+  ],
+  // Everything here is also in OUTSIDE_ACCOUNT_PERMISSIONS; anything NMBM
+  // add to the role beyond that does nothing for an outside account.
+  outside_maintainer: [
+    "feedback.submit",
+    "feedback.manage",
+    "assessments.manage",
+    "admin.roles.manage",
+    "admin.audit.view",
   ],
 };
 
@@ -274,6 +288,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "housing.beds.configure": { group: "Housing", label: "Set up the house", description: "Add and change houses, rooms, beds and their rates, take a bed out of service, and write each month's notes." },
   "admin.users.manage": { group: "Administration", label: "Manage staff", description: "Give staff their roles, and deactivate or reactivate accounts." },
   "admin.roles.manage": { group: "Administration", label: "Change permissions", description: "Change what each role can do, on this screen." },
+  "admin.audit.view": { group: "Administration", label: "See the audit log", description: "Read who did what, and when. Details of entries about clients are hidden unless they can also see every client." },
   "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, referral services and partners, consent forms, and the housing placement lists and exit outcomes." },
   "reports.run": { group: "Reports", label: "Build reports", description: "Build, save and run reports over the clients they can see, on screen." },
   "reports.export": { group: "Reports", label: "Download reports", description: "Download a report as a spreadsheet. Logged." },
@@ -292,6 +307,28 @@ export const LOCKOUT_PERMISSIONS: Permission[] = ["admin.roles.manage", "admin.u
 // that has it — a staff manager who isn't an intern can still give
 // somebody the intern role.
 export const RESTRICTION_PERMISSIONS: Permission[] = ["notes.reviewed_clinically"];
+
+// The most an account outside NMBM's Workspace domain can ever do, on
+// the outside allowlist, whatever roles it holds: nothing that opens a
+// client's information, and nothing that decides who gets in. Applied
+// where permissions are computed (getPermissions), so a role widened on
+// the Permissions page — by the outside account itself, even — still
+// can't reach past it. Feedback is typed by staff and could name a
+// client; that is the one place this relies on people, not the server.
+export const OUTSIDE_ACCOUNT_PERMISSIONS: Permission[] = [
+  "feedback.submit",
+  "feedback.manage",
+  "assessments.manage",
+  "admin.roles.manage",
+  "admin.audit.view",
+];
+
+// Adding an outside Google account to the sign-in allowlist.
+export const outsideAccountCreateSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  // Who they are and why they need in, for whoever reads the list later.
+  note: z.string().trim().min(2).max(300),
+});
 
 // Custom roles: a name NMBM choose for a set of the permissions above.
 export const roleCreateSchema = z.object({

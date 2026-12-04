@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0027`.
+Where things are. Current as of migration `0028`.
 
 ## Packages
 
@@ -37,7 +37,7 @@ splits out `audit.ts` for the same reason.
 
 ## API routes
 
-171 routes across 21 modules, plus five on the auth plugin and two on the
+174 routes across 21 modules, plus five on the auth plugin and two on the
 local storage stand-in. Every route outside `PUBLIC_BY_DESIGN` carries
 an `authorize()` or `authorizeAny()` preHandler, and the permission it
 requires is named in the file. `test/routes-authorized.test.ts` reads
@@ -65,7 +65,7 @@ the source and fails on any route that has neither — see testing.md.
 | `config` | The lists other pages offer, kept by the administrator (`CONFIG_LISTS` in `@nmbm/shared`: note services, referral services, partner agencies, consent forms, the four interim housing lists, and the needs a partner can tick on a referral link — exit outcomes carry `exit_counts`, what each counts as in the figures) and note templates. Read: `GET /api/config/lists` (any form-filler, and `housing.beds.manage`), `GET /api/note-templates` (note writers). Admin (`admin.settings.manage`): `GET /api/admin/config`, `POST /api/admin/config/lists/:list/items`, `PUT /api/admin/config/lists/:list/order`, `PATCH /api/admin/config/items/:id`, `POST /api/admin/config/items/:id/retire`, `…/restore`; templates `POST /api/admin/note-templates`, `PUT /api/admin/note-templates/order`, `PATCH /api/admin/note-templates/:id`, `…/retire`, `…/restore` |
 | `housing` | Read: `GET /api/participants/:id/housing`, `GET /api/housing/overview`. Situation: `POST /api/participants/:id/housing-statuses`, `POST /api/housing-statuses/:id/void`. Authorizations: `POST /api/participants/:id/cs-authorizations`, `POST /api/cs-authorizations/:id/decision`, `…/end`, `…/void`. Work: `POST /api/participants/:id/housing-services`, `POST /api/housing-services/:id/void`. Homes: `POST /api/participants/:id/tenancies`, `POST /api/tenancies/:id/move-out`, `…/void`. Deposits: `POST /api/participants/:id/housing-deposits`, `POST /api/housing-deposits/:id/decision`, `…/paid`, `…/void`. `POST /api/housing/service-export` (CSV, audited) |
 | `interim-housing` | The bed board (`housing.beds.view` to read). Read: `GET /api/housing/sites`, `GET /api/housing/sites/:id/board` (beds, who is in each — a client off the viewer's caseload shows as taken, unnamed — and the reviews and calls due), `…/placements` (with `notShown`), `…/utilization` (monthly and quarterly; `?type=` for one bed type), `…/setup`, `GET /api/housing/placements/:id`; on a record, `GET /api/participants/:id/housing-placements`. Placements (`housing.beds.manage`, and the client on the caller's caseload): `POST /api/housing/placements`, `PATCH /api/housing/placements/:id` (rent, details, hold), `…/exit`, `…/move`, `…/void`. Reviews and calls (`housing.beds.follow_up`): `POST /api/housing/placements/:id/reviews`, `…/follow-ups`, `POST /api/housing/placement-reviews/:id/void`, `POST /api/housing/placement-follow-ups/:id/void`. `POST /api/housing/placements-export` (`housing.export`, CSV, audited). Setup (`housing.beds.configure`): `POST /api/housing/sites`, `PATCH /api/housing/sites/:id`, `POST /api/housing/rooms`, `PATCH /api/housing/rooms/:id`, `POST /api/housing/rooms/:id/beds`, `PATCH /api/housing/beds/:id`, `POST /api/housing/beds/:id/outages`, `POST /api/housing/outages/:id/end`, `…/void`, `PUT /api/housing/month-notes` |
-| `admin` | `GET /api/admin/users`, `GET /api/admin/roles`, `POST /api/admin/users/:id/roles`, `DELETE /api/admin/users/:id/roles/:roleCode`, `POST /api/admin/users/:id/deactivate`, `POST /api/admin/users/:id/reactivate`, `GET /api/admin/staff-invites` (with the Workspace domain), `POST /api/admin/staff-invites`, `PATCH /api/admin/staff-invites/:id`, `POST /api/admin/staff-invites/:id/withdraw` (`admin/invites.ts`, which also holds `findOrProvisionUser`, the first sign-in), `GET /api/admin/audit`, `GET /api/admin/settings`, `PUT /api/admin/settings/:key`, `GET /api/admin/permissions`, `PUT /api/admin/roles/:role/permissions/:permission`, `POST /api/admin/roles`, `PATCH /api/admin/roles/:role`, `POST /api/admin/roles/:role/retire` (`admin/permissions.ts`) |
+| `admin` | `GET /api/admin/users`, `GET /api/admin/roles`, `POST /api/admin/users/:id/roles`, `DELETE /api/admin/users/:id/roles/:roleCode`, `POST /api/admin/users/:id/deactivate`, `POST /api/admin/users/:id/reactivate`, `GET /api/admin/staff-invites` (with the Workspace domain), `POST /api/admin/staff-invites`, `PATCH /api/admin/staff-invites/:id`, `POST /api/admin/staff-invites/:id/withdraw` (`admin/invites.ts`, which also holds `findOrProvisionUser`, the first sign-in), `GET /api/admin/audit` (`admin.settings.manage` or `admin.audit.view`; client entries without detail for a reader who can't see every client), `GET /api/admin/outside-accounts`, `POST /api/admin/outside-accounts`, `POST /api/admin/outside-accounts/:id/revoke` (`admin/outside-accounts.ts`; the cap and the per-request check are `lib/outside-accounts.ts`), `GET /api/admin/settings`, `PUT /api/admin/settings/:key`, `GET /api/admin/permissions`, `PUT /api/admin/roles/:role/permissions/:permission`, `POST /api/admin/roles`, `PATCH /api/admin/roles/:role`, `POST /api/admin/roles/:role/retire` (`admin/permissions.ts`) |
 | `feedback` | `POST /api/feedback`, `GET /api/feedback/mine`, `GET /api/feedback`, `PATCH /api/feedback/:id/status` |
 | `plugins/auth.ts` | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout`, and in non-production with `ALLOW_DEV_LOGIN` only: `GET /auth/dev-login`, `GET /auth/dev-login/accounts` |
 | `lib/storage.ts` | `PUT /api/local-storage/*`, `GET /api/local-storage/*` — registered only when there's no `DOCUMENTS_BUCKET` (development and tests); a signed query string is the gate |
@@ -130,7 +130,7 @@ first is behind the session check.
 | `/follow-ups` | `follow-ups-page.tsx` | M12: QA's call queue, and who asked to come back (intake sees only the latter) |
 | `/cohorts/:id` | `cohort-page.tsx` | The M14 grid — sessions across, people down — and the take-attendance panel; flags anyone whose NMBM services have ended. For `programs.manage` (`components/cohort-setup.tsx`): start / complete / cancel / reopen, add class dates, enroll by search, withdraw with a reason |
 | `/enrollments/:id/participation` | `participation-record-page.tsx` | The printable proof a probation officer receives |
-| `/admin/users` | `admin/users-page.tsx`, `admin/staff-invites.tsx` | Staff added before their first sign-in, with their roles (add, edit, remove); accounts, roles, deactivation |
+| `/admin/users` | `admin/users-page.tsx`, `admin/staff-invites.tsx`, `admin/outside-accounts.tsx` | Staff added before their first sign-in, with their roles (add, edit, remove); the outside accounts list; accounts (outside ones marked), roles, deactivation |
 | `/admin/permissions` | `admin/permissions-page.tsx` | What each role can do, one role at a time or compared; search, area and changes-only filters; new, renamed and retired custom roles. Gold dot = differs from the default |
 | `/admin/settings` | `admin/settings-page.tsx`, `admin/config-panels.tsx` | Where the rest of the system is configured, in tabs (`?tab=`): Limits (the numeric settings, each locked until Edit and confirmed before saving), Note services, Note templates, Referrals (partners and services), Consent forms, Housing lists (exit outcomes with what each counts as, agreements, referral sources, target populations), and Set by the system (the lists rules depend on, read-only, with why) |
 | `/reports` | `reports-page.tsx` | The report builder: subject, columns or counts, dates, filters; run, print, download, save and share |
@@ -245,7 +245,7 @@ in order in `meta/_journal.json`:
 - `reference.ts` is **required**. It writes the roles, permissions and
   grants that `authorize()` reads, and without it every authenticated
   route returns 403 — which presents as a broken login rather than as
-  missing data. Each of the nine built-in roles gets the defaults in
+  missing data. Each of the ten built-in roles gets the defaults in
   `DEFAULT_ROLE_PERMISSIONS` with NMBM's own choices
   (`role_permission_overrides`, made on the Permissions page) laid over
   them, so a deploy never undoes a choice. It also revokes grants that

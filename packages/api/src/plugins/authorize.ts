@@ -2,7 +2,8 @@ import type { FastifyRequest, FastifyReply } from "fastify";
 import type { Db } from "@nmbm/db";
 import { userRoles, rolePermissions, roles, permissions as permissionsTable } from "@nmbm/db";
 import { and, eq } from "drizzle-orm";
-import type { Permission } from "@nmbm/shared";
+import { OUTSIDE_ACCOUNT_PERMISSIONS, type Permission } from "@nmbm/shared";
+import { outsideStatus } from "../lib/outside-accounts.js";
 
 // Computed from the caller's roles at request time (not cached on the
 // session), so a role change takes effect on the next request rather
@@ -17,7 +18,17 @@ export async function getPermissions(db: Db, userId: string): Promise<Set<Permis
     // holding it.
     .innerJoin(roles, and(eq(roles.id, userRoles.roleId), eq(roles.active, true)))
     .where(eq(userRoles.userId, userId));
-  return new Set(grants.map((g) => g.code as Permission));
+  const codes = grants.map((g) => g.code as Permission);
+  if (codes.length === 0) return new Set<Permission>();
+
+  // Someone outside NMBM never gets past the outside cap, whatever their
+  // roles have been given — here rather than on the Permissions page,
+  // where whoever can change permissions could undo it. Revoked from the
+  // list, they get nothing at all.
+  const { outside, allowed } = await outsideStatus(db, userId);
+  if (!outside) return new Set(codes);
+  if (!allowed) return new Set<Permission>();
+  return new Set(codes.filter((code) => OUTSIDE_ACCOUNT_PERMISSIONS.includes(code)));
 }
 
 // Every route carries authorize() or is explicitly listed as public —
