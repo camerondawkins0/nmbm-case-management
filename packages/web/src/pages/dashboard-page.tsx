@@ -1,11 +1,16 @@
 import { PageLoading } from "../components/page-loading.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api.js";
 import { Link } from "react-router-dom";
-import type { Dashboard, Me, ParticipantRow, ReturnedNote } from "../lib/types.js";
+import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote } from "../lib/types.js";
 import { can } from "../lib/use-me.js";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, ParticipantLink, Pill } from "../components/flags.js";
 import { Timestamp } from "../components/dates.js";
+
+// A card shows this many rows until asked for the rest, so every card in
+// a row of the grid stays about the same size however large the caseload
+// gets, and nothing below it is pushed off the screen.
+const ROWS_SHOWN = 5;
 
 // M9's framing, literally: an overdue plan turns up here rather than in
 // a report nobody opens. Everything on this screen is something someone
@@ -13,6 +18,7 @@ import { Timestamp } from "../components/dates.js";
 export default function DashboardPage({ me }: { me: Me }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [returned, setReturned] = useState<ReturnedNote[]>([]);
+  const workRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api<Dashboard>("/api/dashboard").then(setData).catch(() => setData(null));
@@ -28,16 +34,103 @@ export default function DashboardPage({ me }: { me: Me }) {
   if (!data) return <PageLoading />;
 
   const firstName = me.displayName.split(" ")[0];
+
+  // Ordered by how much it costs to leave each one: a missed-contact run
+  // ends in disenrollment and an unwritten plan is past a deadline, so
+  // those come first; then work someone sent back or is waiting on; then
+  // the slower clocks. Cards are always shown (with a quiet empty line)
+  // rather than hidden when empty, so each one is in the same place every
+  // day. The two that only mean something to some roles are left out for
+  // everyone else rather than sitting permanently empty.
+  const cards: CardSpec[] = [
+    {
+      key: "missed-contact",
+      title: "Missed contact",
+      tone: "alert",
+      empty: "No one has missed contact.",
+      rows: [...data.noContactWarnings].sort(byNoContactUrgency).map((row) => (
+        <ParticipantRowItem key={row.id} row={row} kind="no-contact" />
+      )),
+    },
+    {
+      key: "plan-missing",
+      title: "Care plan not written yet",
+      empty: "Every care plan is written.",
+      rows: [...data.carePlansMissing].sort(byCompletionDue).map((row) => (
+        <ParticipantRowItem key={row.id} row={row} kind="plan-missing" />
+      )),
+    },
+    ...(can(me, "notes.write")
+      ? [{
+          key: "notes-returned",
+          title: "Notes returned to you",
+          tone: "warn" as const,
+          empty: "No notes sent back.",
+          rows: returned.map((note) => <ReturnedNoteItem key={note.id} note={note} />),
+        }]
+      : []),
+    {
+      key: "plans-returned",
+      title: "Care plans returned for revision",
+      empty: "No care plans sent back.",
+      rows: data.carePlansReturned.map((row) => <ParticipantRowItem key={row.id} row={row} kind="returned" />),
+    },
+    ...(can(me, "care_plans.approve")
+      ? [{
+          key: "awaiting-approval",
+          title: "Waiting for your approval",
+          empty: "No care plans waiting for you.",
+          rows: data.awaitingReview.map((plan) => (
+            <li key={plan.id} className="ds-today-card__row">
+              <span className="ds-person">{plan.firstName} {plan.lastName}</span>
+              <Link to="/care-plans/review" className="text-sm text-ds-accent hover:underline">
+                Review plan
+              </Link>
+            </li>
+          )),
+        }]
+      : []),
+    {
+      key: "review-due",
+      title: "Care plan review due",
+      empty: "No reviews due.",
+      rows: [...data.carePlanReviewsDue].sort(byReviewDue).map((row) => (
+        <ParticipantRowItem key={row.id} row={row} kind="review-due" />
+      )),
+    },
+    // M17: a referral sent and never chased is the failure this is meant
+    // to prevent, so it gets its own card rather than living inside a
+    // participant record nobody reopens.
+    {
+      key: "referrals",
+      title: "Referrals waiting on an outcome",
+      empty: "Every referral has an outcome.",
+      rows: [...data.referralsAwaitingOutcome]
+        .sort((a, b) => b.daysWaiting - a.daysWaiting)
+        .map((referral) => <ReferralItem key={referral.id} referral={referral} />),
+    },
+  ];
+
   const nothingDue =
-    data.noContactWarnings.length === 0 &&
-    data.carePlansMissing.length === 0 &&
-    data.carePlanReviewsDue.length === 0 &&
-    data.carePlansReturned.length === 0 &&
-    data.referralsAwaitingOutcome.length === 0 &&
-    data.awaitingReview.length === 0 &&
-    returned.length === 0 &&
+    cards.every((card) => card.rows.length === 0) &&
     !(data.followUps && data.followUps.overdue + data.followUps.due > 0) &&
     !data.reEnrollmentRequests;
+
+  // "Need attention" takes you to the first card with something in it —
+  // the most urgent work — and hands it focus, so the jump is announced
+  // and the next Tab lands inside it.
+  function jumpToWork() {
+    const target =
+      workRef.current?.querySelector<HTMLElement>(".ds-today-card:not(.is-empty)") ??
+      workRef.current?.querySelector<HTMLElement>(".ds-today-card");
+    if (!target) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    target.focus({ preventScroll: true });
+    target.classList.remove("is-flashing");
+    void target.offsetWidth;
+    target.classList.add("is-flashing");
+  }
 
   return (
     <div>
@@ -47,10 +140,15 @@ export default function DashboardPage({ me }: { me: Me }) {
           <span className="ds-stat__label">On your caseload</span>
           <span className="ds-stat__value">{data.caseloadSize}</span>
         </Link>
-        <div className={`ds-stat${data.needsAttention > 0 ? " ds-stat--warn" : ""}`}>
+        <button
+          type="button"
+          onClick={jumpToWork}
+          className={`ds-stat${data.needsAttention > 0 ? " ds-stat--warn" : ""}`}
+        >
           <span className="ds-stat__label">Need attention</span>
           <span className="ds-stat__value">{data.needsAttention}</span>
-        </div>
+          <span className="ds-stat__note">{data.needsAttention > 0 ? "Go to the most urgent" : "All clear"}</span>
+        </button>
         {/* M12: QA's calls and the people who asked to come back, for the
             roles that act on them. The detail lives on /follow-ups. */}
         {data.followUps && data.followUps.overdue + data.followUps.due > 0 && (
@@ -81,147 +179,160 @@ export default function DashboardPage({ me }: { me: Me }) {
         </p>
       )}
 
-      {/* Each group is its own piece of work, so on a wide screen they sit
-          side by side in columns instead of one long stack. */}
-      <div className="ds-flow mt-10">
-      {returned.length > 0 && (
-        <section className="mt-10">
-          <h2 className="ds-section-heading">
-            Notes returned to you <span className="ds-count ds-count--warn">{returned.length}</span>
-          </h2>
-          <ul className="ds-list mt-3">
-            {returned.map((note) => (
-              <li key={note.id} className="px-4 py-3 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Link to={`/participants/${note.participantId}#note-${note.id}`} className="font-medium text-ds-ink hover:underline">
-                    {note.firstName} {note.lastName}
-                  </Link>
-                  <span className="text-xs text-ds-muted">written <Timestamp at={note.createdAt} /></span>
-                </div>
-                {note.reviewNote && (
-                  <p className="mt-1 rounded bg-state-warn-bg px-2 py-1 text-xs text-state-warn">Returned: {note.reviewNote}</p>
-                )}
-                <p className="mt-1 line-clamp-2 text-xs text-ds-muted">{note.body}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <Section title="Missed contact" rows={data.noContactWarnings} kind="no-contact" />
-      <Section title="Care plan not written yet" rows={data.carePlansMissing} kind="plan-missing" />
-      <Section title="Care plan review due" rows={data.carePlanReviewsDue} kind="review-due" />
-      <Section title="Returned for revision" rows={data.carePlansReturned} kind="returned" />
-
-      {/* M17: a referral sent and never chased is the failure this is
-          meant to prevent, so it gets its own heading rather than
-          living inside a participant record nobody reopens. */}
-      {data.referralsAwaitingOutcome.length > 0 && (
-        <section className="mt-10">
-          <h2 className="ds-section-heading">
-            Referrals waiting on an outcome
-            <span className="ds-count">{data.referralsAwaitingOutcome.length}</span>
-          </h2>
-          <ul className="ds-list mt-3">
-            {data.referralsAwaitingOutcome.map((referral) => (
-              <li
-                key={referral.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
-              >
-                <span>
-                  <Link
-                    to={`/participants/${referral.participantId}?tab=referrals`}
-                    className="ds-person hover:underline"
-                  >
-                    {referral.firstName} {referral.lastName}
-                  </Link>
-                  <span className="text-ds-muted">
-                    {" "}
-                    — {referral.serviceType}, {referral.partnerName}
-                  </span>
-                </span>
-                <Pill tone={referral.overdue ? "warn" : "muted"}>
-                  {referral.daysWaiting === 0
-                    ? "sent today"
-                    : `${referral.daysWaiting} days waiting`}
-                </Pill>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {data.awaitingReview.length > 0 && (
-        <section className="mt-10">
-          <h2 className="ds-section-heading">
-            Waiting for your approval
-            <span className="ds-count">{data.awaitingReview.length}</span>
-          </h2>
-          <ul className="ds-list mt-3">
-            {data.awaitingReview.map((plan) => (
-              <li key={plan.id} className="flex items-center justify-between px-4 py-3 text-sm">
-                <span className="font-medium text-ds-ink">
-                  {plan.firstName} {plan.lastName}
-                </span>
-                <a href="/care-plans/review" className="text-ds-accent hover:underline">
-                  Review plan
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <div className="ds-today mt-10" ref={workRef}>
+        <div className="ds-today__grid">
+          {cards.map((card) => (
+            <TodayCard key={card.key} card={card} />
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
-type SectionKind = "no-contact" | "plan-missing" | "review-due" | "returned";
-
-// Someone with two problems legitimately appears under two headings —
-// they are two pieces of work. Each row shows only the reason it is
-// filed under, so the same person doesn't repeat an identical wall of
-// pills twice.
-function Section({
-  title,
-  rows,
-  kind,
-}: {
+type CardSpec = {
+  key: string;
   title: string;
-  rows: ParticipantRow[];
-  kind: SectionKind;
-}) {
-  if (rows.length === 0) return null;
+  tone?: "alert" | "warn";
+  empty: string;
+  rows: ReactNode[];
+};
+
+// One piece of work: a heading with how many, the first few rows, and
+// the rest on request. Cards in the same row of the grid share their top
+// edge and height, so headings line up across the page instead of
+// drifting as one list grows faster than its neighbor.
+function TodayCard({ card }: { card: CardSpec }) {
+  const [expanded, setExpanded] = useState(false);
+  const count = card.rows.length;
+  const shown = expanded ? card.rows : card.rows.slice(0, ROWS_SHOWN);
+  const headingId = `today-${card.key}`;
+  // The count chip only takes the card's color when there is something
+  // in it; an empty card's "0" stays quiet.
+  const countTone = count > 0 && card.tone ? ` ds-count--${card.tone}` : "";
+
   return (
-    <section className="mt-10">
-      <h2 className="ds-section-heading">
-        {title}
-        <span className={`ds-count${kind === "no-contact" ? " ds-count--alert" : ""}`}>{rows.length}</span>
-      </h2>
-      <ul className="ds-list mt-3">
-        {rows.map((row) => (
-          <li
-            key={row.id}
-            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
-          >
-            <ParticipantLink
-              id={row.id}
-              firstName={row.firstName}
-              lastName={row.lastName}
-              tab={kind === "no-contact" ? undefined : "care-plan"}
-            />
-            <div className="flex flex-wrap items-center gap-1.5">
-              {kind === "no-contact" && (
-                <>
-                  <MolinaLetterPill flags={row.flags.noContact} />
-                  <NoContactPill flags={row.flags.noContact} />
-                </>
-              )}
-              {kind !== "no-contact" && <CarePlanPills flags={row.flags.carePlan} />}
-            </div>
-          </li>
-        ))}
-      </ul>
+    <section
+      id={`today-${card.key}-card`}
+      aria-labelledby={headingId}
+      tabIndex={-1}
+      className={`ds-today-card${count === 0 ? " is-empty" : ""}`}
+    >
+      <header className="ds-today-card__head">
+        <h2 id={headingId} className="ds-section-heading">
+          {card.title}
+          <span className={`ds-count${countTone}`}>{count}</span>
+        </h2>
+      </header>
+      {count === 0 ? (
+        <p className="ds-today-card__empty">{card.empty}</p>
+      ) : (
+        <ul className="ds-today-card__list">{shown}</ul>
+      )}
+      {count > ROWS_SHOWN && (
+        <button
+          type="button"
+          className="ds-today-card__more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? "Show fewer" : `View all ${count}`}
+        </button>
+      )}
     </section>
   );
+}
+
+type RowKind = "no-contact" | "plan-missing" | "review-due" | "returned";
+
+// Someone with two problems legitimately appears in two cards — they are
+// two pieces of work. Each row shows only the reason it is filed under,
+// so the same person doesn't repeat an identical wall of pills twice.
+function ParticipantRowItem({ row, kind }: { row: ParticipantRow; kind: RowKind }) {
+  return (
+    <li className="ds-today-card__row">
+      <ParticipantLink
+        id={row.id}
+        firstName={row.firstName}
+        lastName={row.lastName}
+        tab={kind === "no-contact" ? undefined : "care-plan"}
+      />
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {kind === "no-contact" && (
+          <>
+            <MolinaLetterPill flags={row.flags.noContact} />
+            <NoContactPill flags={row.flags.noContact} />
+          </>
+        )}
+        {kind !== "no-contact" && <CarePlanPills flags={row.flags.carePlan} />}
+      </div>
+    </li>
+  );
+}
+
+function ReturnedNoteItem({ note }: { note: ReturnedNote }) {
+  return (
+    <li className="ds-today-card__row ds-today-card__row--stacked">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link to={`/participants/${note.participantId}#note-${note.id}`} className="ds-person hover:underline">
+          {note.firstName} {note.lastName}
+        </Link>
+        <span className="text-xs text-ds-muted">written <Timestamp at={note.createdAt} /></span>
+      </div>
+      {note.reviewNote && (
+        <p className="mt-1 rounded bg-state-warn-bg px-2 py-1 text-xs text-state-warn">Returned: {note.reviewNote}</p>
+      )}
+      <p className="mt-1 line-clamp-2 text-xs text-ds-muted">{note.body}</p>
+    </li>
+  );
+}
+
+function ReferralItem({ referral }: { referral: ReferralAwaitingOutcome }) {
+  return (
+    <li className="ds-today-card__row">
+      <span className="min-w-0">
+        <Link to={`/participants/${referral.participantId}?tab=referrals`} className="ds-person hover:underline">
+          {referral.firstName} {referral.lastName}
+        </Link>
+        <span className="text-ds-muted"> — {referral.serviceType}, {referral.partnerName}</span>
+      </span>
+      <Pill tone={referral.overdue ? "warn" : "muted"}>
+        {referral.daysWaiting === 0 ? "sent today" : `${referral.daysWaiting} days waiting`}
+      </Pill>
+    </li>
+  );
+}
+
+// With only the first few rows showing, the order decides who gets seen.
+// Closest to disenrollment first: eligible now, then a Molina letter
+// owed, then by how many attempts have gone unanswered.
+function byNoContactUrgency(a: ParticipantRow, b: ParticipantRow) {
+  const x = a.flags.noContact;
+  const y = b.flags.noContact;
+  return (
+    Number(y.disenrollmentEligible) - Number(x.disenrollmentEligible) ||
+    Number(y.molinaLetterRequired) - Number(x.molinaLetterRequired) ||
+    y.count - x.count ||
+    byName(a, b)
+  );
+}
+
+// Overdue plans first, then the nearest deadline.
+function byCompletionDue(a: ParticipantRow, b: ParticipantRow) {
+  const x = a.flags.carePlan;
+  const y = b.flags.carePlan;
+  return (
+    Number(y.completionOverdue) - Number(x.completionOverdue) ||
+    (x.daysUntilCompletionDue ?? Infinity) - (y.daysUntilCompletionDue ?? Infinity) ||
+    byName(a, b)
+  );
+}
+
+// The longest-overdue review first. Dates are YYYY-MM-DD, so they sort as text.
+function byReviewDue(a: ParticipantRow, b: ParticipantRow) {
+  return (a.flags.carePlan.reviewDueDate ?? "").localeCompare(b.flags.carePlan.reviewDueDate ?? "") || byName(a, b);
+}
+
+function byName(a: ParticipantRow, b: ParticipantRow) {
+  return a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
 }
