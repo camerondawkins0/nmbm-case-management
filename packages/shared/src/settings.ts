@@ -61,6 +61,18 @@ export const APP_SETTINGS = {
     min: 0,
     max: 90,
   },
+  // Partner links: a link is a way in that needs no sign-in, so how
+  // many referrals one takes in an hour is capped. A partner sending a
+  // busy discharge list stays well under it; a leaked link pasted into
+  // a script doesn't fill the queue.
+  partner_referral_hourly_limit: {
+    label: "Referrals one partner link takes per hour",
+    description:
+      "After this many in an hour, a partner link refuses more until the hour has passed. 1 to 200.",
+    default: 20,
+    min: 1,
+    max: 200,
+  },
 } as const;
 
 export type AppSettingKey = keyof typeof APP_SETTINGS;

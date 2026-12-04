@@ -21,6 +21,7 @@ import {
   assessmentFormVersions,
   assessmentQuestions,
   incomingReferrals,
+  partnerReferralLinks,
   incomingReferralNotes,
   csAuthorizations,
   housingStatuses,
@@ -46,7 +47,7 @@ import type {
   FollowUpOutcome,
 } from "@nmbm/shared";
 import { addDays, CARE_PLAN_REVIEW_INTERVAL_DAYS, CONSENT_VALID_DAYS, todayInOrg } from "@nmbm/shared";
-import { randomUUID } from "node:crypto";
+import crypto, { randomUUID } from "node:crypto";
 
 // Invented staff and participants for local development and demos. No
 // real person appears here — every name, email and note is made up, and
@@ -338,6 +339,15 @@ async function main() {
     "Behavioral health check-in",
   ]);
   await listed("referral_services", ["Housing navigation", "Food assistance", "Behavioral health", "Primary care", "Legal aid", "Employment"]);
+  await listed("partner_referral_needs", [
+    "Housing navigation",
+    "Food assistance",
+    "Benefits enrollment (Medi-Cal, CalFresh)",
+    "Behavioral health",
+    "Primary care",
+    "Transportation",
+    "Employment",
+  ]);
   await listed("referral_partners", ["Long Beach Housing Collaborative", "Wilmington Food Bank", "The Children's Clinic", "Legal Aid Foundation of Los Angeles"]);
   await listed("consent_forms", [
     ["Authorization to release information", "release_of_information"],
@@ -727,6 +737,42 @@ async function main() {
       recordedById: intakeId,
     },
   ]);
+  // A partner link, and one referral that came in through it. The link's
+  // secret is random and printed at the end, never a fixed demo value:
+  // a well-known token on a staging server would be a way in for anyone.
+  const partnerToken = crypto.randomBytes(32).toString("base64url");
+  const [partnerLink] = await db
+    .insert(partnerReferralLinks)
+    .values({
+      partnerName: "Example Community Clinic",
+      sourceType: "clinic",
+      partnerContact: "Front desk, (562) 555-0142",
+      tokenHash: crypto.createHash("sha256").update(partnerToken).digest("hex"),
+      createdById: adminId,
+    })
+    .returning();
+  await db.insert(incomingReferrals).values({
+    receivedDate: isoDate(daysAgo(0)),
+    sourceType: "clinic",
+    sourceName: "Example Community Clinic",
+    sourceContact: "Jo Park, jo.park@clinic.example.org",
+    firstName: "Lena",
+    lastName: "Ortiz",
+    dateOfBirth: "1991-08-03",
+    phone: "5625550177",
+    addressLine1: "200 Example Ave",
+    addressLine2: "Apt 4",
+    city: "Long Beach",
+    state: "CA",
+    postalCode: "90813",
+    insuranceProvider: "Example Health Plan",
+    requestedNeeds: ["Housing navigation", "Food assistance"],
+    additionalNeeds: "Behind on rent after losing hours at work.",
+    reason: "Housing navigation, Food assistance. Behind on rent after losing hours at work.",
+    consentAttestedAt: daysAgo(0),
+    recordedById: null,
+    partnerLinkId: partnerLink.id,
+  });
   const [chased] = await db.select().from(incomingReferrals).where(eq(incomingReferrals.lastName, "Whitaker"));
   await db.insert(incomingReferralNotes).values([
     { referralId: chased.id, body: "Called, no answer. Left a voicemail.", createdById: intakeId, createdAt: daysAgo(4) },
@@ -985,7 +1031,8 @@ async function main() {
 
   console.log(
     `Synthetic data seeded: ${STAFF.length} staff, ${FIXTURES.length} participants.\n` +
-      `Dev login: /auth/dev-login?email=t.green@nmbm.example.org (CHW) or r.alvarez@nmbm.example.org (Clinical Director)`,
+      `Dev login: /auth/dev-login?email=t.green@nmbm.example.org (CHW) or r.alvarez@nmbm.example.org (Clinical Director)\n` +
+      `Partner referral form (Example Community Clinic): /refer/${partnerToken}`,
   );
   process.exit(0);
 }

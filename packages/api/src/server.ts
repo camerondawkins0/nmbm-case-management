@@ -26,6 +26,8 @@ import configRoutes from "./modules/config/routes.js";
 import reportRoutes from "./modules/reports/routes.js";
 import assessmentRoutes from "./modules/assessments/routes.js";
 import selfServeRoutes from "./modules/assessments/self-serve-routes.js";
+import partnerLinkRoutes from "./modules/partner-links/routes.js";
+import partnerReferralRoutes from "./modules/partner-links/public-routes.js";
 import kioskRoutes from "./modules/assessments/kiosk-routes.js";
 import { createStorageProvider, registerLocalStorageRoutes, LocalStorageProvider } from "./lib/storage.js";
 
@@ -79,6 +81,8 @@ export async function buildServer(options: { logger?: boolean } = {}) {
   await fastify.register(configRoutes, { db });
   await fastify.register(reportRoutes, { db });
   await fastify.register(selfServeRoutes, { db });
+  await fastify.register(partnerLinkRoutes, { db });
+  await fastify.register(partnerReferralRoutes, { db });
   await fastify.register(kioskRoutes, { db });
   // Only the development stand-in has routes of its own; production
   // signs URLs straight to Cloud Storage.

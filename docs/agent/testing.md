@@ -1,6 +1,6 @@
 # Testing
 
-465 tests in `packages/api/test/`, run by vitest against a real Postgres.
+490 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -51,6 +51,7 @@ dev-login route, and assert on HTTP responses.
 | `self-serve.test.ts` | The participant's link: nothing stored in plain, passcode before anything, cookie tied to its own link, lockout, the participant's answers filed as theirs with a null audit actor, idle timeout, expiry and closure, staff kept out of a participant's form, replace and withdraw, caseload scoping |
 | `kiosk.test.ts` | The assessment kiosk: a code kept only as a hash, caseload- and permission-scoped; nothing without the code, then the form and nothing about the person; a code works once, even typed on two tablets at once; a staff session in the tablet's browser signed out, even on a wrong code; no staff route opened by the kiosk cookie; one tablet's cookie not another's; answers filed as the participant's and staff kept out; spent on submit; idle lock, and a new code carrying on with answers kept; expired, replaced, voided and closed-enrollment codes refused; stopping at the tablet with a null audit actor; guessing held back per address and overall; ending from the record; a link-started form onto the kiosk, never a staff one |
 | `incoming-referrals.test.ts` | The queue's permission; notes and closing; admitting through intake and readmission settling the referral in the same transaction (and rolling back if it was already dealt with); the queue permission on both admit routes; linking only to a visible, open record; when the referrer is owed an outcome, and recorded once; audit |
+| `partner-links.test.ts` | Partner referral links: only `partner_links.manage` makes them; the secret shown once and stored as a hash; revoked, expired and never-existed answered identically; replace kills the old link; a referral lands in intake's queue with no recorder, the partner as source and its address, plan or plan name; a receipt only; refusals naming fields without echoing values; the honeypot keeping nothing; another site's page and an oversized body refused; admitting from one; the hourly cap per link, held under a concurrent burst; the per-address cap; audit with a null actor and nothing about the person; the needs offered from the Settings list (not retired, not another list's), kept as they read, with additional needs, one or the other required; nothing accepted without the consent confirmation, its time recorded, and the database refusing a link referral without it |
 | `record-export.test.ts` | Who can export; purpose required; the audit line with the purpose; the whole record with answers in words; scoping through a role that can export but only sees its own caseload |
 | `documents.test.ts` | Upload, confirm and open through the local storage stand-in; confirm refused until the file arrives; opaque keys; views audited; consent scans same-person only; type and size refused; tampered links refused; other workers' documents 404; void keeps the row and stops it opening |
 | `csv.test.ts` | The formula-injection guard and RFC 4180 quoting, no database |
@@ -138,6 +139,7 @@ test.
 | Returned list showing everyone's; revision keeping the old reason or not requeueing; anyone revising; approved notes revisable | sign-off |
 | CSV guard removed; plain numbers guarded; carriage return unquoted; headers unguarded | csv |
 | A route with no gate; a stale `PUBLIC_BY_DESIGN` entry; the bracket matcher stopping early | routes-authorized |
+| Revoked or expired partner link still working; replace leaving the old one working; the token stored in plain; any signed-in user making links; a self-referral link; the hourly cap removed, or counted without locking the link (a burst slipped past); the per-address cap off; the honeypot ignored; Zod's own messages (which quote the value) passed through; the receipt echoing the person; the audit naming the link's maker; the body limit removed; consent not required; needs not required (in the schema, or in the route's early check); ticked needs unchecked against the list; retired or other lists' items offered or accepted; the consent time not stored | partner-links |
 
 One mutation during the M12 work crashed the SQL rather than changing
 its meaning, which proves nothing; it was redone as a clean change and

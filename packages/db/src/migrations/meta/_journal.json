@@ -171,10 +171,17 @@
       "breakpoints": true
     },
     {
-      "idx": 24,
+      "idx": 25,
       "version": "7",
-      "when": 1764979200000,
-      "tag": "0024_assessment_kiosk",
+      "when": 1765065600000,
+      "tag": "0025_partner_referral_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1765152000000,
+      "tag": "0026_assessment_kiosk",
       "breakpoints": true
     }
   ]

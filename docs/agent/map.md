@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0024`.
+Where things are. Current as of migration `0026`.
 
 ## Packages
 
@@ -37,7 +37,7 @@ splits out `audit.ts` for the same reason.
 
 ## API routes
 
-161 routes across 20 modules, plus five on the auth plugin and two on the
+167 routes across 21 modules, plus five on the auth plugin and two on the
 local storage stand-in. Every route outside `PUBLIC_BY_DESIGN` carries
 an `authorize()` or `authorizeAny()` preHandler, and the permission it
 requires is named in the file. `test/routes-authorized.test.ts` reads
@@ -56,12 +56,13 @@ the source and fails on any route that has neither — see testing.md.
 | `programs` | `GET /api/programs`, `POST /api/programs`, `POST /api/cohorts`, `GET /api/cohorts/:id`, `POST /api/cohorts/:id/status` (start, complete, cancel, reopen), `PATCH /api/programs/:id`, `PATCH /api/cohorts/:id`, `POST /api/cohorts/:id/sessions`, `POST /api/cohorts/:id/enrollments`, `POST /api/enrollments/:id/withdraw`, `POST /api/sessions/:id/attendance`, `GET /api/enrollments/:id/participation` |
 | `assessments` | Forms: `GET /api/assessment-forms`, `POST /api/assessment-forms`, `GET /api/assessment-forms/:id`, `POST /api/assessment-forms/:id/drafts`, `POST /api/assessment-forms/:id/active`, `GET /api/assessment-versions/:id`, `PUT /api/assessment-versions/:id/questions` (draft only), `POST /api/assessment-versions/:id/publish`. On a record: `GET /api/participants/:id/assessments`, `POST /api/participants/:id/assessments`, `GET /api/assessments/:id`, `PATCH /api/assessments/:id/answers`, `POST /api/assessments/:id/complete`, `POST /api/assessments/:id/void`. The participant's link: `POST /api/participants/:id/assessment-links` (make one), `POST /api/assessments/:id/link` (replace it), `POST /api/assessments/:id/link/revoke`; and, public by design in `self-serve-routes.ts`, `POST /api/self-serve/:token/unlock`, `GET /api/self-serve/:token`, `PATCH /api/self-serve/:token/answers`, `POST /api/self-serve/:token/submit`. The kiosk: `POST /api/participants/:id/kiosk-sessions` (start a form on it, returns a code), `POST /api/assessments/:id/kiosk` (a new code, to carry on), `POST /api/assessments/:id/kiosk/end`; and, public by design in `kiosk-routes.ts`, `POST /api/kiosk/start` (takes the code, signs out any staff session), `GET /api/kiosk/form`, `PATCH /api/kiosk/answers`, `POST /api/kiosk/submit`, `POST /api/kiosk/leave` |
 | `incoming-referrals` | `GET /api/incoming-referrals?view=open\|outcome_owed\|all`, `GET /api/incoming-referrals/counts`, `POST /api/incoming-referrals`, `GET /api/incoming-referrals/:id`, `POST /api/incoming-referrals/:id/notes`, `POST /api/incoming-referrals/:id/close`, `POST /api/incoming-referrals/:id/link` (to an already-active record), `POST /api/incoming-referrals/:id/outcome-reported`. Admitting from one goes through intake or readmission with `incomingReferralId` |
+| `partner-links` | Links partner agencies use to send referrals in, signed out (`partner_links.manage`): `GET /api/partner-links`, `POST /api/partner-links` (returns the secret once), `POST /api/partner-links/:id/replace`, `POST /api/partner-links/:id/revoke`. And, public by design in `public-routes.ts`, `GET /api/partner-referrals/:token` (the partner's name and the `partner_referral_needs` list only) and `POST /api/partner-referrals/:token` (a receipt and reference only; capped per link per hour in the database and per address in memory; a honeypot field; refusals name fields, never values). What arrives is an ordinary row in `incoming_referrals` with `partner_link_id` and no `recorded_by_id` |
 | `record-export` | `POST /api/participants/:id/record-export` — the whole record, with a purpose; audited |
 | `documents` | `GET /api/participants/:id/documents`, `POST /api/participants/:id/documents` (returns a signed upload link), `POST /api/documents/:id/confirm`, `GET /api/documents/:id/download-url`, `POST /api/documents/:id/void` |
 | `follow-ups` | `GET /api/follow-ups` (QA's queue), `POST /api/follow-ups` (record a call), `GET /api/follow-ups/re-enrollment-requests` |
 | `dashboard` | `GET /api/dashboard` |
 | `reports` | `GET /api/reports/subjects` (the catalog, as the caller may use it), `POST /api/reports/run` (on screen, first 500 rows), `POST /api/reports/export` (CSV, audited). Saved: `GET /api/saved-reports` (own and shared), `POST /api/saved-reports`, `PATCH /api/saved-reports/:id` (owner only), `POST /api/saved-reports/:id/retire`, `POST /api/saved-reports/:id/run`, `POST /api/saved-reports/:id/export`. The catalog itself is `lib/reporting.ts` |
-| `config` | The lists other pages offer, kept by the administrator (`CONFIG_LISTS` in `@nmbm/shared`: note services, referral services, partner agencies, consent forms, and the four interim housing lists — exit outcomes carry `exit_counts`, what each counts as in the figures) and note templates. Read: `GET /api/config/lists` (any form-filler, and `housing.beds.manage`), `GET /api/note-templates` (note writers). Admin (`admin.settings.manage`): `GET /api/admin/config`, `POST /api/admin/config/lists/:list/items`, `PUT /api/admin/config/lists/:list/order`, `PATCH /api/admin/config/items/:id`, `POST /api/admin/config/items/:id/retire`, `…/restore`; templates `POST /api/admin/note-templates`, `PUT /api/admin/note-templates/order`, `PATCH /api/admin/note-templates/:id`, `…/retire`, `…/restore` |
+| `config` | The lists other pages offer, kept by the administrator (`CONFIG_LISTS` in `@nmbm/shared`: note services, referral services, partner agencies, consent forms, the four interim housing lists, and the needs a partner can tick on a referral link — exit outcomes carry `exit_counts`, what each counts as in the figures) and note templates. Read: `GET /api/config/lists` (any form-filler, and `housing.beds.manage`), `GET /api/note-templates` (note writers). Admin (`admin.settings.manage`): `GET /api/admin/config`, `POST /api/admin/config/lists/:list/items`, `PUT /api/admin/config/lists/:list/order`, `PATCH /api/admin/config/items/:id`, `POST /api/admin/config/items/:id/retire`, `…/restore`; templates `POST /api/admin/note-templates`, `PUT /api/admin/note-templates/order`, `PATCH /api/admin/note-templates/:id`, `…/retire`, `…/restore` |
 | `housing` | Read: `GET /api/participants/:id/housing`, `GET /api/housing/overview`. Situation: `POST /api/participants/:id/housing-statuses`, `POST /api/housing-statuses/:id/void`. Authorizations: `POST /api/participants/:id/cs-authorizations`, `POST /api/cs-authorizations/:id/decision`, `…/end`, `…/void`. Work: `POST /api/participants/:id/housing-services`, `POST /api/housing-services/:id/void`. Homes: `POST /api/participants/:id/tenancies`, `POST /api/tenancies/:id/move-out`, `…/void`. Deposits: `POST /api/participants/:id/housing-deposits`, `POST /api/housing-deposits/:id/decision`, `…/paid`, `…/void`. `POST /api/housing/service-export` (CSV, audited) |
 | `interim-housing` | The bed board (`housing.beds.view` to read). Read: `GET /api/housing/sites`, `GET /api/housing/sites/:id/board` (beds, who is in each — a client off the viewer's caseload shows as taken, unnamed — and the reviews and calls due), `…/placements` (with `notShown`), `…/utilization` (monthly and quarterly; `?type=` for one bed type), `…/setup`, `GET /api/housing/placements/:id`; on a record, `GET /api/participants/:id/housing-placements`. Placements (`housing.beds.manage`, and the client on the caller's caseload): `POST /api/housing/placements`, `PATCH /api/housing/placements/:id` (rent, details, hold), `…/exit`, `…/move`, `…/void`. Reviews and calls (`housing.beds.follow_up`): `POST /api/housing/placements/:id/reviews`, `…/follow-ups`, `POST /api/housing/placement-reviews/:id/void`, `POST /api/housing/placement-follow-ups/:id/void`. `POST /api/housing/placements-export` (`housing.export`, CSV, audited). Setup (`housing.beds.configure`): `POST /api/housing/sites`, `PATCH /api/housing/sites/:id`, `POST /api/housing/rooms`, `PATCH /api/housing/rooms/:id`, `POST /api/housing/rooms/:id/beds`, `PATCH /api/housing/beds/:id`, `POST /api/housing/beds/:id/outages`, `POST /api/housing/outages/:id/end`, `…/void`, `PUT /api/housing/month-notes` |
 | `admin` | `GET /api/admin/users`, `GET /api/admin/roles`, `POST /api/admin/users/:id/roles`, `DELETE /api/admin/users/:id/roles/:roleCode`, `POST /api/admin/users/:id/deactivate`, `POST /api/admin/users/:id/reactivate`, `GET /api/admin/audit`, `GET /api/admin/settings`, `PUT /api/admin/settings/:key`, `GET /api/admin/permissions`, `PUT /api/admin/roles/:role/permissions/:permission`, `POST /api/admin/roles`, `PATCH /api/admin/roles/:role`, `POST /api/admin/roles/:role/retire` (`admin/permissions.ts`) |
@@ -81,6 +82,7 @@ except in the context of one person's record.
 | `lib/rules.ts` | The M6 no-contact ladder and M9 care plan clocks, derived in one place |
 | `lib/follow-ups.ts` | `followUpSchedule`, `addMonths` — M12's schedule, derived from an episode's end date |
 | `lib/storage.ts` | `StorageProvider`: `GcsStorageProvider` (signed V4 links, size range in the signature) or `LocalStorageProvider` (HMAC-signed stand-in); `opaqueKey`, `createStorageProvider` |
+| `lib/rate-limit.ts` | `fixedWindowLimiter` — per-instance, in-memory request counts for the public partner routes. A speed bump only; the real cap is in the database |
 | `lib/csv.ts` | `csvCell`, `toCsv` — RFC 4180 quoting plus the formula-injection guard. Any CSV export goes through this |
 | `lib/settings.ts` | `getSetting`, `listSettings`, `updateSetting` — admin-changeable values, declared with defaults and bounds in `@nmbm/shared` (`APP_SETTINGS`) |
 
@@ -108,6 +110,7 @@ first is behind the session check.
 | Path | Page | What it's for |
 |---|---|---|
 | `/f/:token` | `self-serve-page.tsx` | A participant's own form: passcode, then one form. Routed before the session check in `App.tsx` and uses its own fetch, never `lib/api.ts` |
+| `/refer/:token` | `partner-referral-page.tsx` | A partner agency's referral form. Routed before the session check, like `/f/`, with its own fetch; clears itself once sent |
 | `/kiosk` | `kiosk-page.tsx` | The assessment kiosk a tablet sits on: code, one form, thank you, back to the code screen. Locks itself when left (`kiosk_idle_minutes`). Routed before the session check, own fetch, like `/f/:token`; a worker handing over their own device arrives with the code in the fragment |
 | `/login` | `login-page.tsx` | Google sign-in, the reason for any refusal (`?error=` codes from `SIGN_IN_ERRORS` in `@nmbm/shared`), and the dev sign-in panel when the server offers it |
 | — | `holding-pages.tsx` | Shown instead of the app: signed in with no role yet, or the server can't be reached |
@@ -135,6 +138,7 @@ first is behind the session check.
 | `/admin/forms` | `admin/forms-page.tsx` | NMBM's forms: which exist, which version is live |
 | `/admin/forms/:id` | `admin/form-builder-page.tsx` | Build a draft — questions, options, sections, show-if rules — preview it, publish it; past versions read-only |
 | `/admin/feedback` | `admin/feedback-admin-page.tsx` | The triage queue |
+| `/admin/partner-links` | `admin/partner-links-page.tsx` | Make a partner's referral link (shown once), replace or revoke it; how many referrals each has sent |
 
 The look is the NMBM Design System: tokens, typefaces and component
 classes in `packages/web/src/design/`, generated from
@@ -179,7 +183,7 @@ module layout. `enums.ts` wraps `as const` arrays from `@nmbm/shared` in
 `pgEnum`, so an enum is declared once and used in both places — same
 convention as the WSL system this was adapted from.
 
-49 tables and one view:
+50 tables and one view:
 
 | File | Tables |
 |---|---|
@@ -196,7 +200,7 @@ convention as the WSL system this was adapted from.
 | `settings.ts` | `app_settings` — one row per setting somebody has changed |
 | `follow-ups.ts` | `follow_up_calls` — one row per call attempt; the schedule isn't stored |
 | `assessments.ts` | `assessment_forms`, `assessment_form_versions`, `assessment_questions`, `assessments`, `assessment_links` (hashes only), `assessment_kiosk_sessions` (hashes only; state derived from its timestamps), `kiosk_code_misses` (wrong codes by address, for the guessing limit) — answers are a jsonb map keyed by each question's stable id |
-| `incoming-referrals.ts` | `incoming_referrals`, `incoming_referral_notes` |
+| `incoming-referrals.ts` | `incoming_referrals`, `incoming_referral_notes`, `partner_referral_links` (hashes only; a link's state is derived from `revoked_at` and `expires_on`) |
 | `documents.ts` | `documents` — uploaded files; the bytes are in Cloud Storage under an opaque key |
 | `housing.ts` | `cs_authorizations`, `housing_statuses`, `housing_services`, `tenancies`, `housing_deposits` — every one voided, never deleted |
 | `interim-housing.ts` | `housing_sites`, `housing_rooms`, `housing_beds`, `housing_bed_outages`, `housing_stays` (placements), `housing_stay_reviews`, `housing_stay_follow_ups`, `housing_month_notes` — occupancy and due dates are derived, never stored |
@@ -230,7 +234,8 @@ in order in `meta/_journal.json`:
 | `0019_housing_community_supports` | The five housing tables and their enums; checks for what an approved authorization must carry, money only on deposits, one current tenancy, a deposit never approved by who asked or voided once paid |
 | `0022_interim_housing` | The eight bed-board tables; one open placement per bed and per person, one live review or call per milestone, an exit outcome exactly when there's an exit date; the housing list keys and `config_list_items.exit_counts` |
 | `0023_housing_bed_types` | `housing_bed_type` enum; `housing_beds.bed_type` (existing beds interim), and `housing_stays.bed_type` kept as placed, nullable for rows the previous release writes during a deploy |
-| `0024_assessment_kiosk` | `assessment_kiosk_sessions` (one open per form, unused codes unique) and `kiosk_code_misses` |
+| `0025_partner_referral_links` | `partner_referral_links`; on `incoming_referrals`, the link, an address, a plan named in words, the needs ticked (as they read) and written, when consent was confirmed (required for a link referral), and `recorded_by_id` nullable (a referral needs a recorder or a link); `partner_referral_needs` as a list key |
+| `0026_assessment_kiosk` | `assessment_kiosk_sessions` (one open per form, unused codes unique) and `kiosk_code_misses` |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds

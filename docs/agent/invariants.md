@@ -823,3 +823,23 @@ transaction. So:
 `numeric` Postgres columns, string in Zod schemas, string across the API
 boundary. Applies to stipends (M18/M19) and, once built, billing (M22).
 A float turns a currency amount into something like 450.09999999999997.
+
+## Partner links are the one way in without signing in
+
+A partner agency sends a referral through a link NMBM's administrator
+gives them (`/refer/:token`). It is the only place someone who isn't
+signed in can put a person's details into the system, so it gives
+nothing back: the link answers with the partner's name, a submission
+with a receipt and a short reference, and a refusal names the fields at
+fault but never quotes what was sent. A dead link answers the same
+whether it was revoked, expired or never existed. Each link takes a
+capped number of referrals an hour (`partner_referral_hourly_limit`),
+counted in the database under a lock on the link; the per-address limit
+in memory is a speed bump, not the control. Nothing is accepted unless the
+partner confirms the person agreed to be referred and to their details
+being shared (Cameron, 2026-12-03); the database refuses a link referral
+without that time. The needs ticked are kept as the list read then, so a
+later rename doesn't change what was asked for. What arrives is an ordinary
+referral in intake's queue, with no recorder and the link it came
+through. Whether a link works is derived from `revoked_at` and
+`expires_on`, never stored.

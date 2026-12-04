@@ -28,6 +28,8 @@ import IncomingReferralsPage from "./pages/incoming-referrals-page.js";
 import IncomingReferralPage from "./pages/incoming-referral-page.js";
 import RecordExportPage from "./pages/record-export-page.js";
 import PermissionsPage from "./pages/admin/permissions-page.js";
+import PartnerLinksPage from "./pages/admin/partner-links-page.js";
+import PartnerReferralPage from "./pages/partner-referral-page.js";
 
 export default function App() {
   const location = useLocation();
@@ -38,6 +40,15 @@ export default function App() {
     return (
       <Routes>
         <Route path="/f/:token" element={<SelfServePage />} />
+      </Routes>
+    );
+  }
+  // A partner agency's referral link: the same separation, for the same
+  // reason. Nobody sending a referral has, or needs, a staff session.
+  if (location.pathname.startsWith("/refer/")) {
+    return (
+      <Routes>
+        <Route path="/refer/:token" element={<PartnerReferralPage />} />
       </Routes>
     );
   }
@@ -113,6 +124,7 @@ function StaffApp() {
         <Route path="/admin/feedback" element={<FeedbackAdminPage />} />
         <Route path="/admin/settings" element={<SettingsPage />} />
         <Route path="/admin/permissions" element={<PermissionsPage />} />
+        <Route path="/admin/partner-links" element={<PartnerLinksPage />} />
         <Route path="/follow-ups" element={<FollowUpsPage me={me} />} />
         <Route path="/housing" element={<HousingPage me={me} />} />
         <Route path="/reports" element={<ReportsPage me={me} />} />
