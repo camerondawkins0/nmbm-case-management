@@ -15,6 +15,7 @@ import type {
   DepositStatus,
   Answers,
   AssessmentMode,
+  KioskState,
   AssessmentStatus,
   FormVersionStatus,
   QuestionOption,
@@ -692,6 +693,7 @@ export type ParticipantAssessment = {
   completedAt: string | null;
   voidReason: string | null;
   link: AssessmentLinkState | null;
+  kiosk: KioskStatus | null;
 };
 
 // A self-serve form's link, as the record sees it.
@@ -703,6 +705,12 @@ export type AssessmentLinkState = {
 
 // Shown to the case manager once, when the link is made.
 export type IssuedLink = { assessmentId: string; token: string; passcode: string; expiresAt: string };
+
+// A form's kiosk session, as the record sees it. Derived on the server.
+export type KioskStatus = { state: KioskState; codeExpiresAt: string; startedAt: string | null };
+
+// Shown to the worker once, when the code is made.
+export type IssuedKioskCode = { assessmentId: string; code: string; codeExpiresAt: string };
 
 export type AssessmentDetail = {
   id: string;
@@ -719,6 +727,7 @@ export type AssessmentDetail = {
   voidReason: string | null;
   form: FormVersion;
   link: AssessmentLinkState | null;
+  kiosk: KioskStatus | null;
 };
 
 // Housing Community Supports (M24).

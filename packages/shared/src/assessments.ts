@@ -321,6 +321,47 @@ export const unlockSchema = z.object({
   passcode: z.string().trim().regex(/^\d{6}$/, { message: "The passcode is six digits" }),
 });
 
+/* ------------------------------------------------------------------ *
+ * The kiosk (M13: NMBM "fills it on tablets").
+ *
+ * The participant sits with a tablet and fills in one form. The worker
+ * starts it from the record, which gives a short code; the tablet sits
+ * on /kiosk and takes the code. The tablet never holds a staff session,
+ * and entering a code signs out any that's there.
+ * ------------------------------------------------------------------ */
+
+// No 0/O, 1/I/L, 2/Z, 5/S, 8/B: read aloud or off a phone screen in a
+// lobby, none of them can be taken for another.
+export const KIOSK_CODE_ALPHABET = "ACDEFGHJKMNPQRTUVWXY34679";
+export const KIOSK_CODE_LENGTH = 6;
+// Codes are short so a person can type them, so guessing is held back
+// by counting misses: per address, and across all of them so a spread
+// of addresses gains nothing. A miss can be no more than a typo, so the
+// per-address allowance is generous.
+export const KIOSK_MAX_MISSES_PER_ADDRESS = 10;
+export const KIOSK_MAX_MISSES_OVERALL = 100;
+export const KIOSK_LOCKOUT_MINUTES = 15;
+
+// What's typed is tidied before it's checked: spaces, a dash and lower
+// case are how people copy a code, not a different code.
+export function normalizeKioskCode(raw: string): string {
+  return raw.toUpperCase().replace(/[\s-]/g, "");
+}
+
+export const kioskStartSchema = z.object({
+  code: z
+    .string()
+    .max(20)
+    .transform(normalizeKioskCode)
+    .pipe(z.string().length(KIOSK_CODE_LENGTH, { message: `The code is ${KIOSK_CODE_LENGTH} letters and numbers` })),
+});
+
+// Where a kiosk session stands, derived from its timestamps every time
+// it's read (CLAUDE.md rule 9) — a code expiring or a tablet going idle
+// is the clock's doing, so nothing has to remember to record it.
+export const KIOSK_STATES = ["waiting", "code_expired", "in_use", "timed_out", "ended", "submitted"] as const;
+export type KioskState = (typeof KIOSK_STATES)[number];
+
 // An answer as words: option labels rather than their stored values.
 // Shared so the screen, the print view and the record export can't
 // describe the same answer differently.

@@ -603,6 +603,48 @@ email alone doesn't open the form.
 - Making, replacing and withdrawing a link are caseload-scoped and
   audited.
 
+## The kiosk shows one form to whoever holds the tablet, and nothing else (M13)
+
+A worker starts a form on the record as "The participant, on the
+kiosk" and gets a six-character code. A tablet sits on `/kiosk`; the
+participant (or the worker) types the code there. The form is an
+ordinary `self` assessment — everything above about the participant's
+words staying theirs applies unchanged.
+
+- **The tablet never holds a staff session.** `POST /api/kiosk/start`
+  ends any staff session in that browser before it looks at the code,
+  right or wrong, and audits it. "Hand this device over" on the record
+  relies on this: it replaces the page with `/kiosk#code=…` (the
+  fragment never reaches the server) and the kiosk signs the worker out.
+  The staff app reloads any page restored from the back-forward cache,
+  so the back button finds the sign-in page, not the record.
+- **Only hashes are stored**, of the code and of the cookie it earns.
+  The code is shown to the worker once; a lost one means a new one.
+- **A code works once**, until `kiosk_code_minutes` (5–120, default 30).
+  Two tablets typing it at once get one session: the update is
+  conditional on `started_at is null`.
+- **Every refused code looks the same** at the tablet (mistyped, used,
+  replaced, expired, form voided or completed, enrollment closed). The
+  record says which.
+- **Guessing is held back** by counting misses in `kiosk_code_misses`:
+  10 per address or 100 overall in 15 minutes refuses every code, right
+  ones too, until the window passes. Overall can lock the kiosk for
+  everyone for a while; the worker can still fill the form in with the
+  client, which beats a guessed code landing on someone's record.
+- **The cookie** (`nmbm_kiosk`, path `/api/kiosk`, HttpOnly,
+  SameSite=Strict) names one session on one form. No kiosk route takes
+  an id, and no staff route reads the cookie.
+- **It locks when left**: `kiosk_idle_minutes` (2–30, default 10)
+  without a touch, on the screen and on the server. Answers are kept;
+  carrying on takes a new code, which ends the old session.
+- **Ending**: submitting spends it; the participant can stop from the
+  tablet (null audit actor); the worker can end it from the record; a
+  new code ends the last. The state on the record (waiting, code
+  expired, in use, timed out, ended, submitted) is derived from the
+  timestamps, never stored.
+- A form started from a link can go on the kiosk, and one started on
+  the kiosk can get a link. A form staff are filling in can't.
+
 ## A referral in ends admitted or closed, and the referrer hears (M17, R5)
 
 - **The queue is `incoming_referrals.manage`'s** (intake, Clinical
