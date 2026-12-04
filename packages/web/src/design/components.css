@@ -304,6 +304,17 @@ textarea.nmbm-control { resize: vertical; min-height: 80px; }
 .ds-lockable.is-locked input::-webkit-inner-spin-button, .ds-lockable.is-locked input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ds-lockable.is-locked input[type="number"] { -moz-appearance: textfield; }
 
+/* The Permissions page's lock: a bar that says whether the grid can be
+   changed, kept in view while scrolling a long list, and a box that reads
+   as fixed while it can't (a disabled checkbox greys out the whole grid). */
+.ds-editbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-disabled); border-radius: var(--radius-lg); background: var(--surface-subtle); }
+.ds-editbar.is-editing { border-color: var(--gold); background: var(--surface-raised); box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+.ds-mark { display: inline-flex; width: 16px; height: 16px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid var(--border-disabled); border-radius: 3px; background: var(--surface-subtle); color: var(--surface-raised); }
+.ds-mark.is-on { border-color: var(--ink-secondary); background: var(--ink-secondary); }
+.ds-mark svg { width: 12px; height: 12px; }
+.ds-unsaved { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
+[data-theme="high-contrast"] .ds-unsaved { outline-color: var(--ink); outline-style: dashed; }
+
 /* The client record: tabs, then each tab's sections in one or two columns.
    Columns are decided by the record's own width, not the window's, since
    the side navigation takes a different share of the window when it is
