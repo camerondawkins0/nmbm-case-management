@@ -79,7 +79,8 @@ knowing about when setting this up:
 - **"Your account is waiting for access"** — anyone in the Workspace
   can sign in, and arrives with no role. An administrator assigns one
   on the Staff page; until then they see a holding page, not an app
-  full of errors.
+  full of errors. To skip that wait, add the person's address and
+  roles on the Staff page before they first sign in.
 
 ## Scopes
 
