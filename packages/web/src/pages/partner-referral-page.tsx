@@ -19,7 +19,9 @@ const EMPTY = {
   insurancePlan: "",
   insuranceOther: "",
   referrerName: "",
-  referrerContact: "",
+  referrerPosition: "",
+  referrerPhone: "",
+  referrerEmail: "",
   website: "",
 };
 type Field = keyof typeof EMPTY | "needs" | "consent";
@@ -306,7 +308,9 @@ export default function PartnerReferralPage() {
               <p className="mb-3 text-xs text-ds-muted">So NMBM can let you know what happened.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {input("referrerName", "Your name", { autoComplete: "name" })}
-                {input("referrerContact", "Your phone or email", { autoComplete: "email" })}
+                {input("referrerPosition", "Position", { autoComplete: "organization-title" })}
+                {input("referrerPhone", "Phone", { type: "tel", inputMode: "tel", autoComplete: "tel" })}
+                {input("referrerEmail", "Email", { type: "email", autoComplete: "email" })}
               </div>
             </fieldset>
 

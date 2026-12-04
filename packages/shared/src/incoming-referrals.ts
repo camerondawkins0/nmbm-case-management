@@ -117,8 +117,16 @@ export const partnerReferralSubmitSchema = z.object({
   // One of the plans NMBM bill, or, if it's none of those, its name.
   insurancePlan: z.preprocess(blankToNull, z.enum(PAYERS).nullish()),
   insuranceOther: optionalText(120, "Keep it under 120 characters"),
+  // Who filled it in, so NMBM can tell them what happened. Phone and
+  // email are checked as a client's are, so a typo shows on the form
+  // rather than when somebody tries to call back.
   referrerName: optionalText(150, "Keep it under 150 characters"),
-  referrerContact: optionalText(150, "Keep it under 150 characters"),
+  referrerPosition: optionalText(150, "Keep it under 150 characters"),
+  referrerPhone: participantDetailsSchema.shape.phone,
+  referrerEmail: z.preprocess(
+    blankToNull,
+    z.string().trim().toLowerCase().email("Check the email address").max(200, "Keep it under 200 characters").nullish(),
+  ),
   // Left empty by people. A field no person sees, filled in by
   // something that fills in every field.
   website: z.string().max(500).optional(),

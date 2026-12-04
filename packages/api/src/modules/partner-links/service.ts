@@ -3,6 +3,7 @@ import type { Db } from "@nmbm/db";
 import { configListItems, incomingReferrals, partnerReferralLinks, users } from "@nmbm/db";
 import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import {
+  formatPhone,
   todayInOrg,
   type IncomingReferralSource,
   type PartnerLinkCreate,
@@ -240,7 +241,14 @@ export async function submit(db: Db, token: string, input: PartnerReferralSubmit
     if (chosen.length !== wanted.size) throw new NeedsRefused();
     const requestedNeeds = chosen.map((o) => o.label);
 
-    const referrer = [input.referrerName, input.referrerContact].filter(Boolean).join(", ");
+    // One line, as intake types a referrer's contact by hand:
+    // "Dana Lee (Discharge planner), (562) 555-0199, dana@example.org".
+    const who = input.referrerName && input.referrerPosition
+      ? `${input.referrerName} (${input.referrerPosition})`
+      : (input.referrerName ?? input.referrerPosition);
+    const referrer = [who, input.referrerPhone && formatPhone(input.referrerPhone), input.referrerEmail]
+      .filter(Boolean)
+      .join(", ");
     const [row] = await tx
       .insert(incomingReferrals)
       .values({
