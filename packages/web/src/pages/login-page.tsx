@@ -23,7 +23,7 @@ const ERROR_NOTICES: Record<SignInError, Notice> = {
     tone: "alert",
     title: "That isn't an NMBM account",
     body:
-      "Only NMBM Google Workspace accounts can sign in — the one you use for NMBM email, not a personal Gmail — and outside accounts NMBM have approved by address. Sign in again and pick your work account.",
+      "Only NMBM Google Workspace accounts can sign in — the one you use for NMBM email, not a personal Gmail. Sign in again and pick your work account.",
   },
   unverified: {
     tone: "alert",
@@ -88,7 +88,7 @@ export default function LoginPage({ expired = false }: { expired?: boolean }) {
   const googleHref = returnTo
     ? `/auth/google/login?returnTo=${encodeURIComponent(returnTo)}`
     : "/auth/google/login";
-  const outsideHref = `/auth/google/login?outside=1${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`;
+
 
   return (
     <div className="ds-standalone flex min-h-screen flex-col">
@@ -121,13 +121,7 @@ export default function LoginPage({ expired = false }: { expired?: boolean }) {
             <p className="mt-3 text-xs leading-relaxed text-ds-muted">
               Use your NMBM Google Workspace account — the one you use for NMBM email.
             </p>
-            <p className="mt-2 text-xs leading-relaxed text-ds-muted">
-              Not NMBM staff, but approved to look after the system?{" "}
-              <a href={outsideHref} className="underline underline-offset-2">
-                Sign in with your own Google account
-              </a>
-              .
-            </p>
+
           </div>
 
           <div className="flex gap-2.5 border-t border-ds-border bg-ds-subtle px-7 py-4 text-xs leading-relaxed text-ds-muted">

@@ -828,10 +828,13 @@ A float turns a currency amount into something like 450.09999999999997.
 
 ## Someone outside NMBM gets in by exact address, and never near a client
 
-- Sign-in takes the Workspace domain on Google's verified token, or an
-  exact address on the outside list (`outside_accounts`, migration
-  0028), kept on the Staff page by `admin.users.manage`. Nothing else.
-  NMBM's own domain can't be put on the list.
+- The outside list (`outside_accounts`, migration 0028) holds exact
+  addresses of people who aren't staff, kept on the Staff page by
+  `admin.users.manage`. Sign-in takes the Workspace domain on Google's
+  verified token, or an address on the list. While the OAuth audience
+  is Internal (Cameron chose to keep it, Dec 2026), Google refuses
+  non-Workspace accounts first, so the list is used for an nmbm.org
+  account made for an outsider: listing it is what caps it.
 - Whoever is or ever was on the list is an outside account, decided by
   the list, not by the address's domain. `getPermissions` caps an
   outside account to `OUTSIDE_ACCOUNT_PERMISSIONS` (feedback, building

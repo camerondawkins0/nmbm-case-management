@@ -76,16 +76,13 @@ describe("the outside list", () => {
     expect((await allow(gmail(), worker)).status).toBe(403);
   });
 
-  it("takes exact outside addresses, lower-cased, once each, and never NMBM's own", async () => {
+  it("takes exact addresses, lower-cased, once each", async () => {
     const handle = unique("Dev.Person");
     const res = await allow(`${handle}@GMail.com`);
     expect(res.status).toBe(201);
     expect(res.body.email).toBe(`${handle.toLowerCase()}@gmail.com`);
     expect((await allow(`${handle}@gmail.com`)).status).toBe(409);
 
-    const own = await allow("someone@nmbm.example.org");
-    expect(own.status).toBe(409);
-    expect(own.body.message).toMatch(/NMBM's own domain/);
     expect((await admin.post("/api/admin/outside-accounts", { email: gmail() })).status).toBe(400);
   });
 
@@ -131,7 +128,9 @@ describe("signing in from outside", () => {
     expect((await googleSignIn({ email, email_verified: true, hd: "nmbm.example.org" })).location).toBe("/");
   });
 
-  it("offers Google's other accounts only from the outside link", async () => {
+  // Kept for an External audience; the login page doesn't offer it while
+  // sign-in stays Internal.
+  it("leaves out the domain hint only when asked to", async () => {
     const plain = await app.inject({ method: "GET", url: "/auth/google/login" });
     expect(new URL(String(plain.headers.location)).searchParams.get("hd")).toBe("nmbm.example.org");
     const outside = await app.inject({ method: "GET", url: "/auth/google/login?outside=1" });
@@ -208,6 +207,25 @@ describe("what an outside account can do", () => {
     expect((await client.get("/api/me")).status).toBe(401);
     // And holds nothing anywhere else that asks, behind the session check.
     expect((await getPermissions(db, user.id)).size).toBe(0);
+  });
+
+  // Sign-in kept to the Workspace: an NMBM account made for an outsider,
+  // listed, is capped though it signs in like staff.
+  it("caps an NMBM account on the list, which signs in through the Workspace as usual", async () => {
+    const email = `${unique("contractor")}@nmbm.example.org`;
+    expect((await allow(email)).status).toBe(201);
+    expect((await admin.post("/api/admin/staff-invites", { email, roleCodes: ["system_administrator"] })).status).toBe(201);
+    const { location, cookie } = await googleSignIn({ email, email_verified: true, hd: "nmbm.example.org" });
+    expect(location).toBe("/");
+    const me = await app.inject({ method: "GET", url: "/api/me", headers: { cookie: cookie! } });
+    expect(me.json().permissions.every((p: string) => (OUTSIDE_ACCOUNT_PERMISSIONS as string[]).includes(p))).toBe(true);
+    const participants = await app.inject({ method: "GET", url: "/api/participants", headers: { cookie: cookie! } });
+    expect(participants.statusCode).toBe(403);
+
+    // Removed from the list, it signs in and has nothing.
+    const entry = (await list()).find((a) => a.email === email)!;
+    await admin.post(`/api/admin/outside-accounts/${entry.id}/revoke`);
+    expect((await app.inject({ method: "GET", url: "/api/me", headers: { cookie: cookie! } })).statusCode).toBe(401);
   });
 
   it("is shown as outside on the Staff page", async () => {

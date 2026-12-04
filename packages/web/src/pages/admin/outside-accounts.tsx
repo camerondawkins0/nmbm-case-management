@@ -4,10 +4,9 @@ import type { OutsideAccount } from "../../lib/types.js";
 import { Pill } from "../../components/flags.js";
 import { Timestamp } from "../../components/dates.js";
 
-// Google accounts outside NMBM's Workspace allowed to sign in, one exact
-// address at a time — someone who looks after the system without being
-// staff. Whatever roles they're given, the server lets them do only
-// work that shows no client information.
+// People who aren't NMBM staff, one exact address at a time — someone
+// who looks after the system. Whatever roles they're given, the server
+// lets them do only work that shows no client information.
 export function OutsideAccounts({
   accounts,
   run,
@@ -33,10 +32,11 @@ export function OutsideAccounts({
         )}
       </div>
       <p className="mt-1 text-sm text-ds-muted">
-        Google accounts that aren't NMBM's, allowed to sign in by their exact address. Whatever roles they're given,
-        they can only work the feedback queue, build forms, change permissions and read the audit log, with client
-        details hidden. They can never see a client's record, manage staff or let anyone else in. Give them the Outside
-        Maintainer role, here or by adding them above before they sign in.
+        People who aren't NMBM staff, such as a developer who looks after the system, by their exact address — usually
+        an NMBM account made for them. Whatever roles they're given, they can only work the feedback queue, build forms,
+        change permissions and read the audit log, with client details hidden. They can never see a client's record,
+        manage staff or let anyone else in, and removing them here stops their access on their next click. Give them the
+        Outside Maintainer role, here or by adding them above before they sign in.
       </p>
 
       {adding && (
@@ -56,14 +56,14 @@ export function OutsideAccounts({
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
-              Their Google address
+              Their address
               <input
                 required
                 type="email"
                 autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@gmail.com"
+                placeholder="name@…"
                 className="nmbm-control"
               />
             </label>
@@ -91,7 +91,7 @@ export function OutsideAccounts({
       )}
 
       {open.length === 0 ? (
-        !adding && <p className="mt-3 text-sm text-ds-muted">No outside account can sign in.</p>
+        !adding && <p className="mt-3 text-sm text-ds-muted">Nobody outside NMBM is listed.</p>
       ) : (
         <ul className="ds-list mt-3">
           {open.map((a) => (

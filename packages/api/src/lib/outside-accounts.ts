@@ -2,11 +2,12 @@ import type { Db } from "@nmbm/db";
 import { outsideAccounts, users } from "@nmbm/db";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
-// Google accounts outside NMBM's Workspace that may sign in, by exact
-// address (migration 0028). Who counts as outside is decided by this
-// list, not by the address's domain: a member of NMBM's Workspace whose
-// address is on another domain NMBM own is still staff, and an address
-// that has ever been listed stays capped even after it's revoked.
+// People who aren't NMBM staff, by exact address (migration 0028): their
+// own Google account, or an nmbm.org account NMBM gave them. Who counts
+// as outside is decided by this list, not by the address's domain: a
+// member of NMBM's Workspace whose address is on another domain NMBM own
+// is still staff, an nmbm.org account given to an outsider is not, and
+// an address that has ever been listed stays capped after it's removed.
 
 // Read per call, as the auth plugin reads it at start-up: tests start
 // servers with different environments in one process.

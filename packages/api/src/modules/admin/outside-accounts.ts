@@ -4,11 +4,11 @@ import { desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { conflict, notFound } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
-import { workspaceDomain } from "../../lib/outside-accounts.js";
 
-// The outside allowlist (migration 0028): exact Google addresses outside
-// NMBM's Workspace that may sign in. What they can do once in is capped
-// in getPermissions; this only decides who gets to the door.
+// The outside list (migration 0028): exact addresses of people who aren't
+// NMBM staff. Off the Workspace domain, being listed is what lets them
+// sign in; on it, being listed is what holds them to the outside cap.
+// Either way the cap is applied in getPermissions.
 
 const isUniqueViolation = (e: unknown) => (e as { code?: string }).code === "23505";
 
@@ -35,13 +35,10 @@ export async function listOutsideAccounts(db: Db) {
 }
 
 export async function addOutsideAccount(db: Db, input: { email: string; note: string }, actorId: string) {
-  // A staff address on this list would be capped to the outside
-  // permissions and cut off when the entry is revoked — never what
-  // anyone adding it meant.
-  const domain = workspaceDomain();
-  if (domain && input.email.split("@")[1] === domain) {
-    throw conflict(`${input.email} is on NMBM's own domain. Staff sign in without being on this list.`);
-  }
+  // An address on NMBM's own domain is allowed on purpose: with sign-in
+  // kept to the Workspace (Cameron, Dec 2026), someone outside NMBM gets
+  // an nmbm.org account, and listing it is what caps it. Listed, it is
+  // capped like any outside account and stops working when removed.
   try {
     return await db.transaction(async (raw) => {
       const tx = raw as unknown as Db;
