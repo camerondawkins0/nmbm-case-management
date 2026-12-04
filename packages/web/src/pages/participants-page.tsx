@@ -5,7 +5,8 @@ import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api.js";
 import type { ClosedParticipantRow, ParticipantRow } from "../lib/types.js";
 import { PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
-import { CarePlanPills, MolinaLetterPill, NoContactPill, ParticipantLink } from "../components/flags.js";
+import { ParticipantLink } from "../components/flags.js";
+import { StatusSummary } from "../components/status-summary.js";
 import { CLOSURE_REASON_LABELS, PAYER_LABELS } from "../lib/labels.js";
 import { parseSearch, SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { DateText } from "../components/dates.js";
@@ -136,11 +137,7 @@ export default function ParticipantsPage({
                   </td>
                   <td className="text-ds-secondary">{row.startDate ? <DateText value={row.startDate} /> : "—"}</td>
                   <td>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <MolinaLetterPill flags={row.flags.noContact} />
-                      <NoContactPill flags={row.flags.noContact} />
-                      <CarePlanPills flags={row.flags.carePlan} />
-                    </div>
+                    <StatusSummary noContact={row.flags.noContact} carePlan={row.flags.carePlan} />
                   </td>
                 </tr>
               ))}
