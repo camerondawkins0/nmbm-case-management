@@ -5,6 +5,7 @@ import { can } from "../lib/use-me.js";
 import { ASSESSMENT_MODE_LABELS } from "../lib/labels.js";
 import type {
   AssessmentFormSummary,
+  IssuedKioskCode,
   IssuedLink,
   Me,
   ParticipantAssessment,
@@ -12,7 +13,12 @@ import type {
 } from "../lib/types.js";
 import { Pill } from "./flags.js";
 import { LinkHandover, LinkStatus } from "./participant-link.js";
+import { KioskHandover, KioskStatusLine } from "./kiosk-handover.js";
 import { Timestamp } from "./dates.js";
+
+// How a form is started. "kiosk" and "self" both make a form the
+// participant fills in themselves; they differ in how they reach it.
+type Mode = "with_staff" | "from_paper" | "kiosk" | "self";
 
 // M13: the registration form and the needs assessment, on the record.
 export function AssessmentsSection({
@@ -30,8 +36,9 @@ export function AssessmentsSection({
   const [forms, setForms] = useState<AssessmentFormSummary[]>([]);
   const [starting, setStarting] = useState(false);
   const [formId, setFormId] = useState("");
-  const [mode, setMode] = useState<"with_staff" | "from_paper" | "self">("with_staff");
+  const [mode, setMode] = useState<Mode>("with_staff");
   const [issued, setIssued] = useState<IssuedLink | null>(null);
+  const [code, setCode] = useState<IssuedKioskCode | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -60,7 +67,21 @@ export function AssessmentsSection({
   async function start() {
     setBusy(true);
     try {
+      if (mode === "kiosk") {
+        setIssued(null);
+        setCode(
+          await api<IssuedKioskCode>(`/api/participants/${record.id}/kiosk-sessions`, {
+            method: "POST",
+            body: JSON.stringify({ formId }),
+          }),
+        );
+        setStarting(false);
+        setBusy(false);
+        load();
+        return;
+      }
       if (mode === "self") {
+        setCode(null);
         setIssued(
           await api<IssuedLink>(`/api/participants/${record.id}/assessment-links`, {
             method: "POST",
@@ -142,11 +163,35 @@ export function AssessmentsSection({
                 onError={onError}
               />
             )}
+            {a.mode === "self" && a.status === "in_progress" && (
+              <KioskStatusLine
+                assessmentId={a.id}
+                kiosk={a.kiosk}
+                hasLink={a.link !== null}
+                canManage={writable && record.episodeStatus === "open"}
+                onIssued={(issuedCode) => {
+                  setIssued(null);
+                  setCode(issuedCode);
+                  load();
+                }}
+                onLinkIssued={(link) => {
+                  setCode(null);
+                  setIssued(link);
+                  load();
+                }}
+                onChanged={load}
+                onError={onError}
+              />
+            )}
+            {a.kiosk?.state === "submitted" && a.status === "completed" && (
+              <p className="mt-1 text-xs text-ds-muted">Sent in at the kiosk</p>
+            )}
           </li>
         ))}
       </ul>
 
       {issued && <LinkHandover issued={issued} onDone={() => setIssued(null)} />}
+      {code && <KioskHandover issued={code} onDone={() => setCode(null)} />}
 
       {starting && (
         <div className="nmbm-card nmbm-card--dense mt-3">
@@ -175,11 +220,12 @@ export function AssessmentsSection({
                 How
                 <select
                   value={mode}
-                  onChange={(e) => setMode(e.target.value as "with_staff" | "from_paper" | "self")}
+                  onChange={(e) => setMode(e.target.value as Mode)}
                   className="nmbm-control nmbm-select"
                 >
                   <option value="with_staff">{ASSESSMENT_MODE_LABELS.with_staff}</option>
                   <option value="from_paper">{ASSESSMENT_MODE_LABELS.from_paper}</option>
+                  <option value="kiosk">The participant, on the kiosk</option>
                   <option value="self">The participant, from a link</option>
                 </select>
               </label>
@@ -191,7 +237,7 @@ export function AssessmentsSection({
               onClick={start}
               className="nmbm-btn nmbm-btn--dark nmbm-btn--md"
             >
-              {mode === "self" ? "Make link and passcode" : "Start"}
+              {mode === "self" ? "Make link and passcode" : mode === "kiosk" ? "Make kiosk code" : "Start"}
             </button>
             <button
               onClick={() => setStarting(false)}

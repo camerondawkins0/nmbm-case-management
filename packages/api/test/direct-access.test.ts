@@ -134,6 +134,7 @@ describe("another case manager, holding the same permissions", () => {
       outsider.patch(`/api/participants/${p}/details`, { phone: "5625550100" }),
       outsider.post(`/api/participants/${p}/documents`, { filename: "x.pdf", contentType: "application/pdf", sizeBytes: 10, description: "x" }),
       outsider.post(`/api/participants/${p}/assessment-links`, { formId: p }),
+      outsider.post(`/api/participants/${p}/kiosk-sessions`, { formId: p }),
     ];
     for (const res of await Promise.all(attempts)) refused(res.status);
 
@@ -303,6 +304,9 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
     "void a form": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/void`, body: () => ({ reason: "x" }) },
     "replace a form's link": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/link` },
     "withdraw a form's link": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/link/revoke` },
+    "put a form on the kiosk": { as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/kiosk-sessions`, body: () => ({ formId: x.formId }) },
+    "make a new kiosk code": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/kiosk` },
+    "end a kiosk session": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/kiosk/end` },
     "confirm an upload": { as: asOutsider, method: "post", id: () => x.documentId, url: (id) => `/api/documents/${id}/confirm` },
     "download a document": { as: asOutsider, method: "get", id: () => x.documentId, url: (id) => `/api/documents/${id}/download-url` },
     "void a document": { as: asOutsider, method: "post", id: () => x.documentId, url: (id) => `/api/documents/${id}/void`, body: () => ({ reason: "x" }) },

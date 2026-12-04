@@ -4,6 +4,7 @@ import type { Db } from "@nmbm/db";
 import { assessmentForms, assessmentFormVersions, assessmentLinks, assessments, episodes } from "@nmbm/db";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
+  type Answers,
   todayInOrg,
   SELF_SERVE_IDLE_MINUTES,
   SELF_SERVE_MAX_ATTEMPTS,
@@ -273,6 +274,12 @@ async function withAccess(db: Db, token: string, access: string | undefined) {
 // passcode learns only which form it is.
 export async function participantView(db: Db, token: string, access: string | undefined) {
   const { assessment } = await withAccess(db, token, access);
+  return formForParticipant(db, assessment);
+}
+
+// Shared with the kiosk, so the two ways a participant reaches a form
+// can't come to disclose different things.
+export async function formForParticipant(db: Db, assessment: { versionId: string; answers: Answers }) {
   const [version] = await db
     .select({ formName: assessmentForms.name })
     .from(assessmentFormVersions)
