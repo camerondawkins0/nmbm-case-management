@@ -491,6 +491,8 @@ the Permissions page (`admin.roles.manage`) changes it.
   mid-page sends a *load* back through sign-in, but never a *save*:
   navigating away there would discard a note the worker just typed.
 - Sign-in, sign-out, refusals and first-time provisioning are audited.
+- An existing account is found by its address without regard to case,
+  as Google treats it.
 - Sessions live in Postgres, so every instance shares them and a deploy
   signs nobody out. The table is keyed by a SHA-256 of the session id,
   never the id — whoever can read the database still can't become a
@@ -823,6 +825,30 @@ transaction. So:
 `numeric` Postgres columns, string in Zod schemas, string across the API
 boundary. Applies to stipends (M18/M19) and, once built, billing (M22).
 A float turns a currency amount into something like 450.09999999999997.
+
+## Staff can be added before they sign in, with their roles chosen
+
+- An administrator (`admin.users.manage`) adds an address and roles on
+  the Staff page; the first sign-in from that address makes the account
+  with those roles in the same transaction, and marks the invite used.
+  It is not a way in: Google sign-in on the Workspace domain still is,
+  and nothing is sent to the person.
+- Only addresses on `GOOGLE_WORKSPACE_DOMAIN` are taken, since no other
+  can sign in; with no domain set, none are. Addresses are stored
+  lower-case and matched that way. One waiting invite per address, and
+  none for an address that already has an account (give that one roles
+  on its row).
+- An invite is held to the same giving rule as a grant: no role with a
+  permission the person adding it doesn't hold (`assertActorHoldsRole`),
+  including roles added by editing someone else's invite.
+- Waiting invites are not accounts: they don't count toward the lockout
+  guard, aren't offered for caseloads, and don't stop a role retiring.
+  A role retired after the invite was made is shown struck through and
+  not given.
+- Nothing is deleted: a removed invite is withdrawn, with who and when.
+  The trail has the invite's creation, each change, its withdrawal or
+  use, and each role given at first sign-in under the administrator who
+  chose it.
 
 ## Partner links are the one way in without signing in
 
