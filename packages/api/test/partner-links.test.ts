@@ -176,8 +176,10 @@ describe("sending a referral through a link", () => {
       state: "ca",
       postalCode: "90802",
       insurancePlan: "molina",
-      referrerName: "Dana at Harbor",
-      referrerContact: "dana@example.org",
+      referrerName: "Dana Lee",
+      referrerPosition: "Discharge planner",
+      referrerPhone: "562.555.0188",
+      referrerEmail: "Dana@Example.org",
     });
     const res = await partner("POST", token, sent);
     expect(res.status).toBe(200);
@@ -194,7 +196,7 @@ describe("sending a referral through a link", () => {
       status: "new",
       sourceType: "hospital",
       sourceName: link.partnerName,
-      sourceContact: "Dana at Harbor, dana@example.org",
+      sourceContact: "Dana Lee (Discharge planner), (562) 555-0188, dana@example.org",
       firstName: sent.firstName,
       lastName: sent.lastName,
       dateOfBirth: "1984-02-29",
@@ -218,6 +220,19 @@ describe("sending a referral through a link", () => {
     await partner("POST", token, referral({ insuranceOther: "Anthem Blue Cross" }));
     const [row] = await referralsFrom(link.id);
     expect(row).toMatchObject({ payer: null, insuranceProvider: "Anthem Blue Cross", sourceContact: "Intake desk, (562) 555-0100" });
+  });
+
+  it("takes the sender's position, phone and email separately, checks them, and echoes neither when refused", async () => {
+    const { link, token } = await makeLink();
+    const bad = await partner("POST", token, referral({ referrerPhone: "555-01", referrerEmail: "dana-at-harbor" }));
+    expect(bad.status).toBe(400);
+    expect(Object.keys(bad.body.fields).sort()).toEqual(["referrerEmail", "referrerPhone"]);
+    expect(bad.raw).not.toContain("dana-at-harbor");
+    expect(await referralsFrom(link.id)).toEqual([]);
+
+    await partner("POST", token, referral({ referrerPosition: "Case manager", referrerEmail: "cm@example.org" }));
+    const [row] = await referralsFrom(link.id);
+    expect(row.sourceContact).toBe("Case manager, cm@example.org");
   });
 
   it("is audited against the link, with no actor and nothing about the person", async () => {
