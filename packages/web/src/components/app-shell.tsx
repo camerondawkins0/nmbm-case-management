@@ -80,6 +80,13 @@ function sections(me: Me): NavSection[] {
         ...only(can(me, "feedback.manage"), { to: "/admin/feedback", label: "Feedback", icon: "feedback" }),
         ...only(can(me, "admin.roles.manage"), { to: "/admin/permissions", label: "Permissions", icon: "permissions" }),
         ...only(can(me, "partner_links.manage"), { to: "/admin/partner-links", label: "Partner links", icon: "partnerLinks" }),
+        // Reading the trail is its own grant, so an outside maintainer can
+        // have it without being able to change settings.
+        ...only(can(me, "admin.settings.manage") || can(me, "admin.audit.view"), {
+          to: "/admin/audit",
+          label: "Audit log",
+          icon: "audit",
+        }),
         ...only(can(me, "admin.settings.manage"), { to: "/admin/settings", label: "Settings", icon: "settings" }),
       ],
     },

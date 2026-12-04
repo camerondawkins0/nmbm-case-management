@@ -1,9 +1,8 @@
 import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../lib/api.js";
-import type { AdminUser, AuditEntry, OutsideAccount, StaffInvite } from "../../lib/types.js";
+import type { AdminUser, OutsideAccount, StaffInvite } from "../../lib/types.js";
 import { Pill } from "../../components/flags.js";
-import { Timestamp } from "../../components/dates.js";
 import { StaffInvites, type RoleChoice as Role } from "./staff-invites.js";
 import { OutsideAccounts } from "./outside-accounts.js";
 
@@ -13,7 +12,6 @@ import { OutsideAccounts } from "./outside-accounts.js";
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [roles, setRoles] = useState<Role[]>([]);
-  const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<Record<string, string>>({});
   const [outside, setOutside] = useState<OutsideAccount[]>([]);
@@ -26,9 +24,6 @@ export default function AdminUsersPage() {
       .then(setInvites)
       .catch(() => setInvites({ domain: null, invites: [] }));
     api<OutsideAccount[]>("/api/admin/outside-accounts").then(setOutside).catch(() => setOutside([]));
-    // Only an admin.settings.manage holder gets the trail; a user
-    // manager without it simply sees no panel.
-    api<AuditEntry[]>("/api/admin/audit?limit=12").then(setAudit).catch(() => setAudit([]));
   }, []);
 
   useEffect(load, [load]);
@@ -172,31 +167,6 @@ export default function AdminUsersPage() {
           </li>
         ))}
       </ul>
-
-      {audit.length > 0 && (
-        <section className="mt-10">
-          <h2 className="ds-section-heading">
-            Recent activity
-          </h2>
-          <p className="mt-1 text-xs text-ds-muted">
-            Append-only. Entries are written by the action itself and can't be edited here.
-          </p>
-          <ul className="ds-list mt-2">
-            {audit.map((entry) => (
-              <li key={entry.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
-                <span className="text-ds-ink">
-                  <span className="font-medium">{entry.actorName ?? "Participant (own link)"}</span>{" "}
-                  <span className="text-ds-muted">{entry.action.replace(/[._]/g, " ")}</span>
-                  {entry.detail && <span className="text-ds-muted"> — {entry.detail}</span>}
-                </span>
-                <span className="text-xs text-ds-muted">
-                  <Timestamp at={entry.createdAt} withTime />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }

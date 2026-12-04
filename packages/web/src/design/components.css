@@ -310,7 +310,16 @@ textarea.nmbm-control { resize: vertical; min-height: 80px; }
    collapsed. Sections bring their own top margin from the one-column days;
    in a column the gap does that job, so it is cleared. */
 .ds-record { container-type: inline-size; }
-.ds-record .ds-tabs { margin-top: var(--space-6); overflow-x: auto; scrollbar-width: thin; }
+.ds-record .ds-tabs { margin-top: var(--space-6); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+/* No scrollbar on the strip. Each tab's -1px bottom margin left it a pixel
+   taller than its box, so Windows drew a vertical scrollbar beside the
+   tabs even on a wide screen; on a phone the horizontal one sat over the
+   open tab's rule. Swiping still scrolls it, and a fade on the side with
+   more tabs says there are more. */
+.ds-record .ds-tabs::-webkit-scrollbar { display: none; }
+.ds-record .ds-tabs[data-more="end"] { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.ds-record .ds-tabs[data-more="start"] { mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.ds-record .ds-tabs[data-more="both"] { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
 .ds-record .ds-tab { flex-shrink: 0; min-height: 40px; padding: 10px var(--space-4); border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; font-size: 14px; white-space: nowrap; }
 .ds-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
 [data-theme="high-contrast"] .ds-tab[aria-selected="true"] { border-bottom-width: 3px; }
@@ -440,6 +449,15 @@ a.ds-stat:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .ds-table tbody tr { transition: background-color .12s; }
 .ds-table tbody tr:hover { background: color-mix(in srgb, var(--gold) 6%, var(--surface-raised)); }
 .ds-panel__empty { padding: var(--space-8) var(--space-4); text-align: center; font-size: 14px; color: var(--ink-muted); }
+/* A table that becomes one card per row on a phone, rather than a table
+   that has to be swiped sideways to reach its last columns. */
+@media (max-width: 640px) {
+  .ds-table--stack thead { display: none; }
+  .ds-table--stack tr { display: block; padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); }
+  .ds-table--stack tbody tr:last-child { border-bottom: 0; }
+  .ds-table--stack td { display: block; padding: 0; border: 0; }
+  .ds-table--stack td + td { margin-top: 4px; }
+}
 
 /* Side navigation: the active page keeps the system's black and gold,
    lifted a little so it reads as a control and not a stripe. */
