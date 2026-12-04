@@ -633,6 +633,19 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 
 /* Any tab strip scrolls sideways on its own when its tabs don't fit (the
    Housing page's five on a phone), as the record's already did, rather
-   than pushing the whole page wider than the screen. */
-.ds-tabs { overflow-x: auto; scrollbar-width: thin; }
+   than pushing the whole page wider than the screen. overflow-y is
+   spelled out: a tab sits 1px over the strip's border, and with only
+   overflow-x set that pixel counted as vertical overflow, so Windows drew
+   a scroll arrow at the end of every tab strip. */
+.ds-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .ds-tabs > .ds-tab { flex-shrink: 0; white-space: nowrap; }
+
+/* The Clients list's status: one pill and a quiet count of the rest.
+   The count is plain ink, not a fourth pill, so a row reads as one item
+   with a footnote rather than as more alarms. */
+.ds-status { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px; margin: -2px; border-radius: var(--radius-full); background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.ds-status__more { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); font-variant-numeric: tabular-nums; transition: color var(--motion-1) var(--ease-out); }
+.ds-status:hover .ds-status__more, .ds-status[aria-expanded="true"] .ds-status__more { color: var(--ink); }
+.ds-status-panel { position: fixed; z-index: 60; padding: var(--space-2); border: 1px solid var(--app-line); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-lg); animation: ds-drop var(--motion-2) var(--ease-out); }
+.ds-status-panel[data-above] { animation-name: ds-rise; }
+.ds-status-panel ul { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; padding: 0; list-style: none; }
