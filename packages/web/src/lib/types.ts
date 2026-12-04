@@ -102,6 +102,16 @@ export type AdminUser = {
   roles: { code: string; label: string }[];
 };
 
+// Someone added on the Staff page who hasn't signed in yet.
+export type StaffInvite = {
+  id: string;
+  email: string;
+  displayName: string | null;
+  createdAt: string;
+  createdByName: string;
+  roles: { code: string; label: string; retired: boolean }[];
+};
+
 export type AuditEntry = {
   id: string;
   action: string;

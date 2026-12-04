@@ -1,6 +1,6 @@
 # Testing
 
-470 tests in `packages/api/test/`, run by vitest against a real Postgres.
+487 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -57,6 +57,7 @@ dev-login route, and assert on HTTP responses.
 | `interim-housing.test.ts` | Bed-night arithmetic and monthly and quarterly utilization (outages, overrides, the exit day free); rent from the room unless given, explicit empty kept, a room-rate change leaving residents alone, rent changes audited; no overlapping or backdated clash on a bed, the exit day free, one bed per person, outages and enrollment refusing a placement, list options from the right list and not retired; names hidden off the caseload, `notShown`, 404 parity, 403s by permission; moves keeping dates; exit outcomes required, terminated still counted; hold; void; reviews derived and moving with the entry date, recorded once; calls only after exit and housed-at-90 after a void; retiring refused while occupied; duplicate room and bed names; month-note override; exit counts in Settings; bed types set by room or bed (configure only), kept with a finished stay, followed by the current one and a move, split in the figures and in the CSV; the CSV scoped, formula-safe, without notes, audited; placements on the record |
 | `direct-access.test.ts` | Requests sent straight to the API with another worker's ids: a case manager with the same permissions can't read or write any part of the record, and nothing changes; narrow roles holding a reviewer, reassign, close, withdraw, export or follow-up permission reach only their own records; class rosters whole only for people who run classes; another site's page can't make a change; malformed parameters are a 400 or 404; nothing without a session; for each of 55 id-taking requests (housing included), someone else's id and an id that doesn't exist get identical answers (status and body) |
 | `routes-authorized.test.ts` | Reads `packages/api/src` and fails on any route with neither `authorize()` nor a `PUBLIC_BY_DESIGN` entry, and on entries that are no longer open; no database |
+| `staff-invites.test.ts` | Staff added before their first sign-in: only `admin.users.manage`; the roles given at the first sign-in and nothing given twice; the trail, grants under the admin who chose them; addresses lower-cased and matched in any case; the Workspace domain only, none without one; one waiting invite per address, none for an existing account; the giving rule on adding and editing; edits reaching the sign-in; a removed invite giving nothing; no edits once used; a role retired since not given; no invite still a role-less account, found again in any case |
 | `sign-in.test.ts` | OAuth state, refusal reasons, session regeneration, idle timeout, form-post sign-out, audit |
 
 `staffWith(db, [permissions])` in `test/support/fixtures.ts` makes a
@@ -76,6 +77,12 @@ test.
 
 | Rule broken | Caught by |
 |---|---|
+| First sign-in ignores the invite's roles, or doesn't mark it used | staff-invites: roles at first sign-in, case, edits, retired role; can't edit once used |
+| Account or invite matched case-sensitively, or the address not lower-cased | staff-invites: existing account in any case; walk-in found again; case match |
+| Invite takes any domain, or works with no domain set | staff-invites: Workspace domain only; none without one |
+| Invite skips the giving rule, on adding or editing | staff-invites: more than the adder has |
+| A retired role or a withdrawn invite still given at sign-in | staff-invites: retired since; removed invite |
+| Grants at first sign-in audited as the newcomer | staff-invites: the trail |
 | Report drops the caseload condition, or treats an empty caseload as everyone | reports: caseload scoping, counts, dates, CSV, saved run as runner; empty caseload |
 | Report allows identifying columns without names, or names without the permission | reports: names refused; needs reports.identified; shared report re-checked |
 | Report reads the consent's stored status | reports: consent status derived |

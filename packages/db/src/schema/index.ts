@@ -20,3 +20,4 @@ export * from "./housing.js";
 export * from "./config-lists.js";
 export * from "./interim-housing.js";
 export * from "./reports.js";
+export * from "./staff-invites.js";
