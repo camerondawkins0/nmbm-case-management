@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
-import type { AssignableWorker, CarePlanGoal, EpisodeSummary, Me, ParticipantDetail } from "../lib/types.js";
-import type { ContactResult, EpisodeClosureReason } from "@nmbm/shared";
+import type { AssignableWorker, EpisodeSummary, Me, ParticipantDetail } from "../lib/types.js";
+import type { EpisodeClosureReason } from "@nmbm/shared";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, Pill } from "../components/flags.js";
 import { CarePlanSection } from "../components/care-plan-section.js";
 import { CategoryTag } from "../components/care-plan-goals.js";
@@ -20,22 +20,13 @@ import { FollowUpCallForm } from "../components/follow-up-call-form.js";
 import { ClientDetailsSection } from "../components/client-details.js";
 import { HousingSection } from "../components/housing-section.js";
 import { PlacementsPanel } from "../components/interim-housing/placements-panel.js";
-import { todayInOrg } from "@nmbm/shared";
+import { PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { TabList, TabPanel } from "../components/tabs.js";
-import { useConfigLists, useNoteTemplates, type NoteTemplate } from "../lib/config.js";
 import { useShowMore } from "../components/show-more.js";
-import {
-  ClinicalNoteFields,
-  ClinicalNoteSummary,
-  ClinicalNoteView,
-  staffKind,
-  clinicalPayload,
-  clinicalProblems,
-  draftFromContent,
-  emptyClinicalDraft,
-  type ClinicalDraft,
-} from "../components/clinical-note.js";
+import { ClinicalNoteSummary, staffKind } from "../components/clinical-note.js";
+import { NoteForm, newNoteHref } from "../components/note-form.js";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 
 // The record was one page of a dozen sections, several screens long. It is
 // now in tabs, by the kind of work: what a worker does on most visits is on
@@ -72,13 +63,6 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // The author revising a note a reviewer sent back (U6).
-  const [revising, setRevising] = useState<string | null>(null);
-  const [revision, setRevision] = useState("");
-  const [revisionDate, setRevisionDate] = useState("");
-  const [revisionGoal, setRevisionGoal] = useState("");
-  // A clinical note is revised section by section.
-  const [revisionClinical, setRevisionClinical] = useState<ClinicalDraft | null>(null);
   // Arriving at one note from a link shows them all, so the note is there to
   // scroll to however old it is.
   const contacts = useShowMore(record?.notes ?? [], 10, window.location.hash.startsWith("#note-"));
@@ -130,6 +114,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
 
   return (
     <div className="ds-record">
+      <Breadcrumbs trail={[{ label: PARTICIPANT_LABEL_PLURAL, to: "/participants" }, { label: `${record.firstName} ${record.lastName}` }]} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">
@@ -292,6 +277,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                   setNotice(message);
                   load();
                 }}
+                onClinicalChosen={(start) => navigate(newNoteHref(record.id, start))}
               />
             )}
             {record.followUps && (
@@ -312,152 +298,66 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 Contact history
               </h2>
               <ul className="ds-list mt-2">
+                {/* Each note is a row that opens it on its own page. Read in
+                    place, a SOAP note ran to a screen or more, and the
+                    history around it to several; here it's two lines, and
+                    its page has room for it, an address to send, and the
+                    author's revision. */}
                 {contacts.shown.map((note) => (
-                  <li key={note.id} id={`note-${note.id}`} className="scroll-mt-6 px-4 py-3 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      {note.clinicalForm && note.clinicalContent ? (
-                        <ClinicalNoteSummary form={note.clinicalForm} content={note.clinicalContent} />
-                      ) : (
-                        <span className="text-ds-ink">{note.body}</span>
-                      )}
-                      <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
-                        {note.contactResult === "contacted" ? "Reached" : "No contact"}
-                      </Pill>
-                    </div>
-                    {/* A clinical note opens to its sections, in the form's order. */}
-                    {note.clinicalForm && note.clinicalContent && (
-                      <details className="mt-2">
-                        <summary className="cursor-pointer text-xs font-medium text-ds-secondary">Read the full note</summary>
-                        <div className="mt-2">
-                          <ClinicalNoteView form={note.clinicalForm} content={note.clinicalContent} />
-                        </div>
-                      </details>
-                    )}
-                    {/* The care plan goal it was for, when the writer said. */}
-                    {note.goalId && (
-                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ds-secondary">
-                        <span className="text-ds-muted">For goal</span>
-                        <CategoryTag name={note.goalCategoryName} />
-                        <span>{note.goalTitle}</span>
-                      </p>
-                    )}
-                    <p className="mt-1 text-xs text-ds-muted">
-                      {/* After a readmission the old episode's misses are still
-                          here, but no longer count — say so, or a run of "No
-                          contact" under a fresh episode reads as current. */}
-                      {isOpen && note.episodeId !== record.episodeId && (
-                        <span className="mr-1.5 rounded bg-ds-subtle px-1.5 py-0.5 text-ds-muted">
-                          Earlier episode
+                  <li key={note.id} id={`note-${note.id}`} className="scroll-mt-6">
+                    <Link to={`/notes/${note.id}`} className="ds-contact-row">
+                      <span className="ds-contact-row__top">
+                        {note.clinicalForm && note.clinicalContent ? (
+                          <ClinicalNoteSummary form={note.clinicalForm} content={note.clinicalContent} />
+                        ) : (
+                          <span className="ds-contact-row__text">{note.body}</span>
+                        )}
+                        <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
+                          {note.contactResult === "contacted" ? "Reached" : "No contact"}
+                        </Pill>
+                      </span>
+                      {/* The care plan goal it was for, when the writer said. */}
+                      {note.goalId && (
+                        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ds-secondary">
+                          <span className="text-ds-muted">For goal</span>
+                          <CategoryTag name={note.goalCategoryName} />
+                          <span>{note.goalTitle}</span>
                         </span>
                       )}
-                      <span className="font-medium text-ds-secondary">
-                        <DateText value={note.serviceDate} />
+                      <span className="mt-1 block text-xs text-ds-muted">
+                        {/* After a readmission the old episode's misses are still
+                            here, but no longer count — say so, or a run of "No
+                            contact" under a fresh episode reads as current. */}
+                        {isOpen && note.episodeId !== record.episodeId && (
+                          <span className="mr-1.5 rounded bg-ds-subtle px-1.5 py-0.5 text-ds-muted">
+                            Earlier episode
+                          </span>
+                        )}
+                        <span className="font-medium text-ds-secondary">
+                          <DateText value={note.serviceDate} />
+                        </span>
+                        {note.serviceName && ` · ${note.serviceName}`} · {note.authorName}
+                        {staffKind(note.authorClinical) && ` (${staffKind(note.authorClinical)!.toLowerCase()})`}
+                        {/* Written up on a later day: both dates, so the gap is visible. */}
+                        {formatDay(note.createdAt) !== note.serviceDate && (
+                          <>
+                            {" "}
+                            · written <Timestamp at={note.createdAt} />
+                          </>
+                        )}
+                        {note.clinicalReview && " · clinical review"}
+                        {note.status === "approved" && " · approved"}
+                        {note.status === "pending_review" && " · awaiting review"}
                       </span>
-                      {note.serviceName && ` · ${note.serviceName}`} · {note.authorName}
-                      {staffKind(note.authorClinical) && ` (${staffKind(note.authorClinical)!.toLowerCase()})`}
-                      {/* Written up on a later day: both dates, so the gap is visible. */}
-                      {formatDay(note.createdAt) !== note.serviceDate && (
-                        <>
-                          {" "}
-                          · written <Timestamp at={note.createdAt} />
-                        </>
+                      {/* U6: the author has to be able to see why it bounced,
+                          and that it's theirs to fix — on the note's page. */}
+                      {note.status === "needs_revision" && (
+                        <span className="mt-1 block rounded bg-state-warn-bg px-2 py-1 text-xs text-state-warn">
+                          Returned{note.reviewNote ? `: ${note.reviewNote}` : ""}
+                          {note.authorId === me.id && " · open to revise and resubmit"}
+                        </span>
                       )}
-                      {note.clinicalReview && " · clinical review"}
-                      {note.status === "approved" && " · approved"}
-                      {note.status === "pending_review" && " · awaiting review"}
-                    </p>
-                    {/* U6: the author has to be able to see why it bounced. */}
-                    {note.status === "needs_revision" && note.reviewNote && (
-                      <p className="mt-1 rounded bg-state-warn-bg px-2 py-1 text-xs text-state-warn">
-                        Returned: {note.reviewNote}
-                      </p>
-                    )}
-                    {note.status === "needs_revision" && note.authorId === me.id && revising !== note.id && (
-                      <button
-                        onClick={() => {
-                          setRevising(note.id);
-                          setRevision(note.body);
-                          setRevisionDate(note.serviceDate);
-                          setRevisionGoal(note.goalId ?? "");
-                          setRevisionClinical(note.clinicalContent ? draftFromContent(note.clinicalContent) : null);
-                        }}
-                        className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm mt-2"
-                      >
-                        Revise and resubmit
-                      </button>
-                    )}
-                    {revising === note.id && (
-                      <form
-                        className="mt-2 flex flex-col gap-2"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          act(
-                            () =>
-                              api(`/api/notes/${note.id}`, {
-                                method: "PATCH",
-                                body: JSON.stringify({
-                                  ...(note.clinicalForm && revisionClinical
-                                    ? { clinical: clinicalPayload(note.clinicalForm, revisionClinical) }
-                                    : { body: revision }),
-                                  serviceDate: revisionDate,
-                                  goalId: revisionGoal || null,
-                                }),
-                              }),
-                            "Note revised and sent back for review.",
-                          ).then((ok) => ok && setRevising(null));
-                        }}
-                      >
-                        {note.clinicalForm && revisionClinical ? (
-                          <ClinicalNoteFields
-                            form={note.clinicalForm}
-                            value={revisionClinical}
-                            onChange={setRevisionClinical}
-                            client={{ name: `${record.firstName} ${record.lastName}`, dateOfBirth: record.dateOfBirth }}
-                          />
-                        ) : (
-                          <textarea
-                            aria-label="Revised note"
-                            rows={4}
-                            value={revision}
-                            onChange={(e) => setRevision(e.target.value)}
-                            className="nmbm-control nmbm-textarea"
-                          />
-                        )}
-                        <label className="flex items-center gap-2 text-xs text-ds-secondary">
-                          Date of service
-                          <input
-                            type="date"
-                            required
-                            value={revisionDate}
-                            max={todayInOrg()}
-                            onChange={(e) => setRevisionDate(e.target.value)}
-                            className="nmbm-control"
-                          />
-                        </label>
-                        {note.episodeId === record.episodeId && (openGoals.length > 0 || note.goalId) && (
-                          <label className="flex items-center gap-2 text-xs text-ds-secondary">
-                            Goal
-                            <GoalSelect goals={openGoals} value={revisionGoal} onChange={setRevisionGoal} keep={note.goalId ? { id: note.goalId, title: note.goalTitle } : null} />
-                          </label>
-                        )}
-                        <div className="flex gap-2">
-                          <button
-                            disabled={
-                              note.clinicalForm && revisionClinical
-                                ? clinicalProblems(note.clinicalForm, revisionClinical).length > 0
-                                : !revision.trim() ||
-                                  (revision === note.body && revisionDate === note.serviceDate && revisionGoal === (note.goalId ?? ""))
-                            }
-                            className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
-                          >
-                            Resubmit for review
-                          </button>
-                          <button type="button" onClick={() => setRevising(null)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
-                    )}
+                    </Link>
                   </li>
                 ))}
                 {record.notes.length === 0 && (
@@ -680,271 +580,6 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   );
 }
 
-
-function NoteForm({
-  participantId,
-  episodeId,
-  stayStarted,
-  goals,
-  client,
-  lastDiagnosis,
-  onSaved,
-}: {
-  participantId: string;
-  episodeId: string;
-  stayStarted: string | null;
-  goals: CarePlanGoal[];
-  client: { name: string; dateOfBirth: string | null };
-  lastDiagnosis: string;
-  onSaved: (message: string) => void;
-}) {
-  const [contactResult, setContactResult] = useState<ContactResult>("contacted");
-  const [body, setBody] = useState("");
-  const [serviceDate, setServiceDate] = useState(todayInOrg);
-  const [serviceId, setServiceId] = useState("");
-  const [goalId, setGoalId] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // NMBM's note services and templates (Settings). Neither shows until the
-  // administrator has made some.
-  const services = useConfigLists()?.note_services ?? [];
-  const templates = useNoteTemplates() ?? [];
-  const [templateId, setTemplateId] = useState("");
-  // A template chosen over text already typed waits for a yes: a visit
-  // note is hard to write twice.
-  const [pending, setPending] = useState<NoteTemplate | null>(null);
-  // A template with a clinical form (SOAP, DAP, GIRP) turns the note into
-  // that form. What's typed into it is kept when switching between forms,
-  // or back to a plain note and again.
-  const form = templates.find((t) => t.id === templateId)?.form ?? null;
-  const [clinical, setClinical] = useState<ClinicalDraft>(() => emptyClinicalDraft(lastDiagnosis));
-  const textTemplates = templates.filter((t) => !t.form);
-  const formTemplates = templates.filter((t) => t.form);
-
-  function apply(t: NoteTemplate) {
-    setBody(t.body);
-    // A template's service is used only while it's still offered.
-    if (t.serviceId && !t.serviceRetired && services.some((s) => s.id === t.serviceId)) setServiceId(t.serviceId);
-    if (t.contactResult) setContactResult(t.contactResult);
-    setPending(null);
-  }
-
-  function chooseTemplate(id: string) {
-    setTemplateId(id);
-    const t = templates.find((x) => x.id === id);
-    setPending(null);
-    if (!t) return;
-    if (t.form) {
-      // A clinical note records a session that happened.
-      setContactResult("contacted");
-      if (t.serviceId && !t.serviceRetired && services.some((s) => s.id === t.serviceId)) setServiceId(t.serviceId);
-      // The diagnosis from the last clinical note, until somebody types one.
-      if (!clinical.diagnosis && lastDiagnosis) setClinical({ ...clinical, diagnosis: lastDiagnosis });
-      return;
-    }
-    if (body.trim() && body !== t.body) setPending(t);
-    else apply(t);
-  }
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (form) {
-      const problems = clinicalProblems(form, clinical);
-      if (problems.length) {
-        setError(problems.join(". "));
-        return;
-      }
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      const result = await api<{ noContact: { count: number; attemptsUntilDisenrollment: number } }>(
-        "/api/notes",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            participantId,
-            episodeId,
-            contactResult,
-            ...(form ? { clinical: clinicalPayload(form, clinical) } : { body }),
-            templateId: templateId || null,
-            serviceDate,
-            serviceId: serviceId || null,
-            goalId: goalId || null,
-          }),
-        },
-      );
-      setBody("");
-      setServiceDate(todayInOrg());
-      setServiceId("");
-      setGoalId("");
-      setTemplateId("");
-      setClinical(emptyClinicalDraft(form ? clinical.diagnosis : lastDiagnosis));
-      // Telling the worker where the ladder now stands is the whole
-      // point of returning the count from the write.
-      onSaved(
-        contactResult === "no_contact"
-          ? `Logged. ${result.noContact.count} consecutive missed attempts.`
-          : form
-          ? "Session note saved."
-          : "Contact logged.",
-      );
-    } catch (err) {
-      // Kept on screen with what was typed: a visit note is hard to
-      // write twice.
-      setError(err instanceof ApiError ? err.message : "Could not save the note");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="nmbm-card nmbm-card--dense mt-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="ds-section-heading">Log a contact attempt</h2>
-        {templates.length > 0 && (
-          <label className="flex items-center gap-2 text-sm text-ds-secondary">
-            Template
-            <select value={templateId} onChange={(e) => chooseTemplate(e.target.value)} className="nmbm-control">
-              <option value="">None (plain note)</option>
-              {textTemplates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-              {formTemplates.length > 0 && (
-                <optgroup label="Clinical forms">
-                  {formTemplates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </label>
-        )}
-      </div>
-      {pending && (
-        <div className="nmbm-alert nmbm-alert--warn mt-3 flex-wrap items-center" role="alert">
-          <p className="flex-1">Replace what you've written with the “{pending.name}” template?</p>
-          <span className="flex gap-2">
-            <button type="button" onClick={() => apply(pending)} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
-              Replace
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPending(null);
-                setTemplateId("");
-              }}
-              className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
-            >
-              Keep mine
-            </button>
-          </span>
-        </div>
-      )}
-      <div className="mt-3 flex flex-wrap gap-4 text-sm">
-        {/* A clinical form is a session that happened: no "Could not reach". */}
-        {(form ? (["contacted"] as ContactResult[]) : (["contacted", "no_contact"] as ContactResult[])).map((value) => (
-          <label key={value} className="flex items-center gap-2">
-            <input
-              type="radio"
-              checked={contactResult === value}
-              onChange={() => setContactResult(value)}
-            />
-            {value === "contacted" ? "Reached them" : "Could not reach"}
-          </label>
-        ))}
-        <label className="ml-auto flex items-center gap-2 text-ds-secondary">
-          Date of service
-          <input
-            type="date"
-            required
-            value={serviceDate}
-            min={stayStarted ?? undefined}
-            max={todayInOrg()}
-            onChange={(e) => setServiceDate(e.target.value)}
-            className="nmbm-control"
-          />
-        </label>
-      </div>
-      {services.length > 0 && (
-        <label className="ds-field mt-3">
-          Service
-          {/* Required on the form once NMBM lists its services; the API takes
-              a note without one, for notes written elsewhere. */}
-          <select required value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="nmbm-control">
-            <option value="">Choose a service…</option>
-            {services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {/* Optional, always: plenty of contacts aren't about any one goal. */}
-      {goals.length > 0 && (
-        <label className="ds-field mt-3">
-          Care plan goal (optional)
-          <GoalSelect goals={goals} value={goalId} onChange={setGoalId} />
-        </label>
-      )}
-      {form ? (
-        <ClinicalNoteFields form={form} value={clinical} onChange={setClinical} client={client} />
-      ) : (
-        <textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          required
-          rows={3}
-          placeholder="What happened?"
-          aria-label="What happened"
-          className="nmbm-control nmbm-textarea mt-3 w-full"
-        />
-      )}
-      {error && <p className="mt-1 text-sm text-state-alert">{error}</p>}
-      <button
-        type="submit"
-        disabled={saving}
-        className="nmbm-btn nmbm-btn--dark nmbm-btn--md mt-2"
-      >
-        {saving ? "Saving…" : "Save"}
-      </button>
-    </form>
-  );
-}
-
-// The open goals, by category then title, as "Category: goal". A note being
-// revised keeps the goal it names even after that goal closes.
-function GoalSelect({
-  goals,
-  value,
-  onChange,
-  keep = null,
-}: {
-  goals: CarePlanGoal[];
-  value: string;
-  onChange: (id: string) => void;
-  keep?: { id: string; title: string | null } | null;
-}) {
-  const sorted = [...goals].sort(
-    (a, b) => (a.categoryName ?? "~").localeCompare(b.categoryName ?? "~") || a.title.localeCompare(b.title),
-  );
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className="nmbm-control">
-      <option value="">Not for a particular goal</option>
-      {keep && !goals.some((g) => g.id === keep.id) && <option value={keep.id}>{keep.title}</option>}
-      {sorted.map((g) => (
-        <option key={g.id} value={g.id}>
-          {g.categoryName ? `${g.categoryName}: ${g.title}` : g.title}
-        </option>
-      ))}
-    </select>
-  );
-}
 
 function CloseEpisodeForm({ onClose }: { onClose: (reason: EpisodeClosureReason) => void }) {
   const [reason, setReason] = useState<EpisodeClosureReason>("completed");

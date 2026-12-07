@@ -83,6 +83,7 @@ export type ParticipantRow = {
 
 export type ParticipantNote = {
   id: string;
+  participantId: string;
   contactResult: ContactResult;
   serviceDate: string;
   // The note service it was for, by its current name; null before services were listed.
@@ -107,6 +108,21 @@ export type ParticipantNote = {
   status: NoteStatus;
   reviewNote: string | null;
   approvedAt: string | null;
+};
+
+// One note on its own page: the note, who it's about (for the heading and
+// the way back), and the current stay's goals (for its author's revision).
+export type NoteDetail = ParticipantNote & {
+  participant: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    dateOfBirth: string | null;
+    episodeId: string | null;
+    episodeStatus: string | null;
+    canWrite: boolean;
+  };
+  goals: CarePlanGoal[];
 };
 
 // A goal under the care plan. Closed with an outcome, or voided with a
@@ -290,6 +306,7 @@ export type ParticipationRecord = {
     lastName: string;
     dateOfBirth: string;
     participantId: string;
+    cohortId: string;
     cohortName: string;
     programName: string;
     requiredSessions: number | null;

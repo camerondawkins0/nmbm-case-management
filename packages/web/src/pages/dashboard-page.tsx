@@ -274,7 +274,7 @@ function ReturnedNoteItem({ note }: { note: ReturnedNote }) {
   return (
     <li className="ds-today-card__row ds-today-card__row--stacked">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link to={`/participants/${note.participantId}#note-${note.id}`} className="ds-person hover:underline">
+        <Link to={`/notes/${note.id}`} className="ds-person hover:underline">
           {note.firstName} {note.lastName}
         </Link>
         <span className="text-xs text-ds-muted">written <Timestamp at={note.createdAt} /></span>

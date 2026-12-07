@@ -1,4 +1,5 @@
 import { PageLoading } from "../components/page-loading.js";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -42,6 +43,13 @@ export default function ParticipationRecordPage() {
 
   return (
     <div className="max-w-2xl">
+      <Breadcrumbs
+        trail={[
+          { label: "Programs", to: "/programs" },
+          { label: enrollment.cohortName, to: `/cohorts/${enrollment.cohortId}` },
+          { label: `${enrollment.firstName} ${enrollment.lastName}, record of participation` },
+        ]}
+      />
       <div className="mb-4 flex justify-end print:hidden">
         <button
           onClick={() => window.print()}

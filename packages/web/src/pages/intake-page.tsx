@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
 import type { AssignableWorker, IncomingReferralDetail } from "../lib/types.js";
-import { PARTICIPANT_LABEL, formatPhone, todayInOrg } from "@nmbm/shared";
+import { PARTICIPANT_LABEL, PARTICIPANT_LABEL_PLURAL, formatPhone, todayInOrg } from "@nmbm/shared";
 import type { Payer } from "@nmbm/shared";
 import { SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { PAYER_OPTIONS } from "../lib/labels.js";
@@ -131,6 +132,7 @@ export default function IntakePage() {
 
   return (
     <div>
+      <Breadcrumbs trail={[{ label: PARTICIPANT_LABEL_PLURAL, to: "/participants" }, { label: `New ${PARTICIPANT_LABEL.toLowerCase()}` }]} />
       <h1 className="ds-display">New {PARTICIPANT_LABEL.toLowerCase()}</h1>
       <p className="mt-1 text-sm text-ds-muted">
         Opens an episode and starts the 30-day care plan countdown.

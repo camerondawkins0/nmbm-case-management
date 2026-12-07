@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 import {
   ATTENDANCE_STATUSES,
   formatPhone,
@@ -13,8 +13,10 @@ import {
   RECORD_EXPORT_PURPOSES,
   type RecordExportPurpose,
   GOAL_OUTCOME_LABELS,
+  PARTICIPANT_LABEL_PLURAL,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 import {
   ASSESSMENT_MODE_LABELS,
   CLOSURE_REASON_LABELS,
@@ -52,6 +54,14 @@ export default function RecordExportPage() {
   const [doc, setDoc] = useState<RecordExport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Only for the breadcrumb, before the export (which has the name) is made.
+  const [clientName, setClientName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    api<{ firstName: string; lastName: string }>(`/api/participants/${id}`)
+      .then((r) => setClientName(`${r.firstName} ${r.lastName}`))
+      .catch(() => setClientName(null));
+  }, [id]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -82,13 +92,17 @@ export default function RecordExportPage() {
     URL.revokeObjectURL(url);
   }
 
+  const trail = [
+    { label: PARTICIPANT_LABEL_PLURAL, to: "/participants" },
+    { label: doc ? `${doc.participant.firstName} ${doc.participant.lastName}` : clientName ?? "Record", to: `/participants/${id}` },
+    { label: "Export" },
+  ];
+
   if (!doc) {
     return (
       <div className="max-w-xl">
-        <Link to={`/participants/${id}`} className="text-sm text-ds-muted underline-offset-2 hover:underline">
-          ← Back to the record
-        </Link>
-        <h1 className="ds-display mt-2">Export the full record</h1>
+        <Breadcrumbs trail={trail} />
+        <h1 className="ds-display">Export the full record</h1>
         <p className="mt-1 text-sm text-ds-muted">
           Everything on this person's record, as one document to print, save as a PDF or send on.
           Sending a whole record outside NMBM is a disclosure: the export is logged with your name
@@ -136,9 +150,7 @@ export default function RecordExportPage() {
   return (
     <div className="max-w-3xl text-ds-ink">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link to={`/participants/${id}`} className="text-sm text-ds-muted underline-offset-2 hover:underline">
-          ← Back to the record
-        </Link>
+        <Breadcrumbs trail={trail} />
         <div className="flex gap-2">
           <button onClick={() => window.print()} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">
             Print or save as PDF
