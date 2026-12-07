@@ -44,6 +44,9 @@ export const notes = pgTable("notes", {
   // Whether the author's notes go to clinical review, fixed when it's
   // written (migration 0017).
   clinicalReview: boolean("clinical_review").notNull().default(false),
+  // Written by clinical staff (the author held notes.clinical_staff) or
+  // not, fixed when written (migration 0031). Null before that.
+  authorClinical: boolean("author_clinical"),
   reviewNote: text("review_note"),
   approvedById: uuid("approved_by_id").references(() => users.id),
   approvedAt: timestamp("approved_at", { withTimezone: true }),

@@ -30,6 +30,11 @@ export const PERMISSIONS = [
   // second is who reviews them.
   "notes.reviewed_clinically",
   "notes.approve.clinical",
+  // Marks the holder as clinical staff: each note they write says it was
+  // written by clinical staff, everyone else's by non-clinical staff.
+  // Grants nothing (Cameron, 2026-12-07: anyone may use the clinical
+  // forms; the note just says which kind of staff wrote it).
+  "notes.clinical_staff",
   "care_plans.write",
   "care_plans.approve", // Clinical Director (U6)
   "consents.write", // record and revoke consent forms (M15/M16)
@@ -120,6 +125,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "notes.write",
     "notes.approve",
     "notes.approve.clinical",
+    "notes.clinical_staff",
     "care_plans.write",
     "care_plans.approve",
     "participants.update",
@@ -210,6 +216,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "participants.update",
     "notes.write",
     "notes.reviewed_clinically",
+    "notes.clinical_staff",
     "referrals.write",
     "feedback.submit",
   ],
@@ -250,6 +257,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "records.export": { group: "Clients", label: "Export whole records", description: "Export a client's complete record. Logged with a reason, as a disclosure." },
   "notes.write": { group: "Notes and care plans", label: "Write notes", description: "Record contact notes on clients they can see." },
   "notes.approve": { group: "Notes and care plans", label: "Review notes", description: "Approve other people's notes or return them for revision." },
+  "notes.clinical_staff": { group: "Notes and care plans", label: "Clinical staff", description: "Notes they write are marked as written by clinical staff; everyone else's say non-clinical staff. Grants nothing on its own." },
   "notes.reviewed_clinically": { group: "Notes and care plans", label: "Notes go to clinical review", description: "Their notes are signed off by a clinical reviewer, not a CHW supervisor. For interns and associates." },
   "notes.approve.clinical": { group: "Notes and care plans", label: "Review clinical notes", description: "Approve or return notes from people whose notes go to clinical review." },
   "care_plans.write": { group: "Notes and care plans", label: "Write care plans", description: "Write and submit care plans." },
@@ -291,7 +299,9 @@ export const LOCKOUT_PERMISSIONS: Permission[] = ["admin.roles.manage", "admin.u
 // anything. Not holding one yourself is no reason you can't give a role
 // that has it — a staff manager who isn't an intern can still give
 // somebody the intern role.
-export const RESTRICTION_PERMISSIONS: Permission[] = ["notes.reviewed_clinically"];
+// The clinical staff mark is the same: it labels somebody's notes and
+// lets them do nothing.
+export const RESTRICTION_PERMISSIONS: Permission[] = ["notes.reviewed_clinically", "notes.clinical_staff"];
 
 // Custom roles: a name NMBM choose for a set of the permissions above.
 export const roleCreateSchema = z.object({
@@ -336,6 +346,7 @@ export const PERMISSION_NEEDS: Partial<Record<Permission, { anyOf: Permission[];
   "reports.identified": { anyOf: ["reports.run"], why: "it only decides what a report they build may show" },
   "reports.share": { anyOf: ["reports.run"], why: "only a report they can save can be shared" },
   "notes.reviewed_clinically": { anyOf: ["notes.write"], why: "it only decides who reviews the notes they write" },
+  "notes.clinical_staff": { anyOf: ["notes.write"], why: "it only marks the notes they write" },
   "participants.assign": { anyOf: ["participants.read.all"], why: "reassigning needs sight of other caseloads" },
 };
 

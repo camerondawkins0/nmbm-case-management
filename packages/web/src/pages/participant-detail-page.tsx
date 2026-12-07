@@ -29,6 +29,7 @@ import {
   ClinicalNoteFields,
   ClinicalNoteSummary,
   ClinicalNoteView,
+  staffKind,
   clinicalPayload,
   clinicalProblems,
   draftFromContent,
@@ -353,6 +354,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                         <DateText value={note.serviceDate} />
                       </span>
                       {note.serviceName && ` · ${note.serviceName}`} · {note.authorName}
+                      {staffKind(note.authorClinical) && ` (${staffKind(note.authorClinical)!.toLowerCase()})`}
                       {/* Written up on a later day: both dates, so the gap is visible. */}
                       {formatDay(note.createdAt) !== note.serviceDate && (
                         <>
@@ -360,7 +362,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                           · written <Timestamp at={note.createdAt} />
                         </>
                       )}
-                      {note.clinicalReview && " · clinical"}
+                      {note.clinicalReview && " · clinical review"}
                       {note.status === "approved" && " · approved"}
                       {note.status === "pending_review" && " · awaiting review"}
                     </p>

@@ -945,6 +945,12 @@ offering retires it). A template's form is fixed when it's made.
 - The client's name and date of birth are read from the record and the
   session date is the date of service: none is copied into the note.
 - Same access as every other note (`notes.write`, the caseload rule, the
-  sign-off chains). Whether clinical forms need a narrower permission is
-  Cameron's call, open as of 2026-12-07.
+  sign-off chains): Cameron decided (2026-12-07) anyone may use them.
+  Instead every note says whether clinical or non-clinical staff wrote it:
+  `notes.author_clinical`, from the author's "Clinical staff" permission
+  (`notes.clinical_staff`; Clinical Director and interns by default),
+  fixed when written like `clinical_review`, so a later role change
+  doesn't rewrite it. Null on notes from before it was recorded, shown as
+  nothing rather than a guess. The permission grants nothing, so it is a
+  restriction for the giving rule.
 

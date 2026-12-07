@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0030`.
+Where things are. Current as of migration `0031`.
 
 ## Packages
 
@@ -243,6 +243,7 @@ in order in `meta/_journal.json`:
 | `0028_secondary_case_manager` | `secondary_assignments`: an optional second case manager, one open per client |
 | `0029_care_plan_goals` | `care_plan_goals` and its outcome enum (closing and voiding each all-or-nothing); `notes.goal_id`, optional; `care_plan_goal_categories` as a list key. Its journal `when` follows 0028 (secondary case manager) |
 | `0030_clinical_note_forms` | `note_templates.form` (SOAP, DAP, GIRP; a form template has no text); on `notes`, `template_id`, `clinical_form` and `clinical_content` (jsonb), a form only with content and a template, and only for a contact made. Its journal `when` follows 0029 |
+| `0031_note_author_clinical` | `notes.author_clinical`: written by clinical staff or not, fixed when written; null before |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds

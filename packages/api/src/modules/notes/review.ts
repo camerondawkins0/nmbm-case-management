@@ -39,6 +39,7 @@ export async function listAwaitingReview(db: Db, held: Set<Permission>, visible:
     .select({
       id: notes.id,
       clinicalReview: notes.clinicalReview,
+      authorClinical: notes.authorClinical,
       serviceDate: notes.serviceDate,
       // Table spelled out: Drizzle only qualifies columns here because this
       // query has joins, which is too easy to lose.

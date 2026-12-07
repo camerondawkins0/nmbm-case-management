@@ -257,6 +257,8 @@ const SUBJECTS: Record<string, Subject> = {
         ...labelled("n.status", sentenceCase(NOTE_STATUSES, { pending_review: "Awaiting review", needs_revision: "Returned" })),
       },
       clinical_review: { label: "Clinical review", sql: "n.clinical_review", type: "boolean" },
+      // Null on notes from before this was recorded: blank, not either.
+      author_staff: { label: "Clinical or non-clinical staff", ...labelled("n.author_clinical", { true: "Clinical staff", false: "Non-clinical staff" }) },
       author: { label: "Written by", sql: staffName("n.author_id"), type: "text" },
       approved_by: { label: "Approved by", sql: staffName("n.approved_by_id"), type: "text" },
       approved_on: { label: "Approved", sql: localDate("n.approved_at"), type: "date" },

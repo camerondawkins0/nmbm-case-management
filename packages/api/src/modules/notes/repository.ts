@@ -15,7 +15,7 @@ export async function insert(
     clinicalContent: ClinicalNoteContent | null;
   },
   authorId: string,
-  { clinicalReview, selfApproved }: { clinicalReview: boolean; selfApproved: boolean },
+  { clinicalReview, selfApproved, authorClinical }: { clinicalReview: boolean; selfApproved: boolean; authorClinical: boolean },
 ) {
   const [row] = await db
     .insert(notes)
@@ -32,6 +32,7 @@ export async function insert(
       clinicalForm: input.clinicalForm,
       clinicalContent: input.clinicalContent,
       clinicalReview,
+      authorClinical,
       status: selfApproved ? "approved" : "pending_review",
       approvedById: selfApproved ? authorId : null,
       approvedAt: selfApproved ? new Date() : null,

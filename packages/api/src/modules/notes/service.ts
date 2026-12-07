@@ -68,6 +68,8 @@ export async function recordNote(
   // Which chain the note joins (U6), fixed now so later changes to the
   // author's roles don't move it between queues.
   const clinicalReview = held.has("notes.reviewed_clinically");
+  // Who wrote it, clinical staff or not: fixed now for the same reason.
+  const authorClinical = held.has("notes.clinical_staff");
   // Somebody who could sign this kind of note off has nobody above them
   // in its chain, so queueing their own would just park it forever.
   const selfApproved = held.has(clinicalReview ? "notes.approve.clinical" : "notes.approve");
@@ -91,7 +93,7 @@ export async function recordNote(
     db,
     { ...input, ...content, templateId: template?.id ?? null, serviceDate, serviceId, goalId },
     authorId,
-    { clinicalReview, selfApproved },
+    { clinicalReview, selfApproved, authorClinical },
   );
 
   const [count, payer] = await Promise.all([

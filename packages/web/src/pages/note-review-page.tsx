@@ -6,7 +6,7 @@ import type { PendingNote } from "../lib/types.js";
 import { Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
 import { NavIcon } from "../components/nav-icons.js";
-import { ClinicalNoteSummary, ClinicalNoteView } from "../components/clinical-note.js";
+import { ClinicalNoteSummary, ClinicalNoteView, staffKind } from "../components/clinical-note.js";
 
 // U6: "CHW supervisor/Program Manager can either approve CHW notes or
 // return them for revision." The permission was granted from the start;
@@ -348,7 +348,8 @@ function NoteDialog({
           <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
             {note.contactResult === "contacted" ? "Reached" : "No contact"}
           </Pill>
-          {note.clinicalReview && <Pill tone="muted">Clinical</Pill>}
+          {note.clinicalReview && <Pill tone="muted">Clinical review</Pill>}
+          {staffKind(note.authorClinical) && <Pill tone={note.authorClinical ? "gold" : "muted"}>{staffKind(note.authorClinical)}</Pill>}
           <span>
             {note.contactResult === "contacted" ? "Contact" : "Attempt"} on <DateText value={note.serviceDate} />
             {note.serviceName && ` · ${note.serviceName}`}
