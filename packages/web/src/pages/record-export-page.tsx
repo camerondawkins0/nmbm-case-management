@@ -187,6 +187,16 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
+      <Section title="Secondary case managers" empty={doc.secondaryCaseManagers.length === 0}>
+        <ul className="text-sm">
+          {doc.secondaryCaseManagers.map((c, i) => (
+            <li key={i}>
+              {c.name}, {day(c.startedAt)} to {c.endedAt ? day(c.endedAt) : "now"}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
       <Section title="Referred to NMBM by" empty={doc.referralsIn.length === 0}>
         <ul className="flex flex-col gap-1 text-sm">
           {doc.referralsIn.map((r) => (

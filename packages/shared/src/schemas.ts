@@ -31,6 +31,9 @@ export const intakeSchema = participantDetailsSchema.extend({
   dateOfBirth: z.string().date(),
   payer: z.enum(PAYERS).optional(),
   assignedWorkerId: z.string().uuid(),
+  // Optional second case manager, named in the same act when it's
+  // already known who will share the case.
+  secondaryWorkerId: z.string().uuid().optional(),
   startDate: z.string().date(),
   // Intake refuses a second record with the same name and date of birth
   // unless the person at the desk confirms it's somebody else. A
@@ -46,6 +49,12 @@ export const assignmentSchema = z.object({
   workerId: z.string().uuid(),
 });
 export type AssignmentChange = z.infer<typeof assignmentSchema>;
+
+// null takes the secondary case manager off without naming another.
+export const secondaryAssignmentSchema = z.object({
+  workerId: z.string().uuid().nullable(),
+});
+export type SecondaryAssignmentChange = z.infer<typeof secondaryAssignmentSchema>;
 
 // M6: closing an episode carries the reason, because "no_contact" is
 // the one the disenrollment gate applies to.

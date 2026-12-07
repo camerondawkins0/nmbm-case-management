@@ -37,6 +37,7 @@ export default function IntakePage() {
     dateOfBirth: "",
     payer: "" as Payer | "",
     assignedWorkerId: "",
+    secondaryWorkerId: "",
     startDate: todayInOrg(),
   });
   const [details, setDetails] = useState(emptyDetails);
@@ -99,6 +100,7 @@ export default function IntakePage() {
           ...form,
           ...detailsPayload(details),
           payer: form.payer === "" ? undefined : form.payer,
+          secondaryWorkerId: form.secondaryWorkerId || undefined,
           confirmNotDuplicate: confirmedDifferent || undefined,
           incomingReferralId: referral?.id,
         }),
@@ -223,7 +225,15 @@ export default function IntakePage() {
           <select
             required
             value={form.assignedWorkerId}
-            onChange={(e) => setForm({ ...form, assignedWorkerId: e.target.value })}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                assignedWorkerId: e.target.value,
+                // One person can't be both; clear the secondary rather than
+                // let the server refuse the whole intake over it.
+                secondaryWorkerId: form.secondaryWorkerId === e.target.value ? "" : form.secondaryWorkerId,
+              })
+            }
             className={field}
           >
             <option value="">Choose a worker…</option>
@@ -232,6 +242,24 @@ export default function IntakePage() {
                 {w.displayName}
               </option>
             ))}
+          </select>
+        </label>
+
+        <label className={label}>
+          Secondary case manager (optional)
+          <select
+            value={form.secondaryWorkerId}
+            onChange={(e) => setForm({ ...form, secondaryWorkerId: e.target.value })}
+            className={field}
+          >
+            <option value="">None</option>
+            {workers
+              .filter((w) => w.id !== form.assignedWorkerId)
+              .map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.displayName}
+                </option>
+              ))}
           </select>
         </label>
         </div>

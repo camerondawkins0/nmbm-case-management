@@ -6,6 +6,7 @@ import {
   userRoles,
   participants,
   assignments,
+  secondaryAssignments,
   episodes,
   notes,
   carePlans,
@@ -456,6 +457,18 @@ async function main() {
       startedAt: daysAgo(fixture.enrolledDaysAgo),
       endedAt: closedAt,
     });
+
+    // A few open cases shared with a second worker, so the record, the
+    // list's "Secondary" mark and the report column have something to show.
+    const otherWorkers = [...new Set(FIXTURES.map((f) => f.worker))].filter((w) => w !== fixture.worker);
+    if (!closedAt && i % 4 === 1 && otherWorkers.length > 0) {
+      await db.insert(secondaryAssignments).values({
+        participantId: participant.id,
+        workerId: staffByEmail.get(otherWorkers[i % otherWorkers.length])!,
+        assignedById: supervisorId,
+        startedAt: daysAgo(fixture.enrolledDaysAgo),
+      });
+    }
 
     const startDate = daysAgo(fixture.enrolledDaysAgo);
 

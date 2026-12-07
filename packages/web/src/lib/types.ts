@@ -67,7 +67,10 @@ export type ParticipantRow = {
   lastName: string;
   dateOfBirth: string;
   payer: Payer | null;
+  workerId: string | null;
   workerName: string | null;
+  secondaryWorkerId: string | null;
+  secondaryWorkerName: string | null;
   episodeId: string | null;
   episodeStatus: string | null;
   startDate: string | null;
@@ -536,6 +539,7 @@ export type RecordExport = {
     closureNote: string | null;
   }[];
   caseManagers: { name: string; startedAt: string; endedAt: string | null }[];
+  secondaryCaseManagers: { name: string; startedAt: string; endedAt: string | null }[];
   referralsIn: ReferralIn[];
   notes: {
     id: string;

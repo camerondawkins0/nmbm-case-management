@@ -137,6 +137,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
           <p className="mt-1 text-sm text-ds-muted">
             Born <DateText value={record.dateOfBirth} />
             {record.workerName && ` · ${record.workerName}`}
+            {record.secondaryWorkerName && `, ${record.secondaryWorkerName} (secondary)`}
             {record.startDate && (
               <>
                 {" "}
@@ -594,18 +595,40 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 <p className="mt-2 text-sm">
                   {isOpen ? (record.workerName ?? "Nobody assigned") : "None: the case is closed."}
                 </p>
+                {isOpen && (
+                  <>
+                    <h2 className="ds-section-heading mt-4">Secondary case manager</h2>
+                    <p className="mt-2 text-sm">{record.secondaryWorkerName ?? "None"}</p>
+                  </>
+                )}
               </section>
             )}
             {can(me, "participants.assign") && isOpen && (
-              <AssignmentControl
-                participantId={record.id}
-                currentWorker={record.workerName}
-                onChanged={(message) => {
-                  setNotice(message);
-                  load();
-                }}
-                onError={setActionError}
-              />
+              <>
+                <AssignmentControl
+                  participantId={record.id}
+                  currentWorker={record.workerName}
+                  onChanged={(message) => {
+                    setNotice(message);
+                    load();
+                  }}
+                  onError={setActionError}
+                />
+                <SecondaryAssignmentControl
+                  participantId={record.id}
+                  primaryWorkerId={record.workerId}
+                  current={
+                    record.secondaryWorkerId
+                      ? { id: record.secondaryWorkerId, name: record.secondaryWorkerName ?? "" }
+                      : null
+                  }
+                  onChanged={(message) => {
+                    setNotice(message);
+                    load();
+                  }}
+                  onError={setActionError}
+                />
+              </>
             )}
             {can(me, "episodes.write") && record.episodeStatus === "open" && record.episodeId && (
               <CloseEpisodeForm
@@ -1018,6 +1041,91 @@ function AssignmentControl({
         >
           Reassign
         </button>
+      </div>
+    </div>
+  );
+}
+
+// Optional: somebody who works the case alongside its case manager. They
+// get it on their own caseload, so the list offers the same people the
+// reassign list does, less the case manager (the server refuses that
+// too). Taking them off ends their row rather than erasing it.
+function SecondaryAssignmentControl({
+  participantId,
+  primaryWorkerId,
+  current,
+  onChanged,
+  onError,
+}: {
+  participantId: string;
+  primaryWorkerId: string | null;
+  current: { id: string; name: string } | null;
+  onChanged: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const [workers, setWorkers] = useState<AssignableWorker[]>([]);
+  const [workerId, setWorkerId] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api<AssignableWorker[]>("/api/participants/assignable-workers")
+      .then(setWorkers)
+      .catch(() => setWorkers([]));
+  }, []);
+
+  async function save(next: string | null) {
+    setBusy(true);
+    try {
+      await api(`/api/participants/${participantId}/secondary-assignment`, {
+        method: "PUT",
+        body: JSON.stringify({ workerId: next }),
+      });
+      setWorkerId("");
+      onChanged(next ? "Secondary case manager set." : "Secondary case manager taken off.");
+    } catch (e) {
+      onError(e instanceof ApiError ? e.message : "Could not change the secondary case manager");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const choices = workers.filter((w) => w.id !== primaryWorkerId && w.id !== current?.id);
+
+  return (
+    <div className="nmbm-card nmbm-card--dense mt-6">
+      <h2 className="ds-section-heading">Secondary case manager</h2>
+      <p className="mt-1 text-xs text-ds-muted">Optional. Sees and works the case alongside the case manager.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+        <span className="text-ds-secondary">{current?.name ?? "None"}</span>
+        <select
+          value={workerId}
+          onChange={(e) => setWorkerId(e.target.value)}
+          className="nmbm-control nmbm-select"
+          aria-label="Secondary case manager"
+        >
+          <option value="">{current ? "Change to…" : "Choose…"}</option>
+          {choices.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.displayName}
+            </option>
+          ))}
+        </select>
+        <button
+          disabled={!workerId || busy}
+          onClick={() => save(workerId)}
+          className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
+        >
+          {current ? "Change" : "Add"}
+        </button>
+        {current && (
+          <button
+            disabled={busy}
+            onClick={() => save(null)}
+            className="nmbm-btn nmbm-btn--quiet nmbm-btn--md"
+          >
+            Take off
+          </button>
+        )}
       </div>
     </div>
   );

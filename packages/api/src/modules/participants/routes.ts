@@ -4,6 +4,7 @@ import {
   participantCreateSchema,
   intakeSchema,
   assignmentSchema,
+  secondaryAssignmentSchema,
   participantListQuerySchema,
   participantSearchSchema,
   participantDetailsUpdateSchema,
@@ -94,6 +95,19 @@ export default async function participantRoutes(fastify: FastifyInstance, opts: 
       // you can't see.
       await service.assertCanWrite(db, await resolveScope(db, request.currentUser!.id), request.params.id);
       return intake.reassign(db, request.params.id, workerId, request.currentUser!.id);
+    },
+  );
+
+  // The optional second case manager: the same permission and the same
+  // record check as reassignment, since it puts the case on somebody's
+  // caseload just the same.
+  fastify.put<{ Params: { id: string } }>(
+    "/api/participants/:id/secondary-assignment",
+    { preHandler: authorize("participants.assign") },
+    async (request) => {
+      const { workerId } = secondaryAssignmentSchema.parse(request.body);
+      await service.assertCanWrite(db, await resolveScope(db, request.currentUser!.id), request.params.id);
+      return { secondary: await intake.setSecondary(db, request.params.id, workerId, request.currentUser!.id) };
     },
   );
 
