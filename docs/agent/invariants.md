@@ -255,6 +255,27 @@ the same people (`/api/participants/assignable-workers`);
 `?for=facilitator` is everyone active, because running a class isn't
 holding a caseload.
 
+## A secondary case manager shares the work, not the responsibility
+
+Optional, one at a time, set on the record or at intake by whoever holds
+`participants.assign`, and kept in `secondary_assignments` (migration
+0028), never as a second row in `assignments` — every reader of that
+table means "the case manager" and expects one open row.
+
+- **On their caseload for seeing and writing.** `caseloadParticipantIds`
+  takes them in, so every caseload check (record, writes, review queues,
+  dashboard, reports) does too.
+- **Same bar as the case manager.** `assertCaseloadWorker`, an open
+  episode, and never the case manager themselves. Handing the case to
+  the secondary ends the secondary row in the same transaction.
+- **Not the case manager.** The client's no-contact and care plan flags
+  show on both people's Today, since both work the case, but the review
+  queue's "case manager", the report's "Assigned to" and the
+  former-worker window (R10) stay the case manager's. Closing ends the
+  secondary row too, and gives them no window afterward.
+- Ended, never deleted, with who ended it. Deactivation (U9) is refused
+  while somebody is anyone's secondary, naming the clients.
+
 ## A note's date is when the contact happened (M6)
 
 - `notes.service_date` is the day of the contact; `created_at` is when it

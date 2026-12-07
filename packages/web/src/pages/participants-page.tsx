@@ -20,9 +20,11 @@ type View = "active" | "closed";
 // them for intake and supervisors, or a front-line worker's own former
 // clients for a limited time.
 export default function ParticipantsPage({
+  meId,
   canAdmit,
   seesAllClosed,
 }: {
+  meId: string;
   canAdmit: boolean;
   seesAllClosed: boolean;
 }) {
@@ -131,6 +133,15 @@ export default function ParticipantsPage({
                 <tr key={row.id}>
                   <td>
                     <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
+                    {/* On this list because they share it, not hold it. */}
+                    {row.secondaryWorkerId === meId && (
+                      <span
+                        className="nmbm-pill nmbm-pill--muted ml-2"
+                        title={row.workerName ? `${row.workerName} is the case manager` : undefined}
+                      >
+                        Secondary
+                      </span>
+                    )}
                   </td>
                   <td className="text-ds-secondary">
                     {row.payer ? (PAYER_LABELS[row.payer] ?? row.payer) : "—"}

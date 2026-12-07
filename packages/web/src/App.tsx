@@ -101,6 +101,7 @@ function StaffApp() {
           path="/participants"
           element={
             <ParticipantsPage
+              meId={me.id}
               canAdmit={me.permissions.includes("participants.write")}
               seesAllClosed={
                 me.permissions.includes("participants.read.all") ||

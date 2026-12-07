@@ -1,9 +1,9 @@
 import type { Db } from "@nmbm/db";
-import { participants, assignments, episodes, users } from "@nmbm/db";
+import { participants, assignments, secondaryAssignments, episodes, users } from "@nmbm/db";
 import { eq, and, isNull } from "drizzle-orm";
 import type { Intake } from "@nmbm/shared";
 import { addDays, CARE_PLAN_COMPLETION_DAYS, PARTICIPANT_DETAIL_FIELDS } from "@nmbm/shared";
-import { AppError, conflict } from "../../plugins/errors.js";
+import { AppError, badRequest, conflict } from "../../plugins/errors.js";
 import { possibleDuplicates } from "./repository.js";
 import { CIN_IN_USE, isCinConflict } from "./service.js";
 import { writeAudit } from "../../plugins/audit.js";
@@ -16,6 +16,8 @@ import { assertCaseloadWorker } from "../../lib/caseload.js";
 // with nobody responsible for them.
 export async function admitParticipant(db: Db, input: Intake, actorId: string) {
   const worker = await assertCaseloadWorker(db, input.assignedWorkerId);
+  if (input.secondaryWorkerId === input.assignedWorkerId) throw badRequest(SAME_PERSON);
+  const secondary = input.secondaryWorkerId ? await assertCaseloadWorker(db, input.secondaryWorkerId) : null;
 
   // R10's returning participant belongs on their existing record, with
   // their history, not on a second one. The refusal doesn't say whose
@@ -60,6 +62,13 @@ export async function admitParticipant(db: Db, input: Intake, actorId: string) {
         workerId: input.assignedWorkerId,
         assignedById: actorId,
       });
+      if (secondary) {
+        await tx.insert(secondaryAssignments).values({
+          participantId: participant.id,
+          workerId: secondary.id,
+          assignedById: actorId,
+        });
+      }
 
       await writeAudit(tx as unknown as Db, {
         actorUserId: actorId,
@@ -68,6 +77,7 @@ export async function admitParticipant(db: Db, input: Intake, actorId: string) {
         entityId: participant.id,
         detail:
           `episode ${episode.id} opened, assigned to ${worker.displayName}` +
+          (secondary ? `, secondary case manager ${secondary.displayName}` : "") +
           (duplicates.length > 0
             ? `; admitted as a different person despite ${duplicates.length} record(s) with the same date of birth and a matching name`
             : ""),
@@ -121,10 +131,11 @@ export async function reassign(db: Db, participantId: string, workerId: string, 
   }
 
   return db.transaction(async (tx) => {
+    const now = new Date();
     if (current) {
       await tx
         .update(assignments)
-        .set({ endedAt: new Date() })
+        .set({ endedAt: now })
         .where(eq(assignments.id, current.id));
     }
     const [row] = await tx
@@ -132,16 +143,95 @@ export async function reassign(db: Db, participantId: string, workerId: string, 
       .values({ participantId, workerId, assignedById: actorId })
       .returning();
 
+    // Handing the case to its secondary promotes them: one person can't
+    // be both, and leaving the secondary row open would show them twice
+    // and keep the case "shared" with nobody else on it.
+    const promoted = await tx
+      .update(secondaryAssignments)
+      .set({ endedAt: now, endedById: actorId })
+      .where(
+        and(
+          eq(secondaryAssignments.participantId, participantId),
+          eq(secondaryAssignments.workerId, workerId),
+          isNull(secondaryAssignments.endedAt),
+        ),
+      )
+      .returning({ id: secondaryAssignments.id });
+
     await writeAudit(tx as unknown as Db, {
       actorUserId: actorId,
       action: "participant.reassigned",
       entityType: "participant",
       entityId: participantId,
-      detail: `assigned to ${worker.displayName}`,
+      detail: `assigned to ${worker.displayName}` + (promoted.length > 0 ? ", previously the secondary case manager" : ""),
     });
 
     return row;
   });
+}
+
+const SAME_PERSON = "The secondary case manager has to be somebody other than the case manager";
+
+// The optional second case manager. Same rules as the first — an open
+// case, somebody who can work it — and the same history: the row is
+// ended, never replaced, so who helped on the case stays answerable.
+// null takes the secondary off without naming another.
+export async function setSecondary(db: Db, participantId: string, workerId: string | null, actorId: string) {
+  const worker = workerId ? await assertCaseloadWorker(db, workerId) : null;
+
+  const [openEpisode] = await db
+    .select({ id: episodes.id })
+    .from(episodes)
+    .where(and(eq(episodes.participantId, participantId), eq(episodes.status, "open")));
+  if (!openEpisode) throw conflict("This record is closed — readmit the participant to assign them");
+
+  const [primary] = await db
+    .select({ workerId: assignments.workerId })
+    .from(assignments)
+    .where(and(eq(assignments.participantId, participantId), isNull(assignments.endedAt)));
+  if (workerId && primary?.workerId === workerId) throw conflict(SAME_PERSON);
+
+  const [current] = await db
+    .select({ id: secondaryAssignments.id, workerId: secondaryAssignments.workerId, name: users.displayName })
+    .from(secondaryAssignments)
+    .innerJoin(users, eq(users.id, secondaryAssignments.workerId))
+    .where(and(eq(secondaryAssignments.participantId, participantId), isNull(secondaryAssignments.endedAt)));
+  if (!current && !workerId) throw conflict("There's no secondary case manager to take off");
+  if (current && current.workerId === workerId) throw conflict("Already the secondary case manager");
+
+  try {
+    return await db.transaction(async (raw) => {
+      const tx = raw as unknown as Db;
+      if (current) {
+        await tx
+          .update(secondaryAssignments)
+          .set({ endedAt: new Date(), endedById: actorId })
+          .where(and(eq(secondaryAssignments.id, current.id), isNull(secondaryAssignments.endedAt)));
+      }
+      const [row] = worker
+        ? await tx
+            .insert(secondaryAssignments)
+            .values({ participantId, workerId: worker.id, assignedById: actorId })
+            .returning()
+        : [null];
+      await writeAudit(tx, {
+        actorUserId: actorId,
+        action: worker ? "participant.secondary_assigned" : "participant.secondary_removed",
+        entityType: "participant",
+        entityId: participantId,
+        detail: worker
+          ? `secondary case manager ${worker.displayName}` + (current ? `, replacing ${current.name}` : "")
+          : `${current!.name} is no longer the secondary case manager`,
+      });
+      return row;
+    });
+  } catch (e) {
+    // Two people choosing at once: the one-open-row index lets one win.
+    if ((e as { code?: string }).code === "23505") {
+      throw conflict("Somebody else just changed the secondary case manager. Reload and try again.");
+    }
+    throw e;
+  }
 }
 
 // Everyone active, for choosing a class facilitator: running a class

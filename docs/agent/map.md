@@ -31,13 +31,13 @@ files harder to read, not easier. The rule that is not optional runs the
 other way — a `routes.ts` never touches Drizzle.
 
 Two modules split their service layer where one file would have grown
-unwieldy: `participants/intake.ts` (admission and reassignment, both
-transactional) and `notes/review.ts` (the U6 approval chain). `admin`
+unwieldy: `participants/intake.ts` (admission, reassignment and the
+secondary case manager, all transactional) and `notes/review.ts` (the U6 approval chain). `admin`
 splits out `audit.ts` for the same reason.
 
 ## API routes
 
-176 routes across 21 modules, plus five on the auth plugin and two on the
+177 routes across 21 modules, plus five on the auth plugin and two on the
 local storage stand-in. Every route outside `PUBLIC_BY_DESIGN` carries
 an `authorize()` or `authorizeAny()` preHandler, and the permission it
 requires is named in the file. `test/routes-authorized.test.ts` reads
@@ -47,7 +47,7 @@ the source and fails on any route that has neither — see testing.md.
 |---|---|
 | `health` | `GET /api/health` — PUBLIC_BY_DESIGN, Cloud Run health check |
 | `me` | `GET /api/me` — PUBLIC_BY_DESIGN, answers "is anyone signed in?" |
-| `participants` | `GET /api/participants` (`?status=closed` for former participants — R10), `GET /api/participants/search?q=&dob=`, `GET /api/participants/:id`, `GET /api/participants/assignable-workers` (caseload workers; `?for=facilitator` for everyone active), `POST /api/participants`, `POST /api/participants/intake`, `POST /api/participants/:id/assignment`, `PATCH /api/participants/:id/details` (contact, address, insurance IDs, emergency contact) |
+| `participants` | `GET /api/participants` (`?status=closed` for former participants — R10), `GET /api/participants/search?q=&dob=`, `GET /api/participants/:id`, `GET /api/participants/assignable-workers` (caseload workers; `?for=facilitator` for everyone active), `POST /api/participants`, `POST /api/participants/intake`, `POST /api/participants/:id/assignment`, `PUT /api/participants/:id/secondary-assignment` (`{ workerId }`, or `null` to take them off), `PATCH /api/participants/:id/details` (contact, address, insurance IDs, emergency contact) |
 | `episodes` | `POST /api/episodes` (readmission — see invariants, R10), `POST /api/episodes/:id/close`, `POST /api/episodes/:id/disenrollment-letter` |
 | `notes` | `POST /api/notes`, `PATCH /api/notes/:id`, `GET /api/notes/awaiting-review`, `GET /api/notes/returned`, `POST /api/notes/:id/approve`, `POST /api/notes/:id/return` |
 | `care-plans` | `POST /api/care-plans`, `PATCH /api/care-plans/:id` (the plan's text: the overall picture), `POST /api/care-plans/:id/submit`, `GET /api/care-plans/awaiting-review`, `POST /api/care-plans/:id/approve`, `POST /api/care-plans/:id/return`. Goals (`goals.ts`, all `care_plans.write` and the client on the caller's caseload): `POST /api/care-plans/:id/goals`, `PATCH /api/care-plan-goals/:id`, `…/close` (with an outcome), `…/reopen`, `…/void`; read through `GET /api/participants/:id` (`goals`, the current stay's plan) |
@@ -116,7 +116,7 @@ first is behind the session check.
 | — | `holding-pages.tsx` | Shown instead of the app: signed in with no role yet, or the server can't be reached |
 | `/` | `dashboard-page.tsx` | What needs attention: care plan clocks, the no-contact ladder, notes awaiting review, referrals with no outcome. Cards in a row-aligned grid (`.ds-today`), most urgent first, five rows each until "View all", an empty card kept in place; "Need attention" jumps to the first card with work in it |
 | `/participants` | `participants-page.tsx` | Caseload list, scoped server-side; a Closed tab (everything, for intake and supervisors) or Recently closed (a worker's own former clients, with the date access ends) |
-| `/participants/new` | `intake-page.tsx` | Admission — record, episode and assignment in one act, with optional contact, address, insurance and emergency contact |
+| `/participants/new` | `intake-page.tsx` | Admission — record, episode and assignment (and an optional secondary case manager) in one act, with optional contact, address, insurance and emergency contact |
 | `/participants/:id` | `participant-detail-page.tsx` | The record, in tabs (`?tab=` care-plan, housing, forms, referrals, case; Overview by default): flags, details (edit with `participants.update`), notes with their date of service, care plan, housing, consents, forms and assessments, documents, referrals, episode history; on a closed record, readmission |
 | `/assessments/:id` | `assessment-page.tsx` | Filling in a form (saves as you go, follow-ups appear as earlier answers are given), or reading and printing a completed one |
 | `/participants/:id/export` | `record-export-page.tsx` | Choose a purpose, then the whole record laid out for print / PDF, plus a data download |
@@ -184,12 +184,12 @@ module layout. `enums.ts` wraps `as const` arrays from `@nmbm/shared` in
 `pgEnum`, so an enum is declared once and used in both places — same
 convention as the WSL system this was adapted from.
 
-51 tables and one view:
+52 tables and one view:
 
 | File | Tables |
 |---|---|
 | `users.ts` | `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `role_permission_overrides`, `audit_log` |
-| `participants.ts` | `participants`, `assignments` |
+| `participants.ts` | `participants`, `assignments`, `secondary_assignments` |
 | `episodes.ts` | `episodes` |
 | `notes.ts` | `notes` |
 | `care-plans.ts` | `care_plans`, `care_plan_goals` (closed with an outcome or voided, never deleted; past target date derived) |
@@ -237,6 +237,7 @@ in order in `meta/_journal.json`:
 | `0023_housing_bed_types` | `housing_bed_type` enum; `housing_beds.bed_type` (existing beds interim), and `housing_stays.bed_type` kept as placed, nullable for rows the previous release writes during a deploy |
 | `0025_partner_referral_links` | `partner_referral_links`; on `incoming_referrals`, the link, an address, a plan named in words, the needs ticked (as they read) and written, when consent was confirmed (required for a link referral), and `recorded_by_id` nullable (a referral needs a recorder or a link); `partner_referral_needs` as a list key |
 | `0026_assessment_kiosk` | `assessment_kiosk_sessions` (one open per form, unused codes unique) and `kiosk_code_misses` |
+| `0028_secondary_case_manager` | `secondary_assignments`: an optional second case manager, one open per client |
 | `0029_care_plan_goals` | `care_plan_goals` and its outcome enum (closing and voiding each all-or-nothing); `notes.goal_id`, optional; `care_plan_goal_categories` as a list key. Its journal `when` follows 0028 (secondary case manager) |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
