@@ -1,4 +1,5 @@
 import { PageLoading } from "../components/page-loading.js";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -114,10 +115,8 @@ export default function CohortPage({ me }: { me: Me }) {
 
   return (
     <div>
-      <Link to="/programs" className="text-sm text-ds-muted underline-offset-2 hover:underline">
-        ← Programs
-      </Link>
-      <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+      <Breadcrumbs trail={[{ label: "Programs", to: "/programs" }, { label: data.cohort.name }]} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">{data.cohort.name}</h1>
           <p className="mt-1 text-sm text-ds-muted">

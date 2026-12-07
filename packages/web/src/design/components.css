@@ -668,3 +668,38 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 .ds-tag--none { border-style: dashed; border-color: var(--border-control); background: none; color: var(--ink-muted); font-weight: 500; }
 .ds-tag__count { font-weight: 500; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
 [data-theme="high-contrast"] .ds-tag { border-color: currentColor; }
+
+/* Breadcrumbs (components/breadcrumbs.tsx): small, muted, above the page
+   heading. The last crumb is the page itself, so it isn't a link, and it
+   gives way first when the line runs out of room. Not printed: on paper
+   the trail leads nowhere. */
+.ds-crumbs { margin-bottom: var(--space-2); font-size: 0.8125rem; color: var(--ink-muted); }
+.ds-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) 0; margin: 0; padding: 0; list-style: none; }
+.ds-crumbs li { display: inline-flex; align-items: center; min-width: 0; }
+.ds-crumbs li + li::before { content: "/"; margin: 0 var(--space-2); color: var(--border-control); }
+.ds-crumbs a { color: var(--ink-secondary); text-decoration: none; border-radius: var(--radius-sm); }
+.ds-crumbs a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.ds-crumbs a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ds-crumbs [aria-current="page"] { max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); }
+@media print { .ds-crumbs { display: none; } }
+
+/* A note in the record's contact history: a row that opens the note's own
+   page. Two lines at most of a plain note; a clinical note shows its
+   summary line. The whole row is the link, so it is one Tab stop. */
+.ds-contact-row { display: block; padding: var(--space-3) var(--space-4); color: inherit; text-decoration: none; font-size: 0.875rem; }
+.ds-contact-row:hover { background: var(--surface-subtle); }
+.ds-contact-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; border-radius: var(--radius-lg); }
+.ds-contact-row__top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.ds-contact-row__text { flex: 1 1 16rem; min-width: 0; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* A note on its own page: the note in a readable measure, its particulars
+   beside it where there is room and above it where there isn't. */
+.ds-note-page { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
+@media (min-width: 1024px) { .ds-note-page { grid-template-columns: minmax(0, 46rem) minmax(15rem, 20rem); align-items: start; } }
+.ds-note-page__facts { display: grid; gap: var(--space-3); margin: 0; font-size: 0.875rem; }
+.ds-note-page__facts dt { font-size: 0.75rem; color: var(--ink-muted); }
+.ds-note-page__facts dd { margin: 2px 0 0; color: var(--ink); }
+@media print {
+  .ds-note-page { display: block; }
+  .ds-note-page__actions { display: none; }
+}

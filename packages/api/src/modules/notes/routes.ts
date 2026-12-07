@@ -2,10 +2,10 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
 import { z } from "zod";
 import { noteCreateSchema, noteReviseSchema } from "@nmbm/shared";
-import { authorize, authorizeAny, getPermissions } from "../../plugins/authorize.js";
+import { authorize, authorizeAny, getPermissions, CAN_READ_PARTICIPANTS } from "../../plugins/authorize.js";
 import { resolveScope, canSeeParticipant, visibleParticipantIds } from "../../lib/caseload.js";
 import { notFound } from "../../plugins/errors.js";
-import { assertCanWrite } from "../participants/service.js";
+import { assertCanWrite, getNote } from "../participants/service.js";
 import * as service from "./service.js";
 import * as review from "./review.js";
 
@@ -35,6 +35,14 @@ export default async function noteRoutes(fastify: FastifyInstance, opts: { db: D
     "/api/notes/returned",
     { preHandler: authorize("notes.write") },
     async (request) => review.listReturnedToAuthor(db, request.currentUser!.id),
+  );
+
+  // One note, for its own page. Reading a note is reading the record it's
+  // on, so it takes what the record takes, and the same caseload check.
+  fastify.get<{ Params: { id: string } }>(
+    "/api/notes/:id",
+    { preHandler: authorizeAny(CAN_READ_PARTICIPANTS) },
+    async (request) => getNote(db, await resolveScope(db, request.currentUser!.id), request.params.id),
   );
 
   fastify.patch<{ Params: { id: string } }>(

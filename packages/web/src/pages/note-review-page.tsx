@@ -1,4 +1,5 @@
 import { PageLoading } from "../components/page-loading.js";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -151,10 +152,8 @@ export function CaseManagerNotesPage() {
 
   return (
     <div>
-      <Link to="/notes/review" className="ds-link text-sm">
-        ← All case managers
-      </Link>
-      <h1 className="ds-display mt-2">{heading}</h1>
+      <Breadcrumbs trail={[{ label: "Notes awaiting review", to: "/notes/review" }, { label: heading }]} />
+      <h1 className="ds-display">{heading}</h1>
       <p className="mt-1 text-sm text-ds-muted">
         {theirs.length === 0
           ? "Nothing waiting for review here."
@@ -331,6 +330,11 @@ function NoteDialog({
                 {client}
               </Link>
             </h2>
+            {/* The queue's dialog is for deciding; the note's page is for
+                reading at length, or sending to someone else. */}
+            <Link to={`/notes/${note.id}`} className="ds-link text-xs">
+              Open the note's page
+            </Link>
           </div>
           <button type="button" className="ds-side__button" onClick={() => dialog.current?.close()}>
             <NavIcon name="close" />

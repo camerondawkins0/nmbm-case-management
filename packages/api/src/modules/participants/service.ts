@@ -181,3 +181,33 @@ export async function searchParticipants(db: Db, caller: CallerScope, input: Par
     .filter((c) => visible.has(c.id) || (caller.canReadClosed && !c.active && c.lastEndDate !== null))
     .map((c) => (visible.has(c.id) ? c : { ...c, workerName: null }));
 }
+
+// One note on its own page. A note on a record the caller can't see
+// answers exactly as a note that doesn't exist, for the same reason the
+// record does. Who the note is about comes with it, for the page's
+// heading and its way back; the current stay's goals come with it so its
+// author can revise it there.
+export async function getNote(db: Db, caller: CallerScope, noteId: string) {
+  const note = await repository.findNote(db, noteId);
+  if (!note || !(await canSeeParticipant(db, caller, note.participantId))) throw notFound("Note not found");
+  const participantId = note.participantId;
+  const row = await repository.findById(db, participantId);
+  if (!row) throw notFound("Note not found");
+  const [canWrite, goals] = await Promise.all([
+    canWriteParticipant(db, caller, participantId),
+    row.carePlanId ? goalService.listForPlan(db, row.carePlanId) : Promise.resolve([]),
+  ]);
+  return {
+    ...note,
+    participant: {
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      dateOfBirth: row.dateOfBirth,
+      episodeId: row.episodeId,
+      episodeStatus: row.episodeStatus,
+      canWrite,
+    },
+    goals,
+  };
+}

@@ -37,7 +37,7 @@ splits out `audit.ts` for the same reason.
 
 ## API routes
 
-177 routes across 21 modules, plus five on the auth plugin and two on the
+178 routes across 21 modules, plus five on the auth plugin and two on the
 local storage stand-in. Every route outside `PUBLIC_BY_DESIGN` carries
 an `authorize()` or `authorizeAny()` preHandler, and the permission it
 requires is named in the file. `test/routes-authorized.test.ts` reads
@@ -49,7 +49,7 @@ the source and fails on any route that has neither — see testing.md.
 | `me` | `GET /api/me` — PUBLIC_BY_DESIGN, answers "is anyone signed in?" |
 | `participants` | `GET /api/participants` (`?status=closed` for former participants — R10), `GET /api/participants/search?q=&dob=`, `GET /api/participants/:id`, `GET /api/participants/assignable-workers` (caseload workers; `?for=facilitator` for everyone active), `POST /api/participants`, `POST /api/participants/intake`, `POST /api/participants/:id/assignment`, `PUT /api/participants/:id/secondary-assignment` (`{ workerId }`, or `null` to take them off), `PATCH /api/participants/:id/details` (contact, address, insurance IDs, emergency contact) |
 | `episodes` | `POST /api/episodes` (readmission — see invariants, R10), `POST /api/episodes/:id/close`, `POST /api/episodes/:id/disenrollment-letter` |
-| `notes` | `POST /api/notes`, `PATCH /api/notes/:id`, `GET /api/notes/awaiting-review`, `GET /api/notes/returned`, `POST /api/notes/:id/approve`, `POST /api/notes/:id/return` |
+| `notes` | `POST /api/notes`, `GET /api/notes/:id` (one note for its page: the record's read permission and caseload check, with who it's about and the current goals), `PATCH /api/notes/:id`, `GET /api/notes/awaiting-review`, `GET /api/notes/returned`, `POST /api/notes/:id/approve`, `POST /api/notes/:id/return` |
 | `care-plans` | `POST /api/care-plans`, `PATCH /api/care-plans/:id` (the plan's text: the overall picture), `POST /api/care-plans/:id/submit`, `GET /api/care-plans/awaiting-review`, `POST /api/care-plans/:id/approve`, `POST /api/care-plans/:id/return`. Goals (`goals.ts`, all `care_plans.write` and the client on the caller's caseload): `POST /api/care-plans/:id/goals`, `PATCH /api/care-plan-goals/:id`, `…/close` (with an outcome), `…/reopen`, `…/void`; read through `GET /api/participants/:id` (`goals`, the current stay's plan) |
 | `consents` | `POST /api/consents`, `POST /api/consents/:id/revoke` |
 | `referrals` | `POST /api/referrals`, `POST /api/referrals/:id/outcome` |
@@ -122,6 +122,8 @@ first is behind the session check.
 | `/participants/:id/export` | `record-export-page.tsx` | Choose a purpose, then the whole record laid out for print / PDF, plus a data download |
 | `/referrals-in` | `incoming-referrals-page.tsx` | Intake's queue of people referred to NMBM: to deal with, referrer still to be told, all |
 | `/referrals-in/:id` | `incoming-referral-page.tsx` | One referral: notes, matching records, admit / readmit / add to current stay / close, referrer told |
+| `/notes/:id` | `note-page.tsx` | One note on its own page: a clinical note section by section, a plain one in full, its particulars beside it, print; the author revises a returned note here. The record's contact history is a row per note that opens it |
+| `/participants/:id/notes/new` | `new-note-page.tsx` | Writing a session note (SOAP, DAP, GIRP): the record's "Log a contact attempt" box hands over to here when a clinical form is chosen, carrying the date, service and goal in the address; saved, it opens the note's page |
 | `/notes/review` | `note-review-page.tsx` | The U6 queue: each case manager with notes awaiting approval, how many, and the oldest (closed cases last) |
 | `/notes/review/:caseManagerId` | `note-review-page.tsx` (`CaseManagerNotesPage`) | One case manager's notes (`none` for closed cases), a row each; a row opens the note in a dialog to approve or return (the reason box appears on Return), and the dialog moves on to the next note after each decision |
 | `/care-plans/review` | `care-plan-review-page.tsx` | The same, for care plans |
@@ -155,9 +157,15 @@ long list, and a button for the rest), `dates.tsx`
 `lib/rules.ts`), and the five sections the participant record composes
 — `care-plan-section.tsx` (with `care-plan-goals.tsx`: the goals, their category tags, close, reopen and void), `consents-section.tsx`,
 `assessments-section.tsx`, `documents-section.tsx`, `referrals-section.tsx`.
-`clinical-note.tsx` is the SOAP, DAP and GIRP form on "Log a contact
-attempt" and the note read back in section order (record, review dialog,
-export).
+`clinical-note.tsx` is the SOAP, DAP and GIRP form and the note read
+back in section order (note page, review dialog, export). `note-form.tsx`
+is "Log a contact attempt" (the record) and the new-note page's form.
+`breadcrumbs.tsx` is the trail above a page that sits under another
+(a record, a note, a form being filled, export, intake, a referral, a
+cohort and its participation records, a case manager's review queue, a
+form being built); top-level pages have none. `app-shell.tsx`'s `UNDER`
+keeps the nav lit for pages outside their area's address (a note under
+Clients, a cohort under Programs).
 `housing-section.tsx` is the record's Housing section (situation,
 authorizations, work log, home, deposits) and `money()`, the one place a
 money string is formatted for display. `client-details.tsx` is the details boxes, shared by intake and the

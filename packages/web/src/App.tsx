@@ -28,6 +28,8 @@ import KioskPage from "./pages/kiosk-page.js";
 import IncomingReferralsPage from "./pages/incoming-referrals-page.js";
 import IncomingReferralPage from "./pages/incoming-referral-page.js";
 import RecordExportPage from "./pages/record-export-page.js";
+import NotePage from "./pages/note-page.js";
+import NewNotePage from "./pages/new-note-page.js";
 import PermissionsPage from "./pages/admin/permissions-page.js";
 import PartnerLinksPage from "./pages/admin/partner-links-page.js";
 import PartnerReferralPage from "./pages/partner-referral-page.js";
@@ -113,11 +115,13 @@ function StaffApp() {
         <Route path="/participants/new" element={<IntakePage />} />
         <Route path="/participants/:id" element={<ParticipantDetailPage me={me} />} />
         <Route path="/participants/:id/export" element={<RecordExportPage />} />
+        <Route path="/participants/:id/notes/new" element={<NewNotePage me={me} />} />
         <Route path="/referrals-in" element={<IncomingReferralsPage />} />
         <Route path="/referrals-in/:id" element={<IncomingReferralPage />} />
         <Route path="/care-plans/review" element={<CarePlanReviewPage />} />
         <Route path="/notes/review" element={<NoteReviewPage />} />
         <Route path="/notes/review/:caseManagerId" element={<CaseManagerNotesPage />} />
+        <Route path="/notes/:id" element={<NotePage me={me} />} />
         <Route path="/programs" element={<ProgramsPage me={me} />} />
         <Route path="/cohorts/:id" element={<CohortPage me={me} />} />
         <Route path="/enrollments/:id/participation" element={<ParticipationRecordPage />} />

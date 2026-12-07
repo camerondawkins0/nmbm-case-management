@@ -143,43 +143,57 @@ export async function findById(db: Db, id: string) {
   return row;
 }
 
-export async function listNotes(db: Db, participantId: string) {
+// A note as the record lists it and as its own page shows it: one shape
+// for both, so the page never reads something the list doesn't.
+const noteSelection = {
+  id: notes.id,
+  participantId: notes.participantId,
+  contactResult: notes.contactResult,
+  serviceDate: notes.serviceDate,
+  // Named through the item, so a renamed service reads with its new
+  // name; a retired one still names what it named.
+  serviceId: notes.serviceId,
+  serviceName: configListItems.label,
+  // The goal it was for, by name, with its category's name: a goal on
+  // an earlier stay's plan still reads on that stay's notes.
+  goalId: notes.goalId,
+  goalTitle: carePlanGoals.title,
+  goalCategoryName: sql<string | null>`(select c.label from "config_list_items" c where c.id = "care_plan_goals"."category_id")`,
+  body: notes.body,
+  // A clinical note (SOAP, DAP, GIRP) is shown section by section from
+  // its content; `body` is the same note as text.
+  clinicalForm: notes.clinicalForm,
+  clinicalContent: notes.clinicalContent,
+  templateName: sql<string | null>`(select t.name from "note_templates" t where t.id = "notes"."template_id")`,
+  createdAt: notes.createdAt,
+  clinicalReview: notes.clinicalReview,
+  authorClinical: notes.authorClinical,
+  authorName: users.displayName,
+  authorId: notes.authorId,
+  episodeId: notes.episodeId,
+  status: notes.status,
+  reviewNote: notes.reviewNote,
+  approvedAt: notes.approvedAt,
+};
+
+function noteQuery(db: Db) {
   return db
-    .select({
-      id: notes.id,
-      contactResult: notes.contactResult,
-      serviceDate: notes.serviceDate,
-      // Named through the item, so a renamed service reads with its new
-      // name; a retired one still names what it named.
-      serviceId: notes.serviceId,
-      serviceName: configListItems.label,
-      // The goal it was for, by name, with its category's name: a goal on
-      // an earlier stay's plan still reads on that stay's notes.
-      goalId: notes.goalId,
-      goalTitle: carePlanGoals.title,
-      goalCategoryName: sql<string | null>`(select c.label from "config_list_items" c where c.id = "care_plan_goals"."category_id")`,
-      body: notes.body,
-      // A clinical note (SOAP, DAP, GIRP) is shown section by section from
-      // its content; `body` is the same note as text.
-      clinicalForm: notes.clinicalForm,
-      clinicalContent: notes.clinicalContent,
-      templateName: sql<string | null>`(select t.name from "note_templates" t where t.id = "notes"."template_id")`,
-      createdAt: notes.createdAt,
-      clinicalReview: notes.clinicalReview,
-      authorClinical: notes.authorClinical,
-      authorName: users.displayName,
-      authorId: notes.authorId,
-      episodeId: notes.episodeId,
-      status: notes.status,
-      reviewNote: notes.reviewNote,
-      approvedAt: notes.approvedAt,
-    })
+    .select(noteSelection)
     .from(notes)
     .innerJoin(users, eq(users.id, notes.authorId))
     .leftJoin(configListItems, eq(configListItems.id, notes.serviceId))
-    .leftJoin(carePlanGoals, eq(carePlanGoals.id, notes.goalId))
+    .leftJoin(carePlanGoals, eq(carePlanGoals.id, notes.goalId));
+}
+
+export async function listNotes(db: Db, participantId: string) {
+  return noteQuery(db)
     .where(eq(notes.participantId, participantId))
     .orderBy(desc(notes.serviceDate), desc(notes.createdAt));
+}
+
+export async function findNote(db: Db, id: string) {
+  const [row] = await noteQuery(db).where(eq(notes.id, id));
+  return row;
 }
 
 // Contact, address, emergency contact and insurance IDs: on the record,
@@ -296,3 +310,4 @@ export async function possibleDuplicates(db: Db, first: string, last: string, do
       ),
     );
 }
+
