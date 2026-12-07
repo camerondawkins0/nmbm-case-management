@@ -1,12 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
 import { z } from "zod";
-import { carePlanCreateSchema, carePlanReviewSchema } from "@nmbm/shared";
+import { carePlanCreateSchema, carePlanReviewSchema, goalCloseSchema, goalCreateSchema, goalUpdateSchema, goalVoidSchema } from "@nmbm/shared";
 import { authorize } from "../../plugins/authorize.js";
 import { resolveScope, keepVisible, visibleParticipantIds } from "../../lib/caseload.js";
 import { assertCanSee, assertCanWrite } from "../participants/service.js";
 import * as service from "./service.js";
 import * as repository from "./repository.js";
+import * as goals from "./goals.js";
 import { notFound } from "../../plugins/errors.js";
 
 const goalsSchema = z.object({ goals: z.string().min(1) });
@@ -86,6 +87,65 @@ export default async function carePlanRoutes(fastify: FastifyInstance, opts: { d
       const input = carePlanReviewSchema.parse(request.body);
       await assertPlanReviewable(request.currentUser!.id, request.params.id);
       return service.returnForRevision(db, request.params.id, input, request.currentUser!.id);
+    },
+  );
+
+  // --- Goals under the plan. Writing them is writing the plan: the same
+  // permission, and the client on the caller's caseload now.
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/care-plans/:id/goals",
+    { preHandler: authorize("care_plans.write") },
+    async (request, reply) => {
+      const input = goalCreateSchema.parse(request.body);
+      await assertPlanWritable(request.currentUser!.id, request.params.id);
+      const goal = await goals.addGoal(db, request.params.id, input, request.currentUser!.id);
+      reply.code(201);
+      return goal;
+    },
+  );
+
+  async function assertGoalWritable(userId: string, goalId: string) {
+    const { participantId } = await goals.findGoal(db, goalId);
+    await assertCanWrite(db, await resolveScope(db, userId), participantId, "Goal");
+  }
+
+  fastify.patch<{ Params: { id: string } }>(
+    "/api/care-plan-goals/:id",
+    { preHandler: authorize("care_plans.write") },
+    async (request) => {
+      const input = goalUpdateSchema.parse(request.body);
+      await assertGoalWritable(request.currentUser!.id, request.params.id);
+      return goals.updateGoal(db, request.params.id, input, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/care-plan-goals/:id/close",
+    { preHandler: authorize("care_plans.write") },
+    async (request) => {
+      const input = goalCloseSchema.parse(request.body);
+      await assertGoalWritable(request.currentUser!.id, request.params.id);
+      return goals.closeGoal(db, request.params.id, input, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/care-plan-goals/:id/reopen",
+    { preHandler: authorize("care_plans.write") },
+    async (request) => {
+      await assertGoalWritable(request.currentUser!.id, request.params.id);
+      return goals.reopenGoal(db, request.params.id, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/care-plan-goals/:id/void",
+    { preHandler: authorize("care_plans.write") },
+    async (request) => {
+      const input = goalVoidSchema.parse(request.body);
+      await assertGoalWritable(request.currentUser!.id, request.params.id);
+      return goals.voidGoal(db, request.params.id, input, request.currentUser!.id);
     },
   );
 }

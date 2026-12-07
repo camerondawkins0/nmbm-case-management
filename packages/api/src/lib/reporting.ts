@@ -41,6 +41,7 @@ import {
   type ReportRequest,
   type ReportResult,
   type ReportSubjectInfo,
+  GOAL_OUTCOME_LABELS,
 } from "@nmbm/shared";
 import { badRequest, forbidden } from "../plugins/errors.js";
 
@@ -221,7 +222,8 @@ const SUBJECTS: Record<string, Subject> = {
     group: "Case work",
     description: "One row per note: the date, whether contact was made, the service, and its review. Never the note's text.",
     from: `notes n JOIN participants p ON p.id = n.participant_id
-           LEFT JOIN config_list_items svc ON svc.id = n.service_id`,
+           LEFT JOIN config_list_items svc ON svc.id = n.service_id
+           LEFT JOIN care_plan_goals g ON g.id = n.goal_id`,
     date: { sql: "n.service_date", label: "Date of service" },
     scopedToClients: true,
     columns: {
@@ -232,6 +234,9 @@ const SUBJECTS: Record<string, Subject> = {
         ...labelled("n.contact_result", sentenceCase(CONTACT_RESULTS, { contacted: "Contact made", no_contact: "No contact" })),
       },
       service: { label: "Service", sql: "svc.label", type: "text" },
+      goal_category: { label: "Goal category", sql: "(SELECT c.label FROM config_list_items c WHERE c.id = g.category_id)", type: "text" },
+      // Typed by a worker, about the client.
+      goal: { label: "Goal", sql: "g.title", type: "text", identified: true },
       review_status: {
         label: "Review",
         ...labelled("n.status", sentenceCase(NOTE_STATUSES, { pending_review: "Awaiting review", needs_revision: "Returned" })),
@@ -258,9 +263,45 @@ const SUBJECTS: Record<string, Subject> = {
       approved_on: { label: "Approved", sql: localDate("cp.approved_at"), type: "date" },
       approved_by: { label: "Approved by", sql: staffName("cp.approved_by_id"), type: "text" },
       next_review_due: { label: "Next review due", sql: "cp.next_review_due", type: "date" },
-      goals: { label: "Goals", sql: "cp.goals", type: "text", identified: true },
+      // The plan's own text: the overall picture of what the client needs.
+      goals: { label: "Overall plan", sql: "cp.goals", type: "text", identified: true },
+      open_goals: {
+        label: "Open goals",
+        sql: "(SELECT count(*)::int FROM care_plan_goals g WHERE g.care_plan_id = cp.id AND g.voided_at IS NULL AND g.outcome IS NULL)",
+        type: "number",
+      },
     },
     defaultColumns: ["client_ref", "status", "started_on", "approved_on", "next_review_due"],
+  },
+
+  care_plan_goals: {
+    label: "Care plan goals",
+    group: "Case work",
+    description: "One row per goal on a care plan: its category, whether it's still open or how it ended, and how many notes were for it.",
+    from: `care_plan_goals g JOIN care_plans cp ON cp.id = g.care_plan_id
+           JOIN participants p ON p.id = cp.participant_id
+           LEFT JOIN config_list_items cat ON cat.id = g.category_id`,
+    where: "g.voided_at IS NULL",
+    date: { sql: localDate("g.created_at"), label: "Added" },
+    scopedToClients: true,
+    columns: {
+      ...CLIENT,
+      category: { label: "Category", sql: "cat.label", type: "text" },
+      // Typed by a worker, about the client.
+      title: { label: "Goal", sql: "g.title", type: "text", identified: true },
+      status: {
+        label: "Status",
+        ...labelled("COALESCE(g.outcome::text, 'open')", { open: "Open", ...GOAL_OUTCOME_LABELS }),
+      },
+      added_on: { label: "Added", sql: localDate("g.created_at"), type: "date" },
+      target_date: { label: "Target date", sql: "g.target_date", type: "date" },
+      // Derived from today, like the screen: never a stored flag.
+      past_target: { label: "Past target date", sql: yes("g.outcome IS NULL AND g.target_date < :today"), type: "boolean" },
+      closed_on: { label: "Closed", sql: "g.closed_on", type: "date" },
+      notes: { label: "Notes for it", sql: "(SELECT count(*)::int FROM notes n WHERE n.goal_id = g.id)", type: "number" },
+      added_by: { label: "Added by", sql: staffName("g.created_by_id"), type: "text" },
+    },
+    defaultColumns: ["client_ref", "category", "status", "added_on", "target_date", "notes"],
   },
 
   referrals_out: {

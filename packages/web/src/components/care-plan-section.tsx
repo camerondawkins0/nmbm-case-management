@@ -4,6 +4,7 @@ import { can } from "../lib/use-me.js";
 import type { Me, ParticipantDetail } from "../lib/types.js";
 import { Pill } from "./flags.js";
 import { DateText } from "./dates.js";
+import { CarePlanGoals } from "./care-plan-goals.js";
 
 // The other half of M9. The home screen has been able to say "no care
 // plan, 5 days left" since the dashboard existed; this is where a CHW
@@ -84,8 +85,12 @@ export function CarePlanSection({
         </p>
       )}
 
-      {!writable && !locked && (
-        <p className="mt-3 whitespace-pre-wrap text-sm text-ds-secondary">
+      {/* The plan's own text is the overall picture; the goals below are
+          the specific things being worked on under it. */}
+      <h3 className="nmbm-label mt-4">Overall plan</h3>
+
+      {(!writable || locked) && (
+        <p className="mt-1 whitespace-pre-wrap text-sm text-ds-secondary">
           {record.carePlanGoals ??
             (record.episodeStatus === "open"
               ? "No care plan written yet."
@@ -99,8 +104,9 @@ export function CarePlanSection({
             value={goals}
             onChange={(e) => setGoals(e.target.value)}
             rows={5}
-            placeholder="Goals for this participant — what you're working on, and how you'll know it worked."
-            className="nmbm-control nmbm-textarea mt-3 w-full"
+            aria-label="Overall plan"
+            placeholder="What this client needs, overall. Add the specific goals below once the plan is created."
+            className="nmbm-control nmbm-textarea mt-1 w-full"
           />
           <div className="mt-2 flex flex-wrap gap-2">
             {carePlan.missing ? (
@@ -159,6 +165,16 @@ export function CarePlanSection({
             )}
           </div>
         </>
+      )}
+
+      {record.carePlanId && (
+        <CarePlanGoals
+          carePlanId={record.carePlanId}
+          goals={record.goals}
+          notes={record.notes}
+          editable={writable && !locked && record.canWrite}
+          onChanged={onChanged}
+        />
       )}
     </section>
   );

@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0027`.
+Where things are. Current as of migration `0029`.
 
 ## Packages
 
@@ -37,7 +37,7 @@ splits out `audit.ts` for the same reason.
 
 ## API routes
 
-171 routes across 21 modules, plus five on the auth plugin and two on the
+176 routes across 21 modules, plus five on the auth plugin and two on the
 local storage stand-in. Every route outside `PUBLIC_BY_DESIGN` carries
 an `authorize()` or `authorizeAny()` preHandler, and the permission it
 requires is named in the file. `test/routes-authorized.test.ts` reads
@@ -50,7 +50,7 @@ the source and fails on any route that has neither — see testing.md.
 | `participants` | `GET /api/participants` (`?status=closed` for former participants — R10), `GET /api/participants/search?q=&dob=`, `GET /api/participants/:id`, `GET /api/participants/assignable-workers` (caseload workers; `?for=facilitator` for everyone active), `POST /api/participants`, `POST /api/participants/intake`, `POST /api/participants/:id/assignment`, `PATCH /api/participants/:id/details` (contact, address, insurance IDs, emergency contact) |
 | `episodes` | `POST /api/episodes` (readmission — see invariants, R10), `POST /api/episodes/:id/close`, `POST /api/episodes/:id/disenrollment-letter` |
 | `notes` | `POST /api/notes`, `PATCH /api/notes/:id`, `GET /api/notes/awaiting-review`, `GET /api/notes/returned`, `POST /api/notes/:id/approve`, `POST /api/notes/:id/return` |
-| `care-plans` | `POST /api/care-plans`, `PATCH /api/care-plans/:id`, `POST /api/care-plans/:id/submit`, `GET /api/care-plans/awaiting-review`, `POST /api/care-plans/:id/approve`, `POST /api/care-plans/:id/return` |
+| `care-plans` | `POST /api/care-plans`, `PATCH /api/care-plans/:id` (the plan's text: the overall picture), `POST /api/care-plans/:id/submit`, `GET /api/care-plans/awaiting-review`, `POST /api/care-plans/:id/approve`, `POST /api/care-plans/:id/return`. Goals (`goals.ts`, all `care_plans.write` and the client on the caller's caseload): `POST /api/care-plans/:id/goals`, `PATCH /api/care-plan-goals/:id`, `…/close` (with an outcome), `…/reopen`, `…/void`; read through `GET /api/participants/:id` (`goals`, the current stay's plan) |
 | `consents` | `POST /api/consents`, `POST /api/consents/:id/revoke` |
 | `referrals` | `POST /api/referrals`, `POST /api/referrals/:id/outcome` |
 | `programs` | `GET /api/programs`, `POST /api/programs`, `POST /api/cohorts`, `GET /api/cohorts/:id`, `POST /api/cohorts/:id/status` (start, complete, cancel, reopen), `PATCH /api/programs/:id`, `PATCH /api/cohorts/:id`, `POST /api/cohorts/:id/sessions`, `POST /api/cohorts/:id/enrollments`, `POST /api/enrollments/:id/withdraw`, `POST /api/sessions/:id/attendance`, `GET /api/enrollments/:id/participation` |
@@ -62,7 +62,7 @@ the source and fails on any route that has neither — see testing.md.
 | `follow-ups` | `GET /api/follow-ups` (QA's queue), `POST /api/follow-ups` (record a call), `GET /api/follow-ups/re-enrollment-requests` |
 | `dashboard` | `GET /api/dashboard` |
 | `reports` | `GET /api/reports/subjects` (the catalog, as the caller may use it), `POST /api/reports/run` (on screen, first 500 rows), `POST /api/reports/export` (CSV, audited). Saved: `GET /api/saved-reports` (own and shared), `POST /api/saved-reports`, `PATCH /api/saved-reports/:id` (owner only), `POST /api/saved-reports/:id/retire`, `POST /api/saved-reports/:id/run`, `POST /api/saved-reports/:id/export`. The catalog itself is `lib/reporting.ts` |
-| `config` | The lists other pages offer, kept by the administrator (`CONFIG_LISTS` in `@nmbm/shared`: note services, referral services, partner agencies, consent forms, the four interim housing lists, and the needs a partner can tick on a referral link — exit outcomes carry `exit_counts`, what each counts as in the figures) and note templates. Read: `GET /api/config/lists` (any form-filler, and `housing.beds.manage`), `GET /api/note-templates` (note writers). Admin (`admin.settings.manage`): `GET /api/admin/config`, `POST /api/admin/config/lists/:list/items`, `PUT /api/admin/config/lists/:list/order`, `PATCH /api/admin/config/items/:id`, `POST /api/admin/config/items/:id/retire`, `…/restore`; templates `POST /api/admin/note-templates`, `PUT /api/admin/note-templates/order`, `PATCH /api/admin/note-templates/:id`, `…/retire`, `…/restore` |
+| `config` | The lists other pages offer, kept by the administrator (`CONFIG_LISTS` in `@nmbm/shared`: note services, care plan goal categories, referral services, partner agencies, consent forms, the four interim housing lists, and the needs a partner can tick on a referral link — exit outcomes carry `exit_counts`, what each counts as in the figures) and note templates. Read: `GET /api/config/lists` (any form-filler, and `housing.beds.manage`), `GET /api/note-templates` (note writers). Admin (`admin.settings.manage`): `GET /api/admin/config`, `POST /api/admin/config/lists/:list/items`, `PUT /api/admin/config/lists/:list/order`, `PATCH /api/admin/config/items/:id`, `POST /api/admin/config/items/:id/retire`, `…/restore`; templates `POST /api/admin/note-templates`, `PUT /api/admin/note-templates/order`, `PATCH /api/admin/note-templates/:id`, `…/retire`, `…/restore` |
 | `housing` | Read: `GET /api/participants/:id/housing`, `GET /api/housing/overview`. Situation: `POST /api/participants/:id/housing-statuses`, `POST /api/housing-statuses/:id/void`. Authorizations: `POST /api/participants/:id/cs-authorizations`, `POST /api/cs-authorizations/:id/decision`, `…/end`, `…/void`. Work: `POST /api/participants/:id/housing-services`, `POST /api/housing-services/:id/void`. Homes: `POST /api/participants/:id/tenancies`, `POST /api/tenancies/:id/move-out`, `…/void`. Deposits: `POST /api/participants/:id/housing-deposits`, `POST /api/housing-deposits/:id/decision`, `…/paid`, `…/void`. `POST /api/housing/service-export` (CSV, audited) |
 | `interim-housing` | The bed board (`housing.beds.view` to read). Read: `GET /api/housing/sites`, `GET /api/housing/sites/:id/board` (beds, who is in each — a client off the viewer's caseload shows as taken, unnamed — and the reviews and calls due), `…/placements` (with `notShown`), `…/utilization` (monthly and quarterly; `?type=` for one bed type), `…/setup`, `GET /api/housing/placements/:id`; on a record, `GET /api/participants/:id/housing-placements`. Placements (`housing.beds.manage`, and the client on the caller's caseload): `POST /api/housing/placements`, `PATCH /api/housing/placements/:id` (rent, details, hold), `…/exit`, `…/move`, `…/void`. Reviews and calls (`housing.beds.follow_up`): `POST /api/housing/placements/:id/reviews`, `…/follow-ups`, `POST /api/housing/placement-reviews/:id/void`, `POST /api/housing/placement-follow-ups/:id/void`. `POST /api/housing/placements-export` (`housing.export`, CSV, audited). Setup (`housing.beds.configure`): `POST /api/housing/sites`, `PATCH /api/housing/sites/:id`, `POST /api/housing/rooms`, `PATCH /api/housing/rooms/:id`, `POST /api/housing/rooms/:id/beds`, `PATCH /api/housing/beds/:id`, `POST /api/housing/beds/:id/outages`, `POST /api/housing/outages/:id/end`, `…/void`, `PUT /api/housing/month-notes` |
 | `admin` | `GET /api/admin/users`, `GET /api/admin/roles`, `POST /api/admin/users/:id/roles`, `DELETE /api/admin/users/:id/roles/:roleCode`, `POST /api/admin/users/:id/deactivate`, `POST /api/admin/users/:id/reactivate`, `GET /api/admin/staff-invites` (with the Workspace domain), `POST /api/admin/staff-invites`, `PATCH /api/admin/staff-invites/:id`, `POST /api/admin/staff-invites/:id/withdraw` (`admin/invites.ts`, which also holds `findOrProvisionUser`, the first sign-in), `GET /api/admin/audit`, `GET /api/admin/settings`, `PUT /api/admin/settings/:key`, `GET /api/admin/permissions`, `PUT /api/admin/roles/:role/permissions/:permission`, `POST /api/admin/roles`, `PATCH /api/admin/roles/:role`, `POST /api/admin/roles/:role/retire` (`admin/permissions.ts`) |
@@ -133,7 +133,7 @@ first is behind the session check.
 | `/admin/users` | `admin/users-page.tsx`, `admin/staff-invites.tsx` | Staff added before their first sign-in, with their roles (add, edit, remove); accounts, roles, deactivation |
 | `/admin/audit` | `admin/audit-page.tsx` | The audit log, newest first: the latest 100 (500 on "Show older entries"), searchable by person, action and detail; an entry the server marks `redacted` (about a client, for a reader who can't see every client) shows as hidden |
 | `/admin/permissions` | `admin/permissions-page.tsx` | What each role can do, one role at a time or compared, locked until Edit (ticks are a draft, read back and confirmed before anything is sent, gains before removals, stopping at the first refusal); search, area and changes-only filters; new, renamed and retired custom roles. Gold dot = differs from the default |
-| `/admin/settings` | `admin/settings-page.tsx`, `admin/config-panels.tsx` | Where the rest of the system is configured, in tabs (`?tab=`): Limits (the numeric settings, each locked until Edit and confirmed before saving), Note services, Note templates, Referrals (partners and services), Consent forms, Housing lists (exit outcomes with what each counts as, agreements, referral sources, target populations), and Set by the system (the lists rules depend on, read-only, with why) |
+| `/admin/settings` | `admin/settings-page.tsx`, `admin/config-panels.tsx` | Where the rest of the system is configured, in tabs (`?tab=`): Limits (the numeric settings, each locked until Edit and confirmed before saving), Note services, Note templates, Care plan goals (the categories), Referrals (partners and services), Consent forms, Housing lists (exit outcomes with what each counts as, agreements, referral sources, target populations), and Set by the system (the lists rules depend on, read-only, with why) |
 | `/reports` | `reports-page.tsx` | The report builder: subject, columns or counts, dates, filters; run, print, download, save and share |
 | `/feedback` | `feedback-page.tsx` | Report an issue |
 | `/admin/forms` | `admin/forms-page.tsx` | NMBM's forms: which exist, which version is live |
@@ -153,7 +153,7 @@ icons), `tabs.tsx` (the record's tabs), `show-more.tsx` (latest ten of a
 long list, and a button for the rest), `dates.tsx`
 (every date on screen: `DateText`, `Timestamp`, `formatDay`), `sign-out-button.tsx`, `brand-mark.tsx`, `flags.tsx` (the attention badges derived in
 `lib/rules.ts`), and the five sections the participant record composes
-— `care-plan-section.tsx`, `consents-section.tsx`,
+— `care-plan-section.tsx` (with `care-plan-goals.tsx`: the goals, their category tags, close, reopen and void), `consents-section.tsx`,
 `assessments-section.tsx`, `documents-section.tsx`, `referrals-section.tsx`.
 `housing-section.tsx` is the record's Housing section (situation,
 authorizations, work log, home, deposits) and `money()`, the one place a
@@ -184,7 +184,7 @@ module layout. `enums.ts` wraps `as const` arrays from `@nmbm/shared` in
 `pgEnum`, so an enum is declared once and used in both places — same
 convention as the WSL system this was adapted from.
 
-50 tables and one view:
+51 tables and one view:
 
 | File | Tables |
 |---|---|
@@ -192,7 +192,7 @@ convention as the WSL system this was adapted from.
 | `participants.ts` | `participants`, `assignments` |
 | `episodes.ts` | `episodes` |
 | `notes.ts` | `notes` |
-| `care-plans.ts` | `care_plans` |
+| `care-plans.ts` | `care_plans`, `care_plan_goals` (closed with an outcome or voided, never deleted; past target date derived) |
 | `consents.ts` | `consents` |
 | `referrals.ts` | `referrals` |
 | `programs.ts` | `programs`, `program_cohorts`, `cohort_sessions`, `cohort_enrollments`, `session_attendance` |
@@ -237,6 +237,7 @@ in order in `meta/_journal.json`:
 | `0023_housing_bed_types` | `housing_bed_type` enum; `housing_beds.bed_type` (existing beds interim), and `housing_stays.bed_type` kept as placed, nullable for rows the previous release writes during a deploy |
 | `0025_partner_referral_links` | `partner_referral_links`; on `incoming_referrals`, the link, an address, a plan named in words, the needs ticked (as they read) and written, when consent was confirmed (required for a link referral), and `recorded_by_id` nullable (a referral needs a recorder or a link); `partner_referral_needs` as a list key |
 | `0026_assessment_kiosk` | `assessment_kiosk_sessions` (one open per form, unused codes unique) and `kiosk_code_misses` |
+| `0029_care_plan_goals` | `care_plan_goals` and its outcome enum (closing and voiding each all-or-nothing); `notes.goal_id`, optional; `care_plan_goal_categories` as a list key. Its journal `when` follows 0028 (secondary case manager) |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds

@@ -104,6 +104,9 @@ export const noteCreateSchema = z.object({
   // Which of NMBM's note services the contact was for (config lists).
   // Optional: an organization with no services listed still takes notes.
   serviceId: z.string().uuid().nullish(),
+  // Which of the care plan's goals the contact was for. Never required:
+  // plenty of contacts aren't about any one goal.
+  goalId: z.string().uuid().nullish(),
 });
 export type NoteCreate = z.infer<typeof noteCreateSchema>;
 
@@ -112,6 +115,8 @@ export type NoteCreate = z.infer<typeof noteCreateSchema>;
 export const noteReviseSchema = z.object({
   body: z.string().min(1),
   serviceDate: z.string().date().optional(),
+  // Left out, the note keeps its goal; null takes it off.
+  goalId: z.string().uuid().nullish(),
 });
 export type NoteRevise = z.infer<typeof noteReviseSchema>;
 

@@ -31,6 +31,7 @@ import * as incomingReferralService from "../incoming-referrals/service.js";
 import * as housingService from "../housing/service.js";
 import * as programService from "../programs/service.js";
 import * as documentService from "../documents/service.js";
+import * as goalService from "../care-plans/goals.js";
 
 const approver = alias(users, "approver");
 
@@ -118,6 +119,7 @@ export async function buildExport(
 
   const carePlanRows = await db
     .select({
+      id: carePlans.id,
       episodeId: carePlans.episodeId,
       status: carePlans.status,
       goals: carePlans.goals,
@@ -129,6 +131,8 @@ export async function buildExport(
     .leftJoin(approver, eq(approver.id, carePlans.approvedById))
     .where(eq(carePlans.participantId, participantId))
     .orderBy(asc(carePlans.createdAt));
+  // Each plan's goals, voided ones included and marked, as on the record.
+  const planGoals = await Promise.all(carePlanRows.map((p) => goalService.listForPlan(db, p.id)));
 
   const attendance = enrollments.length
     ? await db
@@ -191,7 +195,7 @@ export async function buildExport(
     caseManagers,
     referralsIn,
     notes: notes.map(({ authorId: _a, ...n }) => n),
-    carePlans: carePlanRows,
+    carePlans: carePlanRows.map((p, i) => ({ ...p, goalList: planGoals[i] })),
     consents,
     referralsOut,
     programs: enrollments.map(({ enrollmentId, ...e }) => ({

@@ -38,6 +38,13 @@ export const CONFIG_LISTS = {
     description: "The signed forms NMBM keeps on file. Each counts as one kind of consent; a release of information is what lets a referral go out.",
     usedOn: "Record a signed form",
   },
+  // The tag on each care plan goal, so a plan reads at a glance.
+  care_plan_goal_categories: {
+    label: "Goal categories",
+    item: "category",
+    description: "The tag on each care plan goal: what the goal is about, at a glance. Chosen when a goal is added to a care plan.",
+    usedOn: "Add a goal to a care plan",
+  },
   // Interim housing: the placement dropdowns, and how a stay ended.
   housing_agreements: {
     label: "Housing agreements",

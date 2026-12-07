@@ -5,6 +5,7 @@ import {
   assignments,
   episodes,
   carePlans,
+  carePlanGoals,
   notes,
   users,
   vNoContactCounts,
@@ -140,6 +141,11 @@ export async function listNotes(db: Db, participantId: string) {
       // name; a retired one still names what it named.
       serviceId: notes.serviceId,
       serviceName: configListItems.label,
+      // The goal it was for, by name, with its category's name: a goal on
+      // an earlier stay's plan still reads on that stay's notes.
+      goalId: notes.goalId,
+      goalTitle: carePlanGoals.title,
+      goalCategoryName: sql<string | null>`(select c.label from "config_list_items" c where c.id = "care_plan_goals"."category_id")`,
       body: notes.body,
       createdAt: notes.createdAt,
       clinicalReview: notes.clinicalReview,
@@ -153,6 +159,7 @@ export async function listNotes(db: Db, participantId: string) {
     .from(notes)
     .innerJoin(users, eq(users.id, notes.authorId))
     .leftJoin(configListItems, eq(configListItems.id, notes.serviceId))
+    .leftJoin(carePlanGoals, eq(carePlanGoals.id, notes.goalId))
     .where(eq(notes.participantId, participantId))
     .orderBy(desc(notes.serviceDate), desc(notes.createdAt));
 }

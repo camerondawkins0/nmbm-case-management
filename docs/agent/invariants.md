@@ -216,6 +216,28 @@ a unique index on `care_plans.episode_id` refuses a second (two arriving
 at once included). Before this, a second plan saved, never showed, and
 listed the client twice. A readmission's new episode takes its own plan.
 
+## Goals under a care plan
+
+The plan's own text is the overall picture of what the client needs
+(the column is still called `goals`, from before goals were rows). Each
+goal is one thing being worked on, tagged with a category from Settings.
+
+- Writing a goal is writing the plan: `care_plans.write`, the client on
+  the caller's caseload, the plan on the current stay, and not while the
+  plan is with the Clinical Director. An approved plan's goals can still
+  change without going back for review, the same as its text.
+- A goal is closed with an outcome (met, partly met, not met, no longer
+  needed), reopened if that was wrong, or voided with a reason if it was
+  added by mistake. Never deleted: notes point at it. Past its target
+  date is derived, never stored.
+- A note's goal is optional, always. It must be a goal on the note's own
+  stay's plan (another client's answers as one that doesn't exist), not
+  closed or voided; a returned note being revised may keep the goal it
+  already names.
+- The category is asked for on the form once NMBM lists categories, and
+  optional to the API, like a note's service. A retired category stays on
+  the goals that have it.
+
 ## A case goes only to somebody who can work it (M4/U5)
 
 Admission, readmission and reassignment refuse a worker who can't both

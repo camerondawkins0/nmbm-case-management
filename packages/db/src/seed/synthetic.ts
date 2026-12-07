@@ -9,6 +9,7 @@ import {
   episodes,
   notes,
   carePlans,
+  carePlanGoals,
   consents,
   referrals,
   programs,
@@ -45,6 +46,7 @@ import type {
   EpisodeClosureReason,
   FollowUpMonths,
   FollowUpOutcome,
+  GoalOutcome,
 } from "@nmbm/shared";
 import { addDays, CARE_PLAN_REVIEW_INTERVAL_DAYS, CONSENT_VALID_DAYS, todayInOrg } from "@nmbm/shared";
 import crypto, { randomUUID } from "node:crypto";
@@ -97,6 +99,10 @@ type Fixture = {
   // no_contact entries since the last successful contact.
   contacts: ContactResult[];
   carePlan?: { status: CarePlanStatus; reviewDueDaysAgo: number; goals: string };
+  // Goals under the plan: a category from the demo's list, a target some
+  // days off (negative is past), an outcome if it's closed, and which of
+  // the contacts above (by position) were for it.
+  goalList?: { category: string; title: string; detail?: string; targetInDays?: number; outcome?: GoalOutcome; notes?: number[] }[];
   // M15/M16: "release" is what authorizes a referral. "expired" puts
   // one on file that no longer does, so the gate has something real to
   // refuse.
@@ -119,7 +125,16 @@ const FIXTURES: Fixture[] = [
     worker: "t.green@nmbm.example.org",
     enrolledDaysAgo: 60,
     contacts: ["contacted", "no_contact", "contacted"],
-    carePlan: { status: "approved", reviewDueDaysAgo: -3, goals: "Stable housing application submitted; diabetes check-ins every two weeks." },
+    carePlan: {
+      status: "approved",
+      reviewDueDaysAgo: -3,
+      goals: "Andre is staying in a shelter and wants his own place. Diabetes is managed but check-ins lapse when housing is unsettled.",
+    },
+    goalList: [
+      { category: "Housing", title: "Move into permanent housing", detail: "Application with the Housing Collaborative; deposit through Community Supports.", targetInDays: 45, notes: [2] },
+      { category: "Physical health", title: "Diabetes check-in every two weeks", targetInDays: -5, notes: [0] },
+      { category: "Benefits and income", title: "CalFresh enrollment", outcome: "met" },
+    ],
     release: "valid",
     referral: { partner: "Long Beach Housing Collaborative", service: "Housing navigation", outcome: true, daysAgo: 30 },
     demonstrates: "healthy case — plan approved, review not yet due",
@@ -133,6 +148,7 @@ const FIXTURES: Fixture[] = [
     enrolledDaysAgo: 45,
     contacts: ["contacted", "no_contact", "no_contact", "no_contact"],
     carePlan: { status: "approved", reviewDueDaysAgo: 2, goals: "Re-establish contact; confirm asthma medication refill." },
+    goalList: [{ category: "Physical health", title: "Asthma medication refilled on time", notes: [0] }],
     demonstrates: "M6 warning threshold + Molina letter required",
   },
   {
@@ -144,6 +160,7 @@ const FIXTURES: Fixture[] = [
     enrolledDaysAgo: 80,
     contacts: ["contacted", "no_contact", "no_contact", "no_contact", "no_contact", "no_contact"],
     carePlan: { status: "approved", reviewDueDaysAgo: 21, goals: "Transportation to dialysis appointments." },
+    goalList: [{ category: "Transportation", title: "Rides arranged for every dialysis appointment", targetInDays: 10 }],
     release: "expired",
     demonstrates: "M6 disenrollment threshold reached; M15 expired release blocks a new referral",
   },
@@ -177,6 +194,10 @@ const FIXTURES: Fixture[] = [
     enrolledDaysAgo: 20,
     contacts: ["contacted"],
     carePlan: { status: "pending_review", reviewDueDaysAgo: -10, goals: "Food assistance enrollment; follow up on blood pressure readings." },
+    goalList: [
+      { category: "Food", title: "Enrolled with the Wilmington Food Bank" },
+      { category: "Physical health", title: "Blood pressure readings shared at each visit" },
+    ],
     release: "valid",
     referral: { partner: "Wilmington Food Bank", service: "Food assistance", outcome: false, daysAgo: 21 },
     demonstrates: "U6 sign-off chain; M17 referral with no outcome after 21 days",
@@ -338,6 +359,15 @@ async function main() {
     "Housing navigation",
     "Behavioral health check-in",
   ]);
+  const goalCategories = await listed("care_plan_goal_categories", [
+    "Housing",
+    "Physical health",
+    "Behavioral health",
+    "Benefits and income",
+    "Food",
+    "Transportation",
+    "Employment and education",
+  ]);
   await listed("referral_services", ["Housing navigation", "Food assistance", "Behavioral health", "Primary care", "Legal aid", "Employment"]);
   await listed("partner_referral_needs", [
     "Housing navigation",
@@ -434,11 +464,12 @@ async function main() {
 
     // Spread the attempts across the episode, oldest first, so the run
     // of trailing no-contacts lands in the order the view counts.
+    const noteIds: string[] = [];
     for (const [index, result] of fixture.contacts.entries()) {
       const when = daysAgo(Math.max(fixture.enrolledDaysAgo - index * 3, 0));
       const bodies = NOTE_BODIES[result];
       const supervisorApproved = result === "contacted" && index === 0;
-      await db.insert(notes).values({
+      const [note] = await db.insert(notes).values({
         participantId: participant.id,
         episodeId: episode.id,
         authorId: workerId,
@@ -450,7 +481,8 @@ async function main() {
         createdAt: when,
         approvedById: supervisorApproved ? supervisorId : null,
         approvedAt: supervisorApproved ? when : null,
-      });
+      }).returning();
+      noteIds.push(note.id);
     }
 
     for (const call of fixture.followUps ?? []) {
@@ -508,7 +540,7 @@ async function main() {
     }
 
     if (fixture.carePlan) {
-      await db.insert(carePlans).values({
+      const [plan] = await db.insert(carePlans).values({
         participantId: participant.id,
         episodeId: episode.id,
         status: fixture.carePlan.status,
@@ -520,7 +552,23 @@ async function main() {
             : null,
         approvedById: fixture.carePlan.status === "approved" ? clinicalDirectorId : null,
         approvedAt: fixture.carePlan.status === "approved" ? daysAgo(fixture.enrolledDaysAgo - 10) : null,
-      });
+      }).returning();
+      for (const g of fixture.goalList ?? []) {
+        const [goal] = await db
+          .insert(carePlanGoals)
+          .values({
+            carePlanId: plan.id,
+            categoryId: goalCategories.get(g.category)!,
+            title: g.title,
+            detail: g.detail ?? null,
+            targetDate: g.targetInDays === undefined ? null : addDays(todayInOrg(), g.targetInDays),
+            createdById: workerId,
+            createdAt: daysAgo(fixture.enrolledDaysAgo - 8),
+            ...(g.outcome ? { outcome: g.outcome, closedOn: isoDate(daysAgo(5)), closedById: workerId } : {}),
+          })
+          .returning();
+        for (const n of g.notes ?? []) await db.update(notes).set({ goalId: goal.id }).where(eq(notes.id, noteIds[n]));
+      }
     }
   }
 

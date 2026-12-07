@@ -1,4 +1,5 @@
 import type {
+  GoalOutcome,
   IncomingReferralCloseReason,
   IncomingReferralSource,
   IncomingReferralStatus,
@@ -81,6 +82,10 @@ export type ParticipantNote = {
   serviceDate: string;
   // The note service it was for, by its current name; null before services were listed.
   serviceName: string | null;
+  // The care plan goal it was for, if any, with that goal's category.
+  goalId: string | null;
+  goalTitle: string | null;
+  goalCategoryName: string | null;
   body: string;
   createdAt: string;
   clinicalReview: boolean;
@@ -90,6 +95,30 @@ export type ParticipantNote = {
   status: NoteStatus;
   reviewNote: string | null;
   approvedAt: string | null;
+};
+
+// A goal under the care plan. Closed with an outcome, or voided with a
+// reason; whether it is past its target date is worked out on screen.
+export type CarePlanGoal = {
+  id: string;
+  carePlanId: string;
+  title: string;
+  detail: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  categoryRetired: boolean;
+  targetDate: string | null;
+  outcome: GoalOutcome | null;
+  closedOn: string | null;
+  closedByName: string | null;
+  closingNote: string | null;
+  voidedAt: string | null;
+  voidedByName: string | null;
+  voidReason: string | null;
+  createdAt: string;
+  createdByName: string;
+  noteCount: number;
+  lastNoteDate: string | null;
 };
 
 export type AssignableWorker = { id: string; displayName: string; email: string };
@@ -505,6 +534,8 @@ export type RecordExport = {
     contactResult: ContactResult;
     serviceDate: string;
     serviceName: string | null;
+    goalTitle: string | null;
+    goalCategoryName: string | null;
     body: string;
     createdAt: string;
     authorName: string;
@@ -518,6 +549,7 @@ export type RecordExport = {
     createdAt: string;
     approvedAt: string | null;
     approvedByName: string | null;
+    goalList: CarePlanGoal[];
   }[];
   consents: ParticipantConsent[];
   referralsOut: ParticipantReferral[];
@@ -569,6 +601,8 @@ export type ParticipantDetail = ParticipantRow & {
   episodes: EpisodeSummary[];
   followUps: FollowUpSchedule | null;
   notes: ParticipantNote[];
+  // The current stay's care plan goals, voided ones included.
+  goals: CarePlanGoal[];
   consents: ParticipantConsent[];
   referrals: ParticipantReferral[];
   programs: ParticipantProgram[];

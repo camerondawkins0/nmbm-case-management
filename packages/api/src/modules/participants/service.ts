@@ -24,6 +24,7 @@ import * as referralService from "../referrals/service.js";
 import * as programService from "../programs/service.js";
 import * as followUpService from "../follow-ups/service.js";
 import * as incomingReferralService from "../incoming-referrals/service.js";
+import * as goalService from "../care-plans/goals.js";
 
 function decorate(row: Awaited<ReturnType<typeof repository.findById>>) {
   const flags = participantFlags(row);
@@ -80,9 +81,11 @@ export async function getParticipant(db: Db, caller: CallerScope, id: string) {
     followUpService.scheduleForParticipant(db, id),
     incomingReferralService.listForParticipant(db, id),
   ]);
+  // The current stay's plan's goals; a closed record has no current plan.
+  const goals = row.carePlanId ? await goalService.listForPlan(db, row.carePlanId) : [];
   // canWrite tells the page which buttons to show; the server checks
   // again on every write, so it's a convenience, not the control.
-  return { ...decorate(row), canWrite, details, episodes, notes, consents, referrals, programs, followUps, referralsIn };
+  return { ...decorate(row), canWrite, details, episodes, notes, goals, consents, referrals, programs, followUps, referralsIn };
 }
 
 export const CIN_IN_USE =
