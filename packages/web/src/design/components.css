@@ -703,3 +703,13 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
   .ds-note-page { display: block; }
   .ds-note-page__actions { display: none; }
 }
+
+/* A page that is one form: a single column in the middle of the space,
+   at the width a form reads well at (the new-note page). */
+.ds-centered { width: 100%; max-width: 48rem; margin-inline: auto; }
+
+/* The note just written, where it landed in the contact history: a gold
+   rule that fades, so the eye finds it once and then it's an ordinary row. */
+.ds-contact-new { box-shadow: inset 3px 0 0 var(--gold); animation: ds-contact-new 4s var(--ease-out) 1.5s forwards; }
+@keyframes ds-contact-new { to { box-shadow: inset 3px 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .ds-contact-new { animation: none; } }

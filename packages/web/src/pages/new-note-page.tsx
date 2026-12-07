@@ -9,12 +9,13 @@ import { PageLoading } from "../components/page-loading.js";
 import { DateText } from "../components/dates.js";
 import { NoteForm, startFromSearch } from "../components/note-form.js";
 
-// Writing a session note (SOAP, DAP, GIRP) on a page of its own. The
-// record's "Log a contact attempt" box stays for the quick ones — a call
-// that went to voicemail — and hands over to here when a clinical form is
-// chosen, with the date, service and goal already picked carried in the
-// address. Saved, the note opens on its own page, and Back from there
-// goes to the record, not to an empty form.
+// Writing a note, on a page of its own: every note, a voicemail or a SOAP
+// session alike. On the record's overview the form
+// stood between the worker and the contact history, and a clinical form
+// in it pushed the history screens down. One centered column, the width
+// a form reads well at. Saved, it goes back to the record's overview,
+// where the note now heads the contact history; the form is replaced in
+// the history, so Back from the record doesn't reopen an empty form.
 export default function NewNotePage({ me }: { me: Me }) {
   const { id } = useParams<{ id: string }>();
   const [params] = useSearchParams();
@@ -47,7 +48,7 @@ export default function NewNotePage({ me }: { me: Me }) {
   const lastDiagnosis = record.notes.find((n) => n.clinicalContent?.diagnosis)?.clinicalContent?.diagnosis ?? "";
 
   return (
-    <div>
+    <div className="ds-centered">
       <Breadcrumbs trail={trail} />
       <h1 className="ds-display">New note</h1>
       <p className="mt-1 text-sm text-ds-muted">
@@ -62,7 +63,7 @@ export default function NewNotePage({ me }: { me: Me }) {
         )}
       </p>
       {canWrite ? (
-        <div className="mt-6 max-w-3xl">
+        <div className="mt-6">
           <NoteForm
             participantId={record.id}
             episodeId={record.episodeId!}
@@ -72,7 +73,7 @@ export default function NewNotePage({ me }: { me: Me }) {
             lastDiagnosis={lastDiagnosis}
             initial={start}
             heading={null}
-            onSaved={(message, noteId) => navigate(`/notes/${noteId}`, { replace: true, state: { notice: message } })}
+            onSaved={(message, noteId) => navigate(recordHref, { replace: true, state: { notice: message, noteId } })}
             cancel={
               <Link to={recordHref} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
                 Cancel

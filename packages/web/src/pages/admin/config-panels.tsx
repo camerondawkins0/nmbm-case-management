@@ -391,7 +391,7 @@ export function TemplateEditor({
         Note templates
       </h2>
       <p className="mt-1 text-sm text-ds-muted">
-        Starting points for a note. Choosing one on “Log a contact attempt” fills in its text, and its service and outcome when it has them; the
+        Starting points for a note. Choosing one when adding a note fills in its text, and its service and outcome when it has them; the
         worker still edits the note and saves it as their own.
       </p>
       <Message message={message} />

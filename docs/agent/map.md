@@ -123,7 +123,7 @@ first is behind the session check.
 | `/referrals-in` | `incoming-referrals-page.tsx` | Intake's queue of people referred to NMBM: to deal with, referrer still to be told, all |
 | `/referrals-in/:id` | `incoming-referral-page.tsx` | One referral: notes, matching records, admit / readmit / add to current stay / close, referrer told |
 | `/notes/:id` | `note-page.tsx` | One note on its own page: a clinical note section by section, a plain one in full, its particulars beside it, print; the author revises a returned note here. The record's contact history is a row per note that opens it |
-| `/participants/:id/notes/new` | `new-note-page.tsx` | Writing a session note (SOAP, DAP, GIRP): the record's "Log a contact attempt" box hands over to here when a clinical form is chosen, carrying the date, service and goal in the address; saved, it opens the note's page |
+| `/participants/:id/notes/new` | `new-note-page.tsx` | Writing any note (plain, or SOAP, DAP, GIRP from a template), one centered column; reached from "Add a note" on the record's contact history. `?template=&date=&service=&goal=` start it from those. Saved, it returns to the record's overview with what was saved and the new note marked |
 | `/notes/review` | `note-review-page.tsx` | The U6 queue: each case manager with notes awaiting approval, how many, and the oldest (closed cases last) |
 | `/notes/review/:caseManagerId` | `note-review-page.tsx` (`CaseManagerNotesPage`) | One case manager's notes (`none` for closed cases), a row each; a row opens the note in a dialog to approve or return (the reason box appears on Return), and the dialog moves on to the next note after each decision |
 | `/care-plans/review` | `care-plan-review-page.tsx` | The same, for care plans |
@@ -159,7 +159,7 @@ long list, and a button for the rest), `dates.tsx`
 `assessments-section.tsx`, `documents-section.tsx`, `referrals-section.tsx`.
 `clinical-note.tsx` is the SOAP, DAP and GIRP form and the note read
 back in section order (note page, review dialog, export). `note-form.tsx`
-is "Log a contact attempt" (the record) and the new-note page's form.
+is the new-note page's form.
 `breadcrumbs.tsx` is the trail above a page that sits under another
 (a record, a note, a form being filled, export, intake, a referral, a
 cohort and its participation records, a case manager's review queue, a
