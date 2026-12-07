@@ -147,6 +147,11 @@ export async function listNotes(db: Db, participantId: string) {
       goalTitle: carePlanGoals.title,
       goalCategoryName: sql<string | null>`(select c.label from "config_list_items" c where c.id = "care_plan_goals"."category_id")`,
       body: notes.body,
+      // A clinical note (SOAP, DAP, GIRP) is shown section by section from
+      // its content; `body` is the same note as text.
+      clinicalForm: notes.clinicalForm,
+      clinicalContent: notes.clinicalContent,
+      templateName: sql<string | null>`(select t.name from "note_templates" t where t.id = "notes"."template_id")`,
       createdAt: notes.createdAt,
       clinicalReview: notes.clinicalReview,
       authorName: users.displayName,

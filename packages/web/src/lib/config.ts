@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CONFIG_LIST_KEYS, type ConfigListKey, type ConsentType, type ContactResult } from "@nmbm/shared";
+import { CONFIG_LIST_KEYS, type ClinicalNoteForm, type ConfigListKey, type ConsentType, type ContactResult } from "@nmbm/shared";
 import { api } from "./api.js";
 
 // The lists NMBM's administrator keeps (Settings), as the forms offer
@@ -14,6 +14,9 @@ export type NoteTemplate = {
   serviceName: string | null;
   serviceRetired: boolean;
   contactResult: ContactResult | null;
+  // A clinical form (SOAP, DAP, GIRP): the note is written section by
+  // section, and the template has no text.
+  form: ClinicalNoteForm | null;
 };
 
 const emptyLists = () => Object.fromEntries(CONFIG_LIST_KEYS.map((k) => [k, []])) as unknown as ConfigLists;

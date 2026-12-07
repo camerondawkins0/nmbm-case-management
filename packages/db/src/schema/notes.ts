@@ -1,10 +1,11 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, timestamp, boolean, date } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, boolean, date, jsonb } from "drizzle-orm/pg-core";
+import type { ClinicalNoteContent, ClinicalNoteForm } from "@nmbm/shared";
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
 import { contactResultEnum, noteStatusEnum } from "./enums.js";
-import { configListItems } from "./config-lists.js";
+import { configListItems, noteTemplates } from "./config-lists.js";
 import { carePlanGoals } from "./care-plans.js";
 
 // M5/M6: contact_result is structured so consecutive no-contacts can be
@@ -29,6 +30,14 @@ export const notes = pgTable("notes", {
   // Which care plan goal the contact was for, if any (migration 0029).
   // Only a goal on the same stay's plan.
   goalId: uuid("goal_id").references(() => carePlanGoals.id),
+  // The note template it was started from, if any (migration 0030).
+  templateId: uuid("template_id").references(() => noteTemplates.id),
+  // A clinical note (SOAP, DAP, GIRP): its form and its content, which is
+  // the record. `body` is then the same note as text, rewritten from the
+  // content by the notes service each time it's saved, so everything that
+  // reads a note's text reads a clinical one whole.
+  clinicalForm: text("clinical_form").$type<ClinicalNoteForm>(),
+  clinicalContent: jsonb("clinical_content").$type<ClinicalNoteContent>(),
   // U6: CHW supervisor / Program Manager approval, or Clinical Director
   // for APCC/ACSW intern notes.
   status: noteStatusEnum("status").notNull().default("pending_review"),

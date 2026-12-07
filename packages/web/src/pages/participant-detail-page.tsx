@@ -25,6 +25,16 @@ import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { TabList, TabPanel } from "../components/tabs.js";
 import { useConfigLists, useNoteTemplates, type NoteTemplate } from "../lib/config.js";
 import { useShowMore } from "../components/show-more.js";
+import {
+  ClinicalNoteFields,
+  ClinicalNoteSummary,
+  ClinicalNoteView,
+  clinicalPayload,
+  clinicalProblems,
+  draftFromContent,
+  emptyClinicalDraft,
+  type ClinicalDraft,
+} from "../components/clinical-note.js";
 
 // The record was one page of a dozen sections, several screens long. It is
 // now in tabs, by the kind of work: what a worker does on most visits is on
@@ -66,6 +76,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   const [revision, setRevision] = useState("");
   const [revisionDate, setRevisionDate] = useState("");
   const [revisionGoal, setRevisionGoal] = useState("");
+  // A clinical note is revised section by section.
+  const [revisionClinical, setRevisionClinical] = useState<ClinicalDraft | null>(null);
   // Arriving at one note from a link shows them all, so the note is there to
   // scroll to however old it is.
   const contacts = useShowMore(record?.notes ?? [], 10, window.location.hash.startsWith("#note-"));
@@ -94,6 +106,10 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   const lastEpisode = record.episodes[0];
   // What a note can be for: the current plan's goals still being worked on.
   const openGoals = record.goals.filter((g) => !g.voidedAt && !g.outcome);
+  // A new clinical note starts from the diagnosis the last one gave: the
+  // record has no diagnosis of its own, and it rarely changes session to
+  // session. Notes are newest first.
+  const lastDiagnosis = record.notes.find((n) => n.clinicalContent?.diagnosis)?.clinicalContent?.diagnosis ?? "";
 
   async function act(fn: () => Promise<unknown>, success: string) {
     setActionError(null);
@@ -268,6 +284,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 episodeId={record.episodeId}
                 stayStarted={record.startDate}
                 goals={openGoals}
+                client={{ name: `${record.firstName} ${record.lastName}`, dateOfBirth: record.dateOfBirth }}
+                lastDiagnosis={lastDiagnosis}
                 onSaved={(message) => {
                   setNotice(message);
                   load();
@@ -295,11 +313,24 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 {contacts.shown.map((note) => (
                   <li key={note.id} id={`note-${note.id}`} className="scroll-mt-6 px-4 py-3 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-ds-ink">{note.body}</span>
+                      {note.clinicalForm && note.clinicalContent ? (
+                        <ClinicalNoteSummary form={note.clinicalForm} content={note.clinicalContent} />
+                      ) : (
+                        <span className="text-ds-ink">{note.body}</span>
+                      )}
                       <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
                         {note.contactResult === "contacted" ? "Reached" : "No contact"}
                       </Pill>
                     </div>
+                    {/* A clinical note opens to its sections, in the form's order. */}
+                    {note.clinicalForm && note.clinicalContent && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-xs font-medium text-ds-secondary">Read the full note</summary>
+                        <div className="mt-2">
+                          <ClinicalNoteView form={note.clinicalForm} content={note.clinicalContent} />
+                        </div>
+                      </details>
+                    )}
                     {/* The care plan goal it was for, when the writer said. */}
                     {note.goalId && (
                       <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ds-secondary">
@@ -345,6 +376,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                           setRevision(note.body);
                           setRevisionDate(note.serviceDate);
                           setRevisionGoal(note.goalId ?? "");
+                          setRevisionClinical(note.clinicalContent ? draftFromContent(note.clinicalContent) : null);
                         }}
                         className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm mt-2"
                       >
@@ -360,19 +392,34 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                             () =>
                               api(`/api/notes/${note.id}`, {
                                 method: "PATCH",
-                                body: JSON.stringify({ body: revision, serviceDate: revisionDate, goalId: revisionGoal || null }),
+                                body: JSON.stringify({
+                                  ...(note.clinicalForm && revisionClinical
+                                    ? { clinical: clinicalPayload(note.clinicalForm, revisionClinical) }
+                                    : { body: revision }),
+                                  serviceDate: revisionDate,
+                                  goalId: revisionGoal || null,
+                                }),
                               }),
                             "Note revised and sent back for review.",
                           ).then((ok) => ok && setRevising(null));
                         }}
                       >
-                        <textarea
-                          aria-label="Revised note"
-                          rows={4}
-                          value={revision}
-                          onChange={(e) => setRevision(e.target.value)}
-                          className="nmbm-control nmbm-textarea"
-                        />
+                        {note.clinicalForm && revisionClinical ? (
+                          <ClinicalNoteFields
+                            form={note.clinicalForm}
+                            value={revisionClinical}
+                            onChange={setRevisionClinical}
+                            client={{ name: `${record.firstName} ${record.lastName}`, dateOfBirth: record.dateOfBirth }}
+                          />
+                        ) : (
+                          <textarea
+                            aria-label="Revised note"
+                            rows={4}
+                            value={revision}
+                            onChange={(e) => setRevision(e.target.value)}
+                            className="nmbm-control nmbm-textarea"
+                          />
+                        )}
                         <label className="flex items-center gap-2 text-xs text-ds-secondary">
                           Date of service
                           <input
@@ -393,8 +440,10 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                         <div className="flex gap-2">
                           <button
                             disabled={
-                              !revision.trim() ||
-                              (revision === note.body && revisionDate === note.serviceDate && revisionGoal === (note.goalId ?? ""))
+                              note.clinicalForm && revisionClinical
+                                ? clinicalProblems(note.clinicalForm, revisionClinical).length > 0
+                                : !revision.trim() ||
+                                  (revision === note.body && revisionDate === note.serviceDate && revisionGoal === (note.goalId ?? ""))
                             }
                             className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
                           >
@@ -612,12 +661,16 @@ function NoteForm({
   episodeId,
   stayStarted,
   goals,
+  client,
+  lastDiagnosis,
   onSaved,
 }: {
   participantId: string;
   episodeId: string;
   stayStarted: string | null;
   goals: CarePlanGoal[];
+  client: { name: string; dateOfBirth: string | null };
+  lastDiagnosis: string;
   onSaved: (message: string) => void;
 }) {
   const [contactResult, setContactResult] = useState<ContactResult>("contacted");
@@ -635,6 +688,13 @@ function NoteForm({
   // A template chosen over text already typed waits for a yes: a visit
   // note is hard to write twice.
   const [pending, setPending] = useState<NoteTemplate | null>(null);
+  // A template with a clinical form (SOAP, DAP, GIRP) turns the note into
+  // that form. What's typed into it is kept when switching between forms,
+  // or back to a plain note and again.
+  const form = templates.find((t) => t.id === templateId)?.form ?? null;
+  const [clinical, setClinical] = useState<ClinicalDraft>(() => emptyClinicalDraft(lastDiagnosis));
+  const textTemplates = templates.filter((t) => !t.form);
+  const formTemplates = templates.filter((t) => t.form);
 
   function apply(t: NoteTemplate) {
     setBody(t.body);
@@ -647,13 +707,29 @@ function NoteForm({
   function chooseTemplate(id: string) {
     setTemplateId(id);
     const t = templates.find((x) => x.id === id);
+    setPending(null);
     if (!t) return;
+    if (t.form) {
+      // A clinical note records a session that happened.
+      setContactResult("contacted");
+      if (t.serviceId && !t.serviceRetired && services.some((s) => s.id === t.serviceId)) setServiceId(t.serviceId);
+      // The diagnosis from the last clinical note, until somebody types one.
+      if (!clinical.diagnosis && lastDiagnosis) setClinical({ ...clinical, diagnosis: lastDiagnosis });
+      return;
+    }
     if (body.trim() && body !== t.body) setPending(t);
     else apply(t);
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (form) {
+      const problems = clinicalProblems(form, clinical);
+      if (problems.length) {
+        setError(problems.join(". "));
+        return;
+      }
+    }
     setSaving(true);
     setError(null);
     try {
@@ -661,7 +737,16 @@ function NoteForm({
         "/api/notes",
         {
           method: "POST",
-          body: JSON.stringify({ participantId, episodeId, contactResult, body, serviceDate, serviceId: serviceId || null, goalId: goalId || null }),
+          body: JSON.stringify({
+            participantId,
+            episodeId,
+            contactResult,
+            ...(form ? { clinical: clinicalPayload(form, clinical) } : { body }),
+            templateId: templateId || null,
+            serviceDate,
+            serviceId: serviceId || null,
+            goalId: goalId || null,
+          }),
         },
       );
       setBody("");
@@ -669,11 +754,14 @@ function NoteForm({
       setServiceId("");
       setGoalId("");
       setTemplateId("");
+      setClinical(emptyClinicalDraft(form ? clinical.diagnosis : lastDiagnosis));
       // Telling the worker where the ladder now stands is the whole
       // point of returning the count from the write.
       onSaved(
         contactResult === "no_contact"
           ? `Logged. ${result.noContact.count} consecutive missed attempts.`
+          : form
+          ? "Session note saved."
           : "Contact logged.",
       );
     } catch (err) {
@@ -693,12 +781,21 @@ function NoteForm({
           <label className="flex items-center gap-2 text-sm text-ds-secondary">
             Template
             <select value={templateId} onChange={(e) => chooseTemplate(e.target.value)} className="nmbm-control">
-              <option value="">None</option>
-              {templates.map((t) => (
+              <option value="">None (plain note)</option>
+              {textTemplates.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
                 </option>
               ))}
+              {formTemplates.length > 0 && (
+                <optgroup label="Clinical forms">
+                  {formTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
         )}
@@ -724,7 +821,8 @@ function NoteForm({
         </div>
       )}
       <div className="mt-3 flex flex-wrap gap-4 text-sm">
-        {(["contacted", "no_contact"] as ContactResult[]).map((value) => (
+        {/* A clinical form is a session that happened: no "Could not reach". */}
+        {(form ? (["contacted"] as ContactResult[]) : (["contacted", "no_contact"] as ContactResult[])).map((value) => (
           <label key={value} className="flex items-center gap-2">
             <input
               type="radio"
@@ -769,15 +867,19 @@ function NoteForm({
           <GoalSelect goals={goals} value={goalId} onChange={setGoalId} />
         </label>
       )}
-      <textarea
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        required
-        rows={3}
-        placeholder="What happened?"
-        aria-label="What happened"
-        className="nmbm-control nmbm-textarea mt-3 w-full"
-      />
+      {form ? (
+        <ClinicalNoteFields form={form} value={clinical} onChange={setClinical} client={client} />
+      ) : (
+        <textarea
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          required
+          rows={3}
+          placeholder="What happened?"
+          aria-label="What happened"
+          className="nmbm-control nmbm-textarea mt-3 w-full"
+        />
+      )}
       {error && <p className="mt-1 text-sm text-state-alert">{error}</p>}
       <button
         type="submit"

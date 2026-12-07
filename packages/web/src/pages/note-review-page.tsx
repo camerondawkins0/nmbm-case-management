@@ -6,6 +6,7 @@ import type { PendingNote } from "../lib/types.js";
 import { Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
 import { NavIcon } from "../components/nav-icons.js";
+import { ClinicalNoteSummary, ClinicalNoteView } from "../components/clinical-note.js";
 
 // U6: "CHW supervisor/Program Manager can either approve CHW notes or
 // return them for revision." The permission was granted from the start;
@@ -201,7 +202,11 @@ export function CaseManagerNotesPage() {
                 </span>
                 <span className="ds-note-row__preview text-sm text-ds-secondary">
                   {note.serviceName && <span className="font-medium text-ds-ink">{note.serviceName} · </span>}
-                  {note.body}
+                  {note.clinicalForm && note.clinicalContent ? (
+                    <ClinicalNoteSummary form={note.clinicalForm} content={note.clinicalContent} />
+                  ) : (
+                    note.body
+                  )}
                 </span>
               </button>
             </li>
@@ -350,7 +355,13 @@ function NoteDialog({
             {byOther && ` · written by ${note.authorName}`}
           </span>
         </p>
-        <p className="ds-dialog__body mt-3 whitespace-pre-wrap text-sm text-ds-ink">{note.body}</p>
+        {note.clinicalForm && note.clinicalContent ? (
+          <div className="ds-dialog__body mt-3">
+            <ClinicalNoteView form={note.clinicalForm} content={note.clinicalContent} />
+          </div>
+        ) : (
+          <p className="ds-dialog__body mt-3 whitespace-pre-wrap text-sm text-ds-ink">{note.body}</p>
+        )}
 
         {returning && (
           <label className="ds-field mt-4">

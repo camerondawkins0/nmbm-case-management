@@ -1,6 +1,7 @@
 import { pgTable, uuid, text, timestamp, integer } from "drizzle-orm/pg-core";
 import { users } from "./users.js";
 import { consentTypeEnum, contactResultEnum } from "./enums.js";
+import type { ClinicalNoteForm } from "@nmbm/shared";
 
 // The lists other pages offer, kept by NMBM's administrator (migration
 // 0020). Which lists exist, and what each is for, is in @nmbm/shared
@@ -33,6 +34,9 @@ export const noteTemplates = pgTable("note_templates", {
   body: text("body").notNull(),
   serviceId: uuid("service_id").references(() => configListItems.id),
   contactResult: contactResultEnum("contact_result"),
+  // A clinical form (SOAP, DAP, GIRP) instead of text (migration 0030):
+  // the body is then empty. Fixed when the template is made.
+  form: text("form").$type<ClinicalNoteForm>(),
   sortOrder: integer("sort_order").notNull().default(0),
   createdById: uuid("created_by_id").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

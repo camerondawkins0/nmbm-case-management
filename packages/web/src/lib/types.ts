@@ -1,4 +1,6 @@
 import type {
+  ClinicalNoteContent,
+  ClinicalNoteForm,
   GoalOutcome,
   IncomingReferralCloseReason,
   IncomingReferralSource,
@@ -87,6 +89,10 @@ export type ParticipantNote = {
   goalTitle: string | null;
   goalCategoryName: string | null;
   body: string;
+  // A SOAP, DAP or GIRP note: shown section by section from its content.
+  clinicalForm: ClinicalNoteForm | null;
+  clinicalContent: ClinicalNoteContent | null;
+  templateName: string | null;
   createdAt: string;
   clinicalReview: boolean;
   authorName: string;
@@ -159,6 +165,8 @@ export type AuditEntry = {
 export type PendingNote = {
   id: string;
   body: string;
+  clinicalForm: ClinicalNoteForm | null;
+  clinicalContent: ClinicalNoteContent | null;
   contactResult: ContactResult;
   serviceDate: string;
   serviceName: string | null;
@@ -537,6 +545,8 @@ export type RecordExport = {
     goalTitle: string | null;
     goalCategoryName: string | null;
     body: string;
+    clinicalForm: ClinicalNoteForm | null;
+    clinicalContent: ClinicalNoteContent | null;
     createdAt: string;
     authorName: string;
     status: NoteStatus;

@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0029`.
+Where things are. Current as of migration `0030`.
 
 ## Packages
 
@@ -155,6 +155,9 @@ long list, and a button for the rest), `dates.tsx`
 `lib/rules.ts`), and the five sections the participant record composes
 — `care-plan-section.tsx` (with `care-plan-goals.tsx`: the goals, their category tags, close, reopen and void), `consents-section.tsx`,
 `assessments-section.tsx`, `documents-section.tsx`, `referrals-section.tsx`.
+`clinical-note.tsx` is the SOAP, DAP and GIRP form on "Log a contact
+attempt" and the note read back in section order (record, review dialog,
+export).
 `housing-section.tsx` is the record's Housing section (situation,
 authorizations, work log, home, deposits) and `money()`, the one place a
 money string is formatted for display. `client-details.tsx` is the details boxes, shared by intake and the
@@ -238,6 +241,7 @@ in order in `meta/_journal.json`:
 | `0025_partner_referral_links` | `partner_referral_links`; on `incoming_referrals`, the link, an address, a plan named in words, the needs ticked (as they read) and written, when consent was confirmed (required for a link referral), and `recorded_by_id` nullable (a referral needs a recorder or a link); `partner_referral_needs` as a list key |
 | `0026_assessment_kiosk` | `assessment_kiosk_sessions` (one open per form, unused codes unique) and `kiosk_code_misses` |
 | `0029_care_plan_goals` | `care_plan_goals` and its outcome enum (closing and voiding each all-or-nothing); `notes.goal_id`, optional; `care_plan_goal_categories` as a list key. Its journal `when` follows 0028 (secondary case manager) |
+| `0030_clinical_note_forms` | `note_templates.form` (SOAP, DAP, GIRP; a form template has no text); on `notes`, `template_id`, `clinical_form` and `clinical_content` (jsonb), a form only with content and a template, and only for a contact made. Its journal `when` follows 0029 |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds
