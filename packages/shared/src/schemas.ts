@@ -31,6 +31,9 @@ export const intakeSchema = participantDetailsSchema.extend({
   dateOfBirth: z.string().date(),
   payer: z.enum(PAYERS).optional(),
   assignedWorkerId: z.string().uuid(),
+  // Optional second case manager, named in the same act when it's
+  // already known who will share the case.
+  secondaryWorkerId: z.string().uuid().optional(),
   startDate: z.string().date(),
   // Intake refuses a second record with the same name and date of birth
   // unless the person at the desk confirms it's somebody else. A
@@ -46,6 +49,12 @@ export const assignmentSchema = z.object({
   workerId: z.string().uuid(),
 });
 export type AssignmentChange = z.infer<typeof assignmentSchema>;
+
+// null takes the secondary case manager off without naming another.
+export const secondaryAssignmentSchema = z.object({
+  workerId: z.string().uuid().nullable(),
+});
+export type SecondaryAssignmentChange = z.infer<typeof secondaryAssignmentSchema>;
 
 // M6: closing an episode carries the reason, because "no_contact" is
 // the one the disenrollment gate applies to.
@@ -97,21 +106,37 @@ export const noteCreateSchema = z.object({
   participantId: z.string().uuid(),
   episodeId: z.string().uuid(),
   contactResult: z.enum(CONTACT_RESULTS),
-  body: z.string().min(1),
+  // Required for a plain note. A clinical note's body is written by the
+  // server from its sections (renderClinicalNote), so any sent is ignored.
+  body: z.string().optional(),
+  // The note template it was started from, if any. A template with a
+  // clinical form (SOAP, DAP, GIRP) makes this a clinical note, and
+  // `clinical` is then its content, checked against that form.
+  templateId: z.string().uuid().nullish(),
+  clinical: z.unknown().optional(),
   // The day the contact happened. Left out, it's today (Pacific time).
   // Not in the future, and not before the stay began.
   serviceDate: z.string().date().optional(),
   // Which of NMBM's note services the contact was for (config lists).
   // Optional: an organization with no services listed still takes notes.
   serviceId: z.string().uuid().nullish(),
+  // Which of the care plan's goals the contact was for. Never required:
+  // plenty of contacts aren't about any one goal.
+  goalId: z.string().uuid().nullish(),
 });
 export type NoteCreate = z.infer<typeof noteCreateSchema>;
 
 // Revising a returned note: the text, and the date if that was what the
 // reviewer asked to have corrected.
+// A clinical note is revised through its sections (`clinical`), a plain
+// one through its text; which one a note takes is the note's, so the
+// service checks it.
 export const noteReviseSchema = z.object({
-  body: z.string().min(1),
+  body: z.string().optional(),
+  clinical: z.unknown().optional(),
   serviceDate: z.string().date().optional(),
+  // Left out, the note keeps its goal; null takes it off.
+  goalId: z.string().uuid().nullish(),
 });
 export type NoteRevise = z.infer<typeof noteReviseSchema>;
 

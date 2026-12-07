@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Why a sign-in was refused, carried back to the login page as
 // `/login?error=<code>`. Declared once so the server can't send a code
 // the page has no words for. Each maps to a different next step for the
@@ -23,3 +25,21 @@ export const DEFAULT_SESSION_IDLE_MINUTES = 60;
 
 // A hard ceiling regardless of activity: one working day.
 export const SESSION_MAX_HOURS = 10;
+
+// Staff added before their first sign-in (the Staff page). The address
+// is checked against the Workspace domain on the server, which knows it;
+// here it only has to look like an address. Roles are role codes, and an
+// invite with none would be pointless: signing in already gets you that.
+const inviteEmail = z.string().trim().toLowerCase().email().max(254);
+const inviteName = z.string().trim().max(120).nullish();
+const inviteRoles = z.array(z.string().min(1).max(100)).min(1, "Choose at least one role").max(20);
+
+export const staffInviteCreateSchema = z.object({
+  email: inviteEmail,
+  displayName: inviteName,
+  roleCodes: inviteRoles,
+});
+
+export const staffInviteUpdateSchema = z
+  .object({ email: inviteEmail.optional(), displayName: inviteName, roleCodes: inviteRoles.optional() })
+  .refine((v) => Object.keys(v).length > 0, { message: "Nothing to change" });

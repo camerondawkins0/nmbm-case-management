@@ -1,4 +1,7 @@
 import type {
+  ClinicalNoteContent,
+  ClinicalNoteForm,
+  GoalOutcome,
   IncomingReferralCloseReason,
   IncomingReferralSource,
   IncomingReferralStatus,
@@ -15,6 +18,7 @@ import type {
   DepositStatus,
   Answers,
   AssessmentMode,
+  KioskState,
   AssessmentStatus,
   FormVersionStatus,
   QuestionOption,
@@ -63,7 +67,10 @@ export type ParticipantRow = {
   lastName: string;
   dateOfBirth: string;
   payer: Payer | null;
+  workerId: string | null;
   workerName: string | null;
+  secondaryWorkerId: string | null;
+  secondaryWorkerName: string | null;
   episodeId: string | null;
   episodeStatus: string | null;
   startDate: string | null;
@@ -80,7 +87,15 @@ export type ParticipantNote = {
   serviceDate: string;
   // The note service it was for, by its current name; null before services were listed.
   serviceName: string | null;
+  // The care plan goal it was for, if any, with that goal's category.
+  goalId: string | null;
+  goalTitle: string | null;
+  goalCategoryName: string | null;
   body: string;
+  // A SOAP, DAP or GIRP note: shown section by section from its content.
+  clinicalForm: ClinicalNoteForm | null;
+  clinicalContent: ClinicalNoteContent | null;
+  templateName: string | null;
   createdAt: string;
   clinicalReview: boolean;
   authorName: string;
@@ -89,6 +104,30 @@ export type ParticipantNote = {
   status: NoteStatus;
   reviewNote: string | null;
   approvedAt: string | null;
+};
+
+// A goal under the care plan. Closed with an outcome, or voided with a
+// reason; whether it is past its target date is worked out on screen.
+export type CarePlanGoal = {
+  id: string;
+  carePlanId: string;
+  title: string;
+  detail: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  categoryRetired: boolean;
+  targetDate: string | null;
+  outcome: GoalOutcome | null;
+  closedOn: string | null;
+  closedByName: string | null;
+  closingNote: string | null;
+  voidedAt: string | null;
+  voidedByName: string | null;
+  voidReason: string | null;
+  createdAt: string;
+  createdByName: string;
+  noteCount: number;
+  lastNoteDate: string | null;
 };
 
 export type AssignableWorker = { id: string; displayName: string; email: string };
@@ -102,6 +141,16 @@ export type AdminUser = {
   roles: { code: string; label: string }[];
 };
 
+// Someone added on the Staff page who hasn't signed in yet.
+export type StaffInvite = {
+  id: string;
+  email: string;
+  displayName: string | null;
+  createdAt: string;
+  createdByName: string;
+  roles: { code: string; label: string; retired: boolean }[];
+};
+
 export type AuditEntry = {
   id: string;
   action: string;
@@ -111,11 +160,16 @@ export type AuditEntry = {
   createdAt: string;
   actorName: string | null;
   actorEmail: string | null;
+  // Set when the entry is about a client and the reader can't see every
+  // client: the server blanks detail and entityId rather than leak a name.
+  redacted?: boolean;
 };
 
 export type PendingNote = {
   id: string;
   body: string;
+  clinicalForm: ClinicalNoteForm | null;
+  clinicalContent: ClinicalNoteContent | null;
   contactResult: ContactResult;
   serviceDate: string;
   serviceName: string | null;
@@ -392,10 +446,30 @@ export type IncomingReferralRow = {
   closeReason: IncomingReferralCloseReason | null;
   participantId: string | null;
   outcomeReportedAt: string | null;
-  recordedByName: string;
+  recordedByName: string | null;
+  viaPartnerLink: boolean;
   lastActivity: string | null;
   attempts: number;
   daysWaiting: number;
+};
+
+export type PartnerLink = {
+  id: string;
+  partnerName: string;
+  sourceType: IncomingReferralSource;
+  partnerContact: string | null;
+  expiresOn: string | null;
+  createdAt: string;
+  createdByName: string;
+  revokedAt: string | null;
+  referralCount: number;
+  lastReferralAt: string | null;
+  state: "live" | "expired" | "revoked";
+};
+
+export type IssuedPartnerLink = {
+  link: { id: string; partnerName: string; expiresOn: string | null };
+  token: string;
 };
 
 export type IncomingReferralDetail = {
@@ -409,10 +483,25 @@ export type IncomingReferralDetail = {
   dateOfBirth: string | null;
   phone: string | null;
   payer: Payer | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  // A plan the payer list doesn't name, as a partner wrote it.
+  insuranceProvider: string | null;
+  // From a partner link: what they ticked, as it read then, and what
+  // they wrote; and when they confirmed the person agreed.
+  requestedNeeds: string[] | null;
+  additionalNeeds: string | null;
+  consentAttestedAt: string | null;
   reason: string;
   status: IncomingReferralStatus;
   createdAt: string;
+  // Null when a partner sent it through their link.
   recordedByName: string | null;
+  partnerLinkId: string | null;
+  reference: string | null;
   participantId: string | null;
   admittedAt: string | null;
   admittedByName: string | null;
@@ -450,13 +539,18 @@ export type RecordExport = {
     closureNote: string | null;
   }[];
   caseManagers: { name: string; startedAt: string; endedAt: string | null }[];
+  secondaryCaseManagers: { name: string; startedAt: string; endedAt: string | null }[];
   referralsIn: ReferralIn[];
   notes: {
     id: string;
     contactResult: ContactResult;
     serviceDate: string;
     serviceName: string | null;
+    goalTitle: string | null;
+    goalCategoryName: string | null;
     body: string;
+    clinicalForm: ClinicalNoteForm | null;
+    clinicalContent: ClinicalNoteContent | null;
     createdAt: string;
     authorName: string;
     status: NoteStatus;
@@ -469,6 +563,7 @@ export type RecordExport = {
     createdAt: string;
     approvedAt: string | null;
     approvedByName: string | null;
+    goalList: CarePlanGoal[];
   }[];
   consents: ParticipantConsent[];
   referralsOut: ParticipantReferral[];
@@ -520,6 +615,8 @@ export type ParticipantDetail = ParticipantRow & {
   episodes: EpisodeSummary[];
   followUps: FollowUpSchedule | null;
   notes: ParticipantNote[];
+  // The current stay's care plan goals, voided ones included.
+  goals: CarePlanGoal[];
   consents: ParticipantConsent[];
   referrals: ParticipantReferral[];
   programs: ParticipantProgram[];
@@ -647,6 +744,7 @@ export type ParticipantAssessment = {
   completedAt: string | null;
   voidReason: string | null;
   link: AssessmentLinkState | null;
+  kiosk: KioskStatus | null;
 };
 
 // A self-serve form's link, as the record sees it.
@@ -658,6 +756,12 @@ export type AssessmentLinkState = {
 
 // Shown to the case manager once, when the link is made.
 export type IssuedLink = { assessmentId: string; token: string; passcode: string; expiresAt: string };
+
+// A form's kiosk session, as the record sees it. Derived on the server.
+export type KioskStatus = { state: KioskState; codeExpiresAt: string; startedAt: string | null };
+
+// Shown to the worker once, when the code is made.
+export type IssuedKioskCode = { assessmentId: string; code: string; codeExpiresAt: string };
 
 export type AssessmentDetail = {
   id: string;
@@ -674,6 +778,7 @@ export type AssessmentDetail = {
   voidReason: string | null;
   form: FormVersion;
   link: AssessmentLinkState | null;
+  kiosk: KioskStatus | null;
 };
 
 // Housing Community Supports (M24).

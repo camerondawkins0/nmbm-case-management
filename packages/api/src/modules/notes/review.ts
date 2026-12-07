@@ -2,7 +2,8 @@ import type { Db } from "@nmbm/db";
 import { episodes, notes, participants, users } from "@nmbm/db";
 import { eq, desc, and, inArray, sql } from "drizzle-orm";
 import type { NoteRevise, Permission } from "@nmbm/shared";
-import { assertServiceDate } from "./service.js";
+import { assertServiceDate, noteContent } from "./service.js";
+import { assertNoteGoal } from "../care-plans/goals.js";
 import { keepVisible } from "../../lib/caseload.js";
 import { conflict, badRequest, forbidden, notFound } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
@@ -43,6 +44,8 @@ export async function listAwaitingReview(db: Db, held: Set<Permission>, visible:
       // query has joins, which is too easy to lose.
       serviceName: sql<string | null>`(select c.label from "config_list_items" c where c.id = "notes"."service_id")`,
       body: notes.body,
+      clinicalForm: notes.clinicalForm,
+      clinicalContent: notes.clinicalContent,
       contactResult: notes.contactResult,
       createdAt: notes.createdAt,
       authorName: users.displayName,
@@ -157,10 +160,23 @@ export async function reviseAndResubmit(db: Db, id: string, authorId: string, in
     const [episode] = await db.select({ startDate: episodes.startDate }).from(episodes).where(eq(episodes.id, note.episodeId));
     assertServiceDate(input.serviceDate, episode.startDate);
   }
+  // Left out, the goal stays as it was.
+  const goalId = input.goalId === undefined ? undefined : await assertNoteGoal(db, input.goalId, note.episodeId, note.goalId);
+  // A clinical note stays the form it was written in, even once its
+  // template is retired: it is revised section by section, and its text
+  // written again from them.
+  const { body, clinicalContent } = noteContent(note.clinicalForm, input);
 
   const [row] = await db
     .update(notes)
-    .set({ body: input.body, ...(input.serviceDate ? { serviceDate: input.serviceDate } : {}), status: "pending_review", reviewNote: null })
+    .set({
+      body,
+      clinicalContent,
+      ...(input.serviceDate ? { serviceDate: input.serviceDate } : {}),
+      ...(goalId !== undefined ? { goalId } : {}),
+      status: "pending_review",
+      reviewNote: null,
+    })
     .where(eq(notes.id, id))
     .returning();
 

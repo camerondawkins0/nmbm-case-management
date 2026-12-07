@@ -1,5 +1,8 @@
 import { useState } from "react";
 import {
+  CLINICAL_NOTE_FORMS,
+  CLINICAL_NOTE_FORM_DEFS,
+  type ClinicalNoteForm,
   CONSENT_TYPE_LABELS,
   CONSENT_TYPES,
   CS_SERVICE_LABELS,
@@ -33,6 +36,7 @@ export type AdminItem = {
   notesUsing: number;
   templatesUsing: number;
   staysUsing: number;
+  goalsUsing: number;
 };
 export type AdminList = { label: string; item: string; description: string; usedOn: string; items: AdminItem[] };
 export type AdminTemplate = {
@@ -43,6 +47,7 @@ export type AdminTemplate = {
   serviceName: string | null;
   serviceRetired: boolean;
   contactResult: ContactResult | null;
+  form: ClinicalNoteForm | null;
   retiredAt: string | null;
 };
 export type AdminConfig = { lists: Record<ConfigListKey, AdminList>; templates: AdminTemplate[] };
@@ -107,6 +112,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
     [
       item.notesUsing > 0 && `on ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"}`,
       item.staysUsing > 0 && `on ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"}`,
+      item.goalsUsing > 0 && `on ${item.goalsUsing} goal${item.goalsUsing === 1 ? "" : "s"}`,
     ].filter(Boolean);
 
   const reorder = (from: number, to: number) =>
@@ -198,6 +204,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
                       Retire “{item.label}”? It comes off the form.
                       {item.notesUsing > 0 && ` The ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"} that name it keep it.`}
                       {item.staysUsing > 0 && ` The ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"} that name it keep it.`}
+                      {item.goalsUsing > 0 && ` The ${item.goalsUsing} goal${item.goalsUsing === 1 ? "" : "s"} tagged with it keep it.`}
                       {item.templatesUsing > 0 && ` ${item.templatesUsing} template${item.templatesUsing === 1 ? " uses" : "s use"} it and will leave the service for the worker to choose.`}
                       {" "}You can bring it back later.
                     </p>
@@ -357,7 +364,9 @@ function ItemForm({
 }
 
 // Note templates: a named starting text, and the service and outcome it
-// fills in when chosen on the note form.
+// fills in when chosen on the note form. A template can instead open one
+// of the clinical forms (SOAP, DAP, GIRP), which are offered and stopped
+// from the box at the top.
 export function TemplateEditor({
   templates,
   services,
@@ -386,6 +395,8 @@ export function TemplateEditor({
         worker still edits the note and saves it as their own.
       </p>
       <Message message={message} />
+
+      <ClinicalForms templates={templates} busy={busy} change={change} />
 
       {active.length === 0 ? (
         <p className="mt-3 text-sm text-ds-muted">None yet. The note form shows no template choice until there is one.</p>
@@ -418,7 +429,11 @@ export function TemplateEditor({
                       .filter(Boolean)
                       .join(" · ") || "No service or outcome set"}
                   </span>
-                  <span className="mt-1 block truncate text-xs text-ds-secondary">{t.body}</span>
+                  <span className="mt-1 block truncate text-xs text-ds-secondary">
+                    {t.form
+                      ? `${CLINICAL_NOTE_FORM_DEFS[t.form].label} form: ${CLINICAL_NOTE_FORM_DEFS[t.form].sections.map((s) => s.label).join(", ")}`
+                      : t.body}
+                  </span>
                 </span>
                 <span className="flex flex-wrap gap-1">
                   <button type="button" disabled={busy || i === 0} onClick={() => reorder(i, i - 1)} className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm" aria-label={`Move "${t.name}" up`}>
@@ -488,6 +503,72 @@ export function TemplateEditor({
   );
 }
 
+// SOAP, DAP and GIRP, each offered on the note form or not. Offering one
+// makes a template for it (or brings back the one retired); stopping it
+// retires every template that opens it. Notes already written keep their
+// form either way.
+function ClinicalForms({
+  templates,
+  busy,
+  change,
+}: {
+  templates: AdminTemplate[];
+  busy: boolean;
+  change: (url: string, method: string, body: unknown, success: string) => Promise<boolean>;
+}) {
+  async function stop(form: ClinicalNoteForm) {
+    for (const t of templates.filter((x) => x.form === form && !x.retiredAt)) {
+      if (!(await change(`/api/admin/note-templates/${t.id}/retire`, "POST", undefined, `Stopped offering the ${CLINICAL_NOTE_FORM_DEFS[form].label} form. Notes already written keep it.`))) return;
+    }
+  }
+  return (
+    <div className="ds-inset mt-3">
+      <h3 className="text-sm font-medium text-ds-ink">Clinical note forms</h3>
+      <p className="mt-0.5 text-xs text-ds-muted">
+        Structured session notes from the clinicians' templates. Each opens with the client, session times, risk assessment, progress and mental
+        status, then its own sections.
+      </p>
+      <ul className="mt-2 flex flex-col gap-2">
+        {CLINICAL_NOTE_FORMS.map((form) => {
+          const def = CLINICAL_NOTE_FORM_DEFS[form];
+          const offered = templates.filter((t) => t.form === form && !t.retiredAt);
+          const retired = templates.find((t) => t.form === form && t.retiredAt);
+          return (
+            <li key={form} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="w-14 font-medium text-ds-ink">{def.label}</span>
+              <span className="min-w-0 flex-1 text-xs text-ds-secondary">{def.sections.map((s) => s.label).join(" · ")}</span>
+              {offered.length > 0 ? (
+                <>
+                  <span className="nmbm-pill nmbm-pill--ok">Offered{offered.length > 1 ? ` (${offered.length} templates)` : ""}</span>
+                  <button type="button" disabled={busy} onClick={() => void stop(form)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+                    Stop offering<span className="nmbm-sr"> {def.label}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="nmbm-pill nmbm-pill--muted">Not offered</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      retired
+                        ? change(`/api/admin/note-templates/${retired.id}/restore`, "POST", undefined, `Offering the ${def.label} form again as "${retired.name}".`)
+                        : change("/api/admin/note-templates", "POST", { name: def.name, form }, `Offering the ${def.label} form as "${def.name}".`)
+                    }
+                    className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
+                  >
+                    Offer<span className="nmbm-sr"> {def.label}</span>
+                  </button>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function TemplateForm({
   initial,
   services,
@@ -500,7 +581,7 @@ function TemplateForm({
   services: AdminItem[];
   busy: boolean;
   submitLabel: string;
-  onSubmit: (v: { name: string; body: string; serviceId: string | null; contactResult: ContactResult | null }) => Promise<unknown>;
+  onSubmit: (v: { name: string; body?: string; serviceId: string | null; contactResult: ContactResult | null }) => Promise<unknown>;
   onCancel?: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
@@ -510,12 +591,14 @@ function TemplateForm({
   const [serviceId, setServiceId] = useState(initial?.serviceId ?? "");
   const [contactResult, setContactResult] = useState<ContactResult | "">(initial?.contactResult ?? "");
   const keptRetired = initial?.serviceId && initial.serviceRetired ? initial : null;
+  // A clinical form template: no text, and always a session that happened.
+  const form = initial?.form ?? null;
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSubmit({ name: name.trim(), body: body.trim(), serviceId: serviceId || null, contactResult: contactResult || null });
+        void onSubmit({ name: name.trim(), ...(form ? {} : { body: body.trim() }), serviceId: serviceId || null, contactResult: contactResult || null });
       }}
     >
       <label className="ds-field sm:col-span-2">
@@ -539,9 +622,14 @@ function TemplateForm({
         <select value={contactResult} onChange={(e) => setContactResult(e.target.value as ContactResult | "")} className="nmbm-control">
           <option value="">No — the worker chooses</option>
           <option value="contacted">Reached them</option>
-          <option value="no_contact">Could not reach</option>
+          {!form && <option value="no_contact">Could not reach</option>}
         </select>
       </label>
+      {form ? (
+        <p className="text-xs text-ds-muted sm:col-span-2">
+          Opens the {CLINICAL_NOTE_FORM_DEFS[form].label} form: {CLINICAL_NOTE_FORM_DEFS[form].sections.map((s) => s.label).join(", ")}.
+        </p>
+      ) : (
       <label className="ds-field sm:col-span-2">
         Text
         <textarea
@@ -554,8 +642,9 @@ function TemplateForm({
           placeholder={"e.g.\nVisited at: \nDiscussed: \nNext step: "}
         />
       </label>
+      )}
       <span className="flex gap-2 sm:col-span-2">
-        <button type="submit" disabled={busy || !name.trim() || !body.trim()} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+        <button type="submit" disabled={busy || !name.trim() || (!form && !body.trim())} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
           {submitLabel}
         </button>
         {onCancel && (

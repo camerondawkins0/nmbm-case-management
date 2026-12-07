@@ -4,7 +4,15 @@ import { z } from "zod";
 import { authorize } from "../../plugins/authorize.js";
 import * as service from "./service.js";
 import * as audit from "./audit.js";
-import { appSettingUpdateSchema, roleCreateSchema, rolePermissionSchema, roleUpdateSchema } from "@nmbm/shared";
+import * as invites from "./invites.js";
+import {
+  appSettingUpdateSchema,
+  roleCreateSchema,
+  rolePermissionSchema,
+  roleUpdateSchema,
+  staffInviteCreateSchema,
+  staffInviteUpdateSchema,
+} from "@nmbm/shared";
 import * as grid from "./permissions.js";
 import * as settings from "../../lib/settings.js";
 
@@ -51,6 +59,40 @@ export default async function adminRoutes(fastify: FastifyInstance, opts: { db: 
     "/api/admin/users/:id/reactivate",
     { preHandler: authorize("admin.users.manage") },
     async (request) => service.reactivateUser(db, request.params.id, request.currentUser!.id),
+  );
+
+  // Staff added before their first sign-in, with their roles chosen
+  // (invites.ts). Same permission as giving a role to someone signed in.
+  fastify.get(
+    "/api/admin/staff-invites",
+    { preHandler: authorize("admin.users.manage") },
+    async () => invites.listInvites(db),
+  );
+
+  fastify.post(
+    "/api/admin/staff-invites",
+    { preHandler: authorize("admin.users.manage") },
+    async (request, reply) => {
+      const input = staffInviteCreateSchema.parse(request.body);
+      const created = await invites.createInvite(db, input, request.currentUser!.id);
+      reply.code(201);
+      return created;
+    },
+  );
+
+  fastify.patch<{ Params: { id: string } }>(
+    "/api/admin/staff-invites/:id",
+    { preHandler: authorize("admin.users.manage") },
+    async (request) => {
+      const input = staffInviteUpdateSchema.parse(request.body);
+      return invites.updateInvite(db, request.params.id, input, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/admin/staff-invites/:id/withdraw",
+    { preHandler: authorize("admin.users.manage") },
+    async (request) => invites.withdrawInvite(db, request.params.id, request.currentUser!.id),
   );
 
   // M30: nothing is deleted, so the trail is the answer to "who changed

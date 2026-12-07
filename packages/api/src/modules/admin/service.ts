@@ -1,5 +1,5 @@
 import type { Db } from "@nmbm/db";
-import { users, roles, userRoles, assignments, participants } from "@nmbm/db";
+import { users, roles, userRoles, assignments, secondaryAssignments, participants } from "@nmbm/db";
 import { eq, and, isNull, sql, desc } from "drizzle-orm";
 import { conflict, notFound, badRequest } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
@@ -133,6 +133,21 @@ export async function deactivateUser(db: Db, userId: string, actorId: string) {
     throw conflict(
       `Reassign this worker's ${open.length} open case(s) first: ` +
         open.map((p) => `${p.firstName} ${p.lastName}`).join(", "),
+    );
+  }
+
+  // Same for a secondary: the record would go on naming somebody who can
+  // no longer sign in as the person sharing the case.
+  const secondary = await db
+    .select({ firstName: participants.firstName, lastName: participants.lastName })
+    .from(secondaryAssignments)
+    .innerJoin(participants, eq(participants.id, secondaryAssignments.participantId))
+    .where(and(eq(secondaryAssignments.workerId, userId), isNull(secondaryAssignments.endedAt)));
+
+  if (secondary.length > 0) {
+    throw conflict(
+      `Take this worker off as secondary case manager on ${secondary.length} case(s) first: ` +
+        secondary.map((p) => `${p.firstName} ${p.lastName}`).join(", "),
     );
   }
 

@@ -3,14 +3,19 @@ import {
   configListItems,
   participants,
   assignments,
+  secondaryAssignments,
   episodes,
   carePlans,
+  carePlanGoals,
   notes,
   users,
   vNoContactCounts,
 } from "@nmbm/db";
 import { eq, and, or, isNull, isNotNull, inArray, desc, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { ParticipantCreate, ParticipantDetails, ParticipantSearch } from "@nmbm/shared";
+
+const secondaryWorkers = alias(users, "secondary_workers");
 
 // One row per participant with everything the caseload screen shows, so
 // a list of 40 doesn't turn into 120 follow-up queries.
@@ -22,6 +27,8 @@ const listSelection = {
   payer: participants.payer,
   workerId: assignments.workerId,
   workerName: users.displayName,
+  secondaryWorkerId: secondaryAssignments.workerId,
+  secondaryWorkerName: secondaryWorkers.displayName,
   episodeId: episodes.id,
   episodeStatus: episodes.status,
   startDate: episodes.startDate,
@@ -44,6 +51,12 @@ function baseListQuery(db: Db) {
       and(eq(assignments.participantId, participants.id), isNull(assignments.endedAt)),
     )
     .leftJoin(users, eq(users.id, assignments.workerId))
+    // At most one open row per client (unique index), so no duplicates.
+    .leftJoin(
+      secondaryAssignments,
+      and(eq(secondaryAssignments.participantId, participants.id), isNull(secondaryAssignments.endedAt)),
+    )
+    .leftJoin(secondaryWorkers, eq(secondaryWorkers.id, secondaryAssignments.workerId))
     .leftJoin(
       episodes,
       and(eq(episodes.participantId, participants.id), eq(episodes.status, "open")),
@@ -140,7 +153,17 @@ export async function listNotes(db: Db, participantId: string) {
       // name; a retired one still names what it named.
       serviceId: notes.serviceId,
       serviceName: configListItems.label,
+      // The goal it was for, by name, with its category's name: a goal on
+      // an earlier stay's plan still reads on that stay's notes.
+      goalId: notes.goalId,
+      goalTitle: carePlanGoals.title,
+      goalCategoryName: sql<string | null>`(select c.label from "config_list_items" c where c.id = "care_plan_goals"."category_id")`,
       body: notes.body,
+      // A clinical note (SOAP, DAP, GIRP) is shown section by section from
+      // its content; `body` is the same note as text.
+      clinicalForm: notes.clinicalForm,
+      clinicalContent: notes.clinicalContent,
+      templateName: sql<string | null>`(select t.name from "note_templates" t where t.id = "notes"."template_id")`,
       createdAt: notes.createdAt,
       clinicalReview: notes.clinicalReview,
       authorName: users.displayName,
@@ -153,6 +176,7 @@ export async function listNotes(db: Db, participantId: string) {
     .from(notes)
     .innerJoin(users, eq(users.id, notes.authorId))
     .leftJoin(configListItems, eq(configListItems.id, notes.serviceId))
+    .leftJoin(carePlanGoals, eq(carePlanGoals.id, notes.goalId))
     .where(eq(notes.participantId, participantId))
     .orderBy(desc(notes.serviceDate), desc(notes.createdAt));
 }

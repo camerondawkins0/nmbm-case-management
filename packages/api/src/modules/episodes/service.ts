@@ -1,5 +1,5 @@
 import type { Db } from "@nmbm/db";
-import { episodes, assignments } from "@nmbm/db";
+import { episodes, assignments, secondaryAssignments } from "@nmbm/db";
 import { eq, and, isNull, desc } from "drizzle-orm";
 import type { EpisodeCreate, EpisodeClose } from "@nmbm/shared";
 import { NO_CONTACT_DISENROLLMENT_THRESHOLD } from "@nmbm/shared";
@@ -122,12 +122,21 @@ export async function closeEpisode(
       .set({ endedAt: new Date() })
       .where(and(eq(assignments.participantId, episode.participantId), isNull(assignments.endedAt)))
       .returning({ workerId: assignments.workerId });
+    // The secondary goes too, for the same reason. Not their window
+    // afterward, though: that's the last case manager's alone.
+    const endedSecondary = await tx
+      .update(secondaryAssignments)
+      .set({ endedAt: new Date(), endedById: actorId })
+      .where(and(eq(secondaryAssignments.participantId, episode.participantId), isNull(secondaryAssignments.endedAt)))
+      .returning({ workerId: secondaryAssignments.workerId });
     await writeAudit(tx as unknown as Db, {
       actorUserId: actorId,
       action: "episode.closed",
       entityType: "episode",
       entityId: episodeId,
-      detail: `${input.closureReason}; ${ended.length} assignment(s) ended`,
+      detail:
+        `${input.closureReason}; ${ended.length} assignment(s) ended` +
+        (endedSecondary.length > 0 ? ", and the secondary case manager's" : ""),
     });
     return closed;
   });

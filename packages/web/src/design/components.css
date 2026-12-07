@@ -304,13 +304,33 @@ textarea.nmbm-control { resize: vertical; min-height: 80px; }
 .ds-lockable.is-locked input::-webkit-inner-spin-button, .ds-lockable.is-locked input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ds-lockable.is-locked input[type="number"] { -moz-appearance: textfield; }
 
+/* The Permissions page's lock: a bar that says whether the grid can be
+   changed, kept in view while scrolling a long list, and a box that reads
+   as fixed while it can't (a disabled checkbox greys out the whole grid). */
+.ds-editbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-disabled); border-radius: var(--radius-lg); background: var(--surface-subtle); }
+.ds-editbar.is-editing { border-color: var(--gold); background: var(--surface-raised); box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+.ds-mark { display: inline-flex; width: 16px; height: 16px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid var(--border-disabled); border-radius: 3px; background: var(--surface-subtle); color: var(--surface-raised); }
+.ds-mark.is-on { border-color: var(--ink-secondary); background: var(--ink-secondary); }
+.ds-mark svg { width: 12px; height: 12px; }
+.ds-unsaved { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
+[data-theme="high-contrast"] .ds-unsaved { outline-color: var(--ink); outline-style: dashed; }
+
 /* The client record: tabs, then each tab's sections in one or two columns.
    Columns are decided by the record's own width, not the window's, since
    the side navigation takes a different share of the window when it is
    collapsed. Sections bring their own top margin from the one-column days;
    in a column the gap does that job, so it is cleared. */
 .ds-record { container-type: inline-size; }
-.ds-record .ds-tabs { margin-top: var(--space-6); overflow-x: auto; scrollbar-width: thin; }
+.ds-record .ds-tabs { margin-top: var(--space-6); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+/* No scrollbar on the strip. Each tab's -1px bottom margin left it a pixel
+   taller than its box, so Windows drew a vertical scrollbar beside the
+   tabs even on a wide screen; on a phone the horizontal one sat over the
+   open tab's rule. Swiping still scrolls it, and a fade on the side with
+   more tabs says there are more. */
+.ds-record .ds-tabs::-webkit-scrollbar { display: none; }
+.ds-record .ds-tabs[data-more="end"] { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.ds-record .ds-tabs[data-more="start"] { mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.ds-record .ds-tabs[data-more="both"] { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
 .ds-record .ds-tab { flex-shrink: 0; min-height: 40px; padding: 10px var(--space-4); border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; font-size: 14px; white-space: nowrap; }
 .ds-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
 [data-theme="high-contrast"] .ds-tab[aria-selected="true"] { border-bottom-width: 3px; }
@@ -423,11 +443,11 @@ html, body, .ds-app { background: var(--app-canvas); }
 .ds-stat--warn { border-color: color-mix(in srgb, var(--state-warn) 35%, var(--app-line)); }
 .ds-stat--warn .ds-stat__value { color: var(--state-warn); }
 /* The gold rule marks a figure you can open. */
-a.ds-stat::before { content: ""; position: absolute; left: var(--space-5); right: var(--space-5); top: -1px; height: 2px; border-radius: 0 0 2px 2px; background: var(--gold); opacity: 0; transition: opacity .15s; }
-a.ds-stat:hover { transform: translateY(-2px); box-shadow: var(--app-raise-hover); border-color: color-mix(in srgb, var(--gold) 45%, var(--app-line)); }
-a.ds-stat:hover::before { opacity: 1; }
-a.ds-stat:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-[data-theme="high-contrast"] a.ds-stat:hover { text-decoration: underline; transform: none; }
+:is(a, button).ds-stat::before { content: ""; position: absolute; left: var(--space-5); right: var(--space-5); top: -1px; height: 2px; border-radius: 0 0 2px 2px; background: var(--gold); opacity: 0; transition: opacity .15s; }
+:is(a, button).ds-stat:hover { transform: translateY(-2px); box-shadow: var(--app-raise-hover); border-color: color-mix(in srgb, var(--gold) 45%, var(--app-line)); }
+:is(a, button).ds-stat:hover::before { opacity: 1; }
+:is(a, button).ds-stat:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+[data-theme="high-contrast"] :is(a, button).ds-stat:hover { text-decoration: underline; transform: none; }
 
 /* A table on a raised panel: header band, row hover, the first column
    flush with the panel's padding. */
@@ -440,6 +460,15 @@ a.ds-stat:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .ds-table tbody tr { transition: background-color .12s; }
 .ds-table tbody tr:hover { background: color-mix(in srgb, var(--gold) 6%, var(--surface-raised)); }
 .ds-panel__empty { padding: var(--space-8) var(--space-4); text-align: center; font-size: 14px; color: var(--ink-muted); }
+/* A table that becomes one card per row on a phone, rather than a table
+   that has to be swiped sideways to reach its last columns. */
+@media (max-width: 640px) {
+  .ds-table--stack thead { display: none; }
+  .ds-table--stack tr { display: block; padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); }
+  .ds-table--stack tbody tr:last-child { border-bottom: 0; }
+  .ds-table--stack td { display: block; padding: 0; border: 0; }
+  .ds-table--stack td + td { margin-top: 4px; }
+}
 
 /* Side navigation: the active page keeps the system's black and gold,
    lifted a little so it reads as a control and not a stripe. */
@@ -467,7 +496,7 @@ a.nmbm-card:hover, .nmbm-card.is-link:hover { transform: translateY(-2px); box-s
   .ds-stat { padding: var(--space-3) var(--space-4); }
   .ds-stat__value { font-size: 26px; line-height: 30px; }
 }
-@media (prefers-reduced-motion: reduce) { .ds-stat, a.nmbm-card { transition: none; } a.ds-stat:hover, a.nmbm-card:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ds-stat, a.nmbm-card { transition: none; } :is(a, button).ds-stat:hover, a.nmbm-card:hover { transform: none; } }
 
 /* Page width. A page fills the work area rather than stopping at a reading
    column with a band of empty canvas to its right. It stops at 1680px on a
@@ -477,14 +506,53 @@ a.nmbm-card:hover, .nmbm-card.is-link:hover { transform: translateY(-2px); box-s
 .ds-app__main > * { max-width: 1680px; }
 .ds-app__main p:not(.nmbm-alert):not(.ds-panel__empty) { max-width: 88ch; }
 
-/* Groups that each stand on their own (the attention lists on Today, the
-   housing queues, the follow-up calls) flow into columns: one on a phone,
+/* Groups that each stand on their own (the housing queues, the follow-up
+   calls) flow into columns: one on a phone,
    two on a laptop, three on a wide monitor. Columns rather than a grid, so
    a short group tucks under another instead of leaving a hole beside a
    long one; they read down, then across, so the first group is still the
    first thing seen. */
 .ds-flow { columns: 3 26rem; column-gap: var(--space-8); }
 .ds-flow > * { break-inside: avoid; margin-top: 0 !important; margin-bottom: var(--space-8); }
+
+/* Today: the attention lists as a grid of cards, in rows. Every card in a
+   row shares its top edge and its height, so the headings across a row
+   line up and stay lined up as one list grows faster than its neighbor
+   (columns, as in .ds-flow, let them drift apart and left one column
+   ending early). One across on a phone, two on a laptop, three once the
+   work area is wide enough for a missed-contact row's two pills to sit
+   beside the name. Measured on the work area, not the window, so a
+   collapsed side navigation counts. */
+.ds-today { container-type: inline-size; }
+.ds-today__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+@container (min-width: 50rem) { .ds-today__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 90rem) { .ds-today__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ds-today-card { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--app-line); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--app-raise); overflow: hidden; scroll-margin-top: var(--space-6); }
+.ds-today-card:focus { outline: none; }
+.ds-today-card:focus-visible { box-shadow: var(--focus-ring); }
+.ds-today-card__head { padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: 1px solid var(--app-line); }
+.ds-today-card__list { flex: 1; }
+.ds-today-card__list > * + * { border-top: 1px solid var(--app-line); }
+.ds-today-card__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 12px var(--space-4); font-size: 14px; line-height: 20px; transition: background-color .12s; }
+.ds-today-card__row--stacked { display: block; }
+.ds-today-card__row:has(a):hover { background: color-mix(in srgb, var(--gold) 6%, var(--surface-raised)); }
+/* An empty card keeps its place in the grid and says so quietly. */
+.ds-today-card__empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-8) var(--space-4); text-align: center; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.ds-today-card.is-empty .ds-today-card__head .ds-section-heading { color: var(--ink-secondary); }
+/* Pinned to the bottom, so the links in a row line up too. */
+.ds-today-card__more { margin-top: auto; padding: 10px var(--space-4); border-top: 1px solid var(--app-line); background: color-mix(in srgb, var(--surface-subtle) 45%, var(--surface-raised)); text-align: left; font: 500 14px/20px var(--font-sans); color: var(--accent-text); cursor: pointer; transition: background-color .12s; }
+.ds-today-card__more:hover { background: color-mix(in srgb, var(--gold) 8%, var(--surface-raised)); text-decoration: underline; }
+.ds-today-card__more:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
+/* Where "Need attention" landed: a brief ring, so the eye finds it. */
+.ds-today-card.is-flashing { animation: ds-today-flash 1400ms var(--ease-out, ease-out); }
+@keyframes ds-today-flash {
+  0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 70%, transparent), var(--app-raise); }
+  100% { box-shadow: 0 0 0 3px transparent, var(--app-raise); }
+}
+@media (prefers-reduced-motion: reduce) { .ds-today-card.is-flashing { animation: none; } }
+/* A figure that jumps within the page is a button; it looks and answers
+   like the figures that are links. */
+button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; }
 
 /* Things of one kind side by side, as many as fit: programs, forms, case
    managers with notes waiting, staff. Each keeps a comfortable width
@@ -576,6 +644,27 @@ a.nmbm-card:hover, .nmbm-card.is-link:hover { transform: translateY(-2px); box-s
 
 /* Any tab strip scrolls sideways on its own when its tabs don't fit (the
    Housing page's five on a phone), as the record's already did, rather
-   than pushing the whole page wider than the screen. */
-.ds-tabs { overflow-x: auto; scrollbar-width: thin; }
+   than pushing the whole page wider than the screen. overflow-y is
+   spelled out: a tab sits 1px over the strip's border, and with only
+   overflow-x set that pixel counted as vertical overflow, so Windows drew
+   a scroll arrow at the end of every tab strip. */
+.ds-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .ds-tabs > .ds-tab { flex-shrink: 0; white-space: nowrap; }
+
+/* The Clients list's status: one pill and a quiet count of the rest.
+   The count is plain ink, not a fourth pill, so a row reads as one item
+   with a footnote rather than as more alarms. */
+.ds-status { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px; margin: -2px; border-radius: var(--radius-full); background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.ds-status__more { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); font-variant-numeric: tabular-nums; transition: color var(--motion-1) var(--ease-out); }
+.ds-status:hover .ds-status__more, .ds-status[aria-expanded="true"] .ds-status__more { color: var(--ink); }
+.ds-status-panel { position: fixed; z-index: 60; padding: var(--space-2); border: 1px solid var(--app-line); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-lg); animation: ds-drop var(--motion-2) var(--ease-out); }
+.ds-status-panel[data-above] { animation-name: ds-rise; }
+.ds-status-panel ul { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; padding: 0; list-style: none; }
+
+/* A care plan goal's category: a tag, squarer than a status pill, so what
+   a goal is about never reads as how it is doing. Gold-dark text on a
+   wash of gold, from the theme, so it holds in dark and high contrast. */
+.ds-tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: 1px var(--space-2); border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--accent-text) 35%, transparent); background: color-mix(in srgb, var(--gold) 14%, var(--surface-raised)); color: var(--accent-text); font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.ds-tag--none { border-style: dashed; border-color: var(--border-control); background: none; color: var(--ink-muted); font-weight: 500; }
+.ds-tag__count { font-weight: 500; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+[data-theme="high-contrast"] .ds-tag { border-color: currentColor; }

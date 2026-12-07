@@ -12,6 +12,7 @@ import {
   HOUSING_SITUATION_LABELS,
   RECORD_EXPORT_PURPOSES,
   type RecordExportPurpose,
+  GOAL_OUTCOME_LABELS,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import {
@@ -24,6 +25,7 @@ import {
 import type { RecordExport } from "../lib/types.js";
 import { money } from "../components/housing-section.js";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
+import { ClinicalNoteView } from "../components/clinical-note.js";
 
 const words = (code: string) => code.replace(/_/g, " ");
 // The Long Beach day, not the UTC one slicing the timestamp gave: an evening
@@ -185,6 +187,16 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
+      <Section title="Secondary case managers" empty={doc.secondaryCaseManagers.length === 0}>
+        <ul className="text-sm">
+          {doc.secondaryCaseManagers.map((c, i) => (
+            <li key={i}>
+              {c.name}, {day(c.startedAt)} to {c.endedAt ? day(c.endedAt) : "now"}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
       <Section title="Referred to NMBM by" empty={doc.referralsIn.length === 0}>
         <ul className="flex flex-col gap-1 text-sm">
           {doc.referralsIn.map((r) => (
@@ -203,8 +215,15 @@ export default function RecordExportPage() {
                 <DateText value={n.serviceDate} /> (written <Timestamp at={n.createdAt} withTime />) · {n.authorName} ·{" "}
                 {n.contactResult === "contacted" ? "reached" : "no contact"}
                 {n.serviceName && ` · ${n.serviceName}`} · {words(n.status)}
+                {n.goalTitle && ` · for goal: ${n.goalCategoryName ? `${n.goalCategoryName}, ` : ""}${n.goalTitle}`}
               </p>
-              <p className="whitespace-pre-wrap">{n.body}</p>
+              {n.clinicalForm && n.clinicalContent ? (
+                <div className="mt-1">
+                  <ClinicalNoteView form={n.clinicalForm} content={n.clinicalContent} />
+                </div>
+              ) : (
+                <p className="whitespace-pre-wrap">{n.body}</p>
+              )}
             </li>
           ))}
         </ul>
@@ -224,6 +243,26 @@ export default function RecordExportPage() {
                 )}
               </p>
               <p className="whitespace-pre-wrap">{c.goals}</p>
+              {c.goalList.length > 0 && (
+                <ul className="mt-2 flex flex-col gap-1 pl-4">
+                  {c.goalList.map((g) => (
+                    <li key={g.id} className={g.voidedAt ? "text-ds-muted" : undefined}>
+                      {g.categoryName && <span className="font-medium">{g.categoryName}: </span>}
+                      {g.title}
+                      <span className="text-xs text-ds-muted">
+                        {" "}
+                        · added {day(g.createdAt)}
+                        {g.targetDate && <> · target <DateText value={g.targetDate} /></>}
+                        {g.outcome && <> · {GOAL_OUTCOME_LABELS[g.outcome].toLowerCase()}, <DateText value={g.closedOn!} /></>}
+                        {g.voidedAt && ` · voided: ${g.voidReason}`}
+                        {g.noteCount > 0 && ` · ${g.noteCount} note${g.noteCount === 1 ? "" : "s"}`}
+                      </span>
+                      {g.detail && <p className="whitespace-pre-wrap text-xs">{g.detail}</p>}
+                      {g.closingNote && <p className="whitespace-pre-wrap text-xs">{g.closingNote}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

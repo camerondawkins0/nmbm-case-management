@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CONSENT_TYPES, CONTACT_RESULTS } from "./enums.js";
 import { EXIT_OUTCOME_COUNTS } from "./interim-housing.js";
+import { CLINICAL_NOTE_FORMS } from "./clinical-notes.js";
 
 // The lists other pages offer as choices, kept by NMBM's administrator
 // rather than in code: what a contact was for, what a client is referred
@@ -38,6 +39,13 @@ export const CONFIG_LISTS = {
     description: "The signed forms NMBM keeps on file. Each counts as one kind of consent; a release of information is what lets a referral go out.",
     usedOn: "Record a signed form",
   },
+  // The tag on each care plan goal, so a plan reads at a glance.
+  care_plan_goal_categories: {
+    label: "Goal categories",
+    item: "category",
+    description: "The tag on each care plan goal: what the goal is about, at a glance. Chosen when a goal is added to a care plan.",
+    usedOn: "Add a goal to a care plan",
+  },
   // Interim housing: the placement dropdowns, and how a stay ended.
   housing_agreements: {
     label: "Housing agreements",
@@ -63,6 +71,15 @@ export const CONFIG_LISTS = {
     description:
       "Where a resident went when they left. What each counts as is what the quarterly rates are summed over, so an outcome that counts as nothing counts toward nothing.",
     usedOn: "Record a resident's exit",
+  },
+  // What a partner agency can tick when they refer someone through their
+  // link. Anything else goes in the form's "Additional needs" box.
+  partner_referral_needs: {
+    label: "Partner referral needs",
+    item: "need",
+    description:
+      "The needs and services a partner agency can tick when they refer someone through their partner link. They can also write in anything that isn't listed.",
+    usedOn: "A partner's referral form",
   },
 } as const;
 
@@ -98,13 +115,31 @@ export const configReorderSchema = z.object({ ids: z.array(z.string().uuid()).mi
 // A note template: a named starting point for a note. Choosing one fills
 // in the note's text, and the service and outcome when it has them; the
 // worker still edits and saves the note as their own.
-export const noteTemplateSchema = z.object({
+//
+// A template can instead open one of the clinical forms (SOAP, DAP, GIRP:
+// clinical-notes.ts): the note is then written section by section, and
+// the template has no text of its own. Retiring it is how the
+// administrator stops offering that form. The form is fixed when the
+// template is made — a template that changed form would change what the
+// notes started from it claim to be.
+const templateFields = {
   name: z.string().trim().min(1, "Give the template a name").max(80, "Keep the name under 80 characters"),
-  body: z.string().trim().min(1, "A template needs some text").max(4000, "Keep the text under 4,000 characters"),
+  body: z.string().trim().max(4000, "Keep the text under 4,000 characters"),
   serviceId: z.string().uuid().nullish(),
   contactResult: z.enum(CONTACT_RESULTS).nullish(),
-});
+};
+export const noteTemplateSchema = z
+  .object({ ...templateFields, body: templateFields.body.default(""), form: z.enum(CLINICAL_NOTE_FORMS).nullish() })
+  .superRefine((v, ctx) => {
+    if (!v.form && !v.body) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["body"], message: "A template needs some text" });
+    if (v.form && v.body) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["body"], message: "A clinical form template has its sections, not text" });
+    if (v.form && v.contactResult === "no_contact") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["contactResult"], message: "A clinical form is for a session that happened" });
+    }
+  });
 export type NoteTemplateInput = z.infer<typeof noteTemplateSchema>;
-export const noteTemplateUpdateSchema = noteTemplateSchema
+export const noteTemplateUpdateSchema = z
+  .object(templateFields)
   .partial()
   .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to change");
+export type NoteTemplateUpdate = z.infer<typeof noteTemplateUpdateSchema>;

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { SELF_SERVE_PASSCODE_LENGTH, visibleQuestionIds, type AnswerValue, type Answers } from "@nmbm/shared";
+import { SELF_SERVE_PASSCODE_LENGTH, type AnswerValue } from "@nmbm/shared";
 import { BrandMark } from "../components/brand-mark.js";
-import { QuestionField, bySection } from "../components/question-field.js";
-import type { FormQuestion } from "../lib/types.js";
-
-type View = { formName: string; questions: FormQuestion[]; answers: Answers };
+import {
+  ParticipantFormFields,
+  SaveIndicator,
+  useAutosavedAnswers,
+  type ParticipantFormView as View,
+} from "../components/participant-form.js";
 type Screen = "loading" | "passcode" | "form" | "gone" | "done" | "offline";
 
 class Refused extends Error {
@@ -46,14 +48,9 @@ export default function SelfServePage() {
   const { token = "" } = useParams();
   const [screen, setScreen] = useState<Screen>("loading");
   const [view, setView] = useState<View | null>(null);
-  const [answers, setAnswers] = useState<Answers>({});
   const [passcode, setPasscode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const [saving, setSaving] = useState<"saved" | "unsaved" | "saving">("saved");
   const [busy, setBusy] = useState(false);
-  const dirty = useRef(new Set<string>());
-  const answersRef = useRef<Answers>({});
-  answersRef.current = answers;
 
   // Anything that isn't a passcode problem ends the same way for the
   // participant: ask the case manager.
@@ -74,59 +71,32 @@ export default function SelfServePage() {
     setScreen("offline");
   }, []);
 
+  const send = useCallback(
+    (patch: Record<string, AnswerValue | null>) =>
+      call(token, "/answers", { method: "PATCH", body: JSON.stringify({ answers: patch }) }),
+    [token],
+  );
+  const { answers, saving, change: setAnswer, flush, adopt } = useAutosavedAnswers(send, handle, screen === "form");
+
   const load = useCallback(async () => {
     try {
       const v = await call<View>(token, "");
       setView(v);
       // Answers typed while signed out are kept and sent once back in.
-      setAnswers((local) => ({ ...v.answers, ...Object.fromEntries([...dirty.current].map((k) => [k, local[k]])) }));
+      adopt(v.answers);
       setScreen("form");
-      if (dirty.current.size > 0) setSaving("unsaved");
     } catch (e) {
       handle(e);
     }
-  }, [token, handle]);
+  }, [token, handle, adopt]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const flush = useCallback(async () => {
-    if (dirty.current.size === 0) return true;
-    const keys = [...dirty.current];
-    dirty.current.clear();
-    setSaving("saving");
-    try {
-      await call(token, "/answers", {
-        method: "PATCH",
-        body: JSON.stringify({ answers: Object.fromEntries(keys.map((k) => [k, answersRef.current[k] ?? null])) }),
-      });
-      setSaving(dirty.current.size > 0 ? "unsaved" : "saved");
-      return true;
-    } catch (e) {
-      keys.forEach((k) => dirty.current.add(k));
-      setSaving("unsaved");
-      handle(e);
-      return false;
-    }
-  }, [token, handle]);
-
-  useEffect(() => {
-    if (saving !== "unsaved" || screen !== "form") return;
-    const timer = setTimeout(flush, 800);
-    return () => clearTimeout(timer);
-  }, [answers, saving, screen, flush]);
-
   function change(stableId: string, value: AnswerValue | null) {
     setMessage(null);
-    setAnswers((prev) => {
-      const next = { ...prev };
-      if (value === null) delete next[stableId];
-      else next[stableId] = value;
-      return next;
-    });
-    dirty.current.add(stableId);
-    setSaving("unsaved");
+    setAnswer(stableId, value);
   }
 
   async function unlock(e: React.FormEvent) {
@@ -244,29 +214,7 @@ export default function SelfServePage() {
               passcode. Questions marked <span className="text-state-alert">*</span> need an
               answer.
             </p>
-            <div className="mt-6 flex flex-col gap-6">
-              {bySection(view.questions.filter((q) => visibleQuestionIds(view.questions, answers).has(q.stableId))).map(
-                (group, i) => (
-                  <fieldset key={i} className="nmbm-card nmbm-card--dense">
-                    {group.section && (
-                      <legend className="ds-section-heading px-1">
-                        {group.section}
-                      </legend>
-                    )}
-                    <div className="flex flex-col gap-5">
-                      {group.questions.map((q) => (
-                        <QuestionField
-                          key={q.stableId}
-                          question={q}
-                          value={answers[q.stableId]}
-                          onChange={(v) => change(q.stableId, v)}
-                        />
-                      ))}
-                    </div>
-                  </fieldset>
-                ),
-              )}
-            </div>
+            <ParticipantFormFields questions={view.questions} answers={answers} onChange={change} />
             {message && (
               <p className="nmbm-alert nmbm-alert--alert mt-4">
                 {message}
@@ -280,9 +228,7 @@ export default function SelfServePage() {
               >
                 Send my answers
               </button>
-              <span className="text-xs text-ds-muted" aria-live="polite">
-                {saving === "saving" ? "Saving…" : saving === "unsaved" ? "Not saved yet" : "Saved"}
-              </span>
+              <SaveIndicator saving={saving} />
             </div>
             <p className="mt-6 text-xs text-ds-muted">
               On a shared phone or tablet, close this page when you've finished.

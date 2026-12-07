@@ -5,8 +5,9 @@ import { visibleQuestionIds, type AnswerValue, type Answers } from "@nmbm/shared
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
 import { ASSESSMENT_MODE_LABELS } from "../lib/labels.js";
-import type { AssessmentDetail, IssuedLink, Me, ParticipantDetail } from "../lib/types.js";
+import type { AssessmentDetail, IssuedKioskCode, IssuedLink, Me, ParticipantDetail } from "../lib/types.js";
 import { LinkHandover, LinkStatus } from "../components/participant-link.js";
+import { KioskHandover, KioskStatusLine } from "../components/kiosk-handover.js";
 import { Pill } from "../components/flags.js";
 import { QuestionField, answerText, bySection } from "../components/question-field.js";
 import { Timestamp } from "../components/dates.js";
@@ -22,6 +23,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<IssuedLink | null>(null);
+  const [code, setCode] = useState<IssuedKioskCode | null>(null);
   // Questions changed since the last save. Only these are sent, so two
   // people on the same form don't overwrite each other's answers.
   const dirty = useRef(new Set<string>());
@@ -178,8 +180,8 @@ export default function AssessmentPage({ me }: { me: Me }) {
 
       {assessment.mode === "self" && assessment.status === "in_progress" && (
         <div className="nmbm-alert nmbm-alert--info mt-4 print:hidden">
-          The participant is filling this in from their own link. Their answers so far are below and
-          appear here as they save them.
+          The participant is filling this in themselves, {assessment.kiosk && !assessment.link ? "on the kiosk" : "from their own link"}.
+          Their answers so far are below and appear here as they save them.
           {assessment.link && (
             <LinkStatus
               assessmentId={assessment.id}
@@ -193,7 +195,26 @@ export default function AssessmentPage({ me }: { me: Me }) {
               onError={setError}
             />
           )}
+          <KioskStatusLine
+            assessmentId={assessment.id}
+            kiosk={assessment.kiosk}
+            hasLink={assessment.link !== null}
+            canManage={can(me, "assessments.write")}
+            onIssued={(issuedCode) => {
+              setIssued(null);
+              setCode(issuedCode);
+              load();
+            }}
+            onLinkIssued={(link) => {
+              setCode(null);
+              setIssued(link);
+              load();
+            }}
+            onChanged={load}
+            onError={setError}
+          />
           {issued && <LinkHandover issued={issued} onDone={() => setIssued(null)} />}
+          {code && <KioskHandover issued={code} onDone={() => setCode(null)} />}
         </div>
       )}
       {assessment.voidReason && (

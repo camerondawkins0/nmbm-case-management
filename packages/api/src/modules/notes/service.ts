@@ -1,9 +1,19 @@
 import type { Db } from "@nmbm/db";
-import { todayInOrg, type NoteCreate, type Permission } from "@nmbm/shared";
+import { ZodError } from "zod";
+import {
+  parseClinicalContent,
+  renderClinicalNote,
+  todayInOrg,
+  type ClinicalNoteContent,
+  type ClinicalNoteForm,
+  type NoteCreate,
+  type Permission,
+} from "@nmbm/shared";
 import { noContactState } from "../../lib/rules.js";
 import * as repository from "./repository.js";
 import { conflict, unprocessable } from "../../plugins/errors.js";
-import { assertNoteService } from "../config/service.js";
+import { assertNoteService, assertNoteTemplate } from "../config/service.js";
+import { assertNoteGoal } from "../care-plans/goals.js";
 
 // A contact can be written up after the day it happened, but it can't
 // have happened tomorrow, or before this stay began — M6 counts the
@@ -14,6 +24,35 @@ export function assertServiceDate(serviceDate: string, episodeStartDate: string)
   if (serviceDate < episodeStartDate) {
     throw unprocessable(`The date of service can't be before this stay began (${episodeStartDate})`);
   }
+}
+
+// What a note says, from what was sent: a plain note's text, or a clinical
+// note's sections checked against its form and written out as its text.
+// One or the other — sections sent for a plain note would be dropped
+// without a word, and so would text sent for a clinical one.
+export function noteContent(
+  form: ClinicalNoteForm | null,
+  sent: { body?: string; clinical?: unknown; contactResult?: string },
+): { body: string; clinicalForm: ClinicalNoteForm | null; clinicalContent: ClinicalNoteContent | null } {
+  if (!form) {
+    if (sent.clinical !== undefined) throw unprocessable("Only a clinical form takes sections");
+    if (!sent.body?.trim()) throw unprocessable("Write what happened");
+    return { body: sent.body, clinicalForm: null, clinicalContent: null };
+  }
+  if (sent.contactResult && sent.contactResult !== "contacted") {
+    throw unprocessable("A clinical note records a session that happened. Log a missed contact without a clinical form.");
+  }
+  if (sent.clinical === undefined) throw unprocessable("Fill in the note's sections");
+  let content: ClinicalNoteContent;
+  try {
+    content = parseClinicalContent(form, sent.clinical);
+  } catch (e) {
+    // Said in words, all at once, so the clinician fixes everything in
+    // one pass rather than one refusal at a time.
+    if (e instanceof ZodError) throw unprocessable([...new Set(e.issues.map((i) => i.message))].join(". "));
+    throw e;
+  }
+  return { body: renderClinicalNote(form, content), clinicalForm: form, clinicalContent: content };
 }
 
 // M6: logging an attempt is what advances the ladder, so the response
@@ -43,8 +82,17 @@ export async function recordNote(
   assertServiceDate(serviceDate, episode.startDate);
 
   const serviceId = await assertNoteService(db, input.serviceId);
+  const goalId = await assertNoteGoal(db, input.goalId, episode.id);
+  // A clinical form comes only from a template the administrator offers.
+  const template = await assertNoteTemplate(db, input.templateId);
+  const content = noteContent(template?.form ?? null, input);
 
-  const note = await repository.insert(db, { ...input, serviceDate, serviceId }, authorId, { clinicalReview, selfApproved });
+  const note = await repository.insert(
+    db,
+    { ...input, ...content, templateId: template?.id ?? null, serviceDate, serviceId, goalId },
+    authorId,
+    { clinicalReview, selfApproved },
+  );
 
   const [count, payer] = await Promise.all([
     repository.consecutiveNoContacts(db, episode.id),

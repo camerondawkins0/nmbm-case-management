@@ -5,7 +5,8 @@ import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api.js";
 import type { ClosedParticipantRow, ParticipantRow } from "../lib/types.js";
 import { PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
-import { CarePlanPills, MolinaLetterPill, NoContactPill, ParticipantLink } from "../components/flags.js";
+import { ParticipantLink } from "../components/flags.js";
+import { StatusSummary } from "../components/status-summary.js";
 import { CLOSURE_REASON_LABELS, PAYER_LABELS } from "../lib/labels.js";
 import { parseSearch, SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { DateText } from "../components/dates.js";
@@ -19,9 +20,11 @@ type View = "active" | "closed";
 // them for intake and supervisors, or a front-line worker's own former
 // clients for a limited time.
 export default function ParticipantsPage({
+  meId,
   canAdmit,
   seesAllClosed,
 }: {
+  meId: string;
   canAdmit: boolean;
   seesAllClosed: boolean;
 }) {
@@ -130,17 +133,22 @@ export default function ParticipantsPage({
                 <tr key={row.id}>
                   <td>
                     <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
+                    {/* On this list because they share it, not hold it. */}
+                    {row.secondaryWorkerId === meId && (
+                      <span
+                        className="nmbm-pill nmbm-pill--muted ml-2"
+                        title={row.workerName ? `${row.workerName} is the case manager` : undefined}
+                      >
+                        Secondary
+                      </span>
+                    )}
                   </td>
                   <td className="text-ds-secondary">
                     {row.payer ? (PAYER_LABELS[row.payer] ?? row.payer) : "—"}
                   </td>
                   <td className="text-ds-secondary">{row.startDate ? <DateText value={row.startDate} /> : "—"}</td>
                   <td>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <MolinaLetterPill flags={row.flags.noContact} />
-                      <NoContactPill flags={row.flags.noContact} />
-                      <CarePlanPills flags={row.flags.carePlan} />
-                    </div>
+                    <StatusSummary noContact={row.flags.noContact} carePlan={row.flags.carePlan} />
                   </td>
                 </tr>
               ))}

@@ -3,6 +3,8 @@ import type { CarePlanCreate, CarePlanReview } from "@nmbm/shared";
 import { notFound, conflict, badRequest } from "../../plugins/errors.js";
 import * as repository from "./repository.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { carePlans } from "@nmbm/db";
+import { and, eq } from "drizzle-orm";
 
 // One plan per stay, on the client's open stay. The record and the M9
 // clocks read the episode's plan; a second one was saved and never
@@ -29,12 +31,38 @@ async function load(db: Db, id: string) {
   return plan;
 }
 
-export async function updateGoals(db: Db, id: string, goals: string) {
+export async function updateGoals(db: Db, id: string, goals: string, actorId: string) {
   const plan = await load(db, id);
   if (plan.status === "pending_review") {
     throw conflict("Plan is with the Clinical Director for review — it can't be edited now");
   }
-  return repository.updateGoals(db, id, goals);
+  // Saving the same words isn't a change, and shouldn't cost an approval.
+  if (goals === plan.goals) return plan;
+  const row = await repository.updateGoals(db, id, goals);
+  return (await changedAfterApproval(db, id, actorId, "the overall plan")) ?? row;
+}
+
+// Cameron (2026-12-07): what the Clinical Director approved is the plan
+// and its goals, so changing either afterwards takes the approval off.
+// The plan goes back to draft rather than straight into the queue, so the
+// worker can make all their changes and then submit once; a plan locked
+// after the first of several goals would be no use. Closing or reopening a
+// goal is progress on the plan, not a change to it, and leaves it approved.
+export async function changedAfterApproval(db: Db, planId: string, actorId: string, what: string) {
+  const [row] = await db
+    .update(carePlans)
+    .set({ status: "draft", approvedById: null, approvedAt: null, reviewNote: null, updatedAt: new Date() })
+    .where(and(eq(carePlans.id, planId), eq(carePlans.status, "approved")))
+    .returning();
+  if (!row) return null;
+  await writeAudit(db, {
+    actorUserId: actorId,
+    action: "care_plan.changed_after_approval",
+    entityType: "care_plan",
+    entityId: planId,
+    detail: what,
+  });
+  return row;
 }
 
 // U6: a CHW submits, they don't self-approve. Sending it back to the

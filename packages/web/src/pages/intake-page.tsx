@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
 import type { AssignableWorker, IncomingReferralDetail } from "../lib/types.js";
-import { PARTICIPANT_LABEL, todayInOrg } from "@nmbm/shared";
+import { PARTICIPANT_LABEL, formatPhone, todayInOrg } from "@nmbm/shared";
 import type { Payer } from "@nmbm/shared";
 import { SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { PAYER_OPTIONS } from "../lib/labels.js";
@@ -37,6 +37,7 @@ export default function IntakePage() {
     dateOfBirth: "",
     payer: "" as Payer | "",
     assignedWorkerId: "",
+    secondaryWorkerId: "",
     startDate: todayInOrg(),
   });
   const [details, setDetails] = useState(emptyDetails);
@@ -68,6 +69,16 @@ export default function IntakePage() {
           dateOfBirth: r.dateOfBirth ?? "",
           payer: r.payer ?? "",
         }));
+        // What a partner sent with the referral, so it isn't typed twice.
+        setDetails((d) => ({
+          ...d,
+          phone: r.phone ? formatPhone(r.phone) : d.phone,
+          addressLine1: r.addressLine1 ?? d.addressLine1,
+          addressLine2: r.addressLine2 ?? d.addressLine2,
+          city: r.city ?? d.city,
+          state: r.state ?? d.state,
+          postalCode: r.postalCode ?? d.postalCode,
+        }));
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load the referral"));
   }, [referralId]);
@@ -89,6 +100,7 @@ export default function IntakePage() {
           ...form,
           ...detailsPayload(details),
           payer: form.payer === "" ? undefined : form.payer,
+          secondaryWorkerId: form.secondaryWorkerId || undefined,
           confirmNotDuplicate: confirmedDifferent || undefined,
           incomingReferralId: referral?.id,
         }),
@@ -213,7 +225,15 @@ export default function IntakePage() {
           <select
             required
             value={form.assignedWorkerId}
-            onChange={(e) => setForm({ ...form, assignedWorkerId: e.target.value })}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                assignedWorkerId: e.target.value,
+                // One person can't be both; clear the secondary rather than
+                // let the server refuse the whole intake over it.
+                secondaryWorkerId: form.secondaryWorkerId === e.target.value ? "" : form.secondaryWorkerId,
+              })
+            }
             className={field}
           >
             <option value="">Choose a worker…</option>
@@ -222,6 +242,24 @@ export default function IntakePage() {
                 {w.displayName}
               </option>
             ))}
+          </select>
+        </label>
+
+        <label className={label}>
+          Secondary case manager (optional)
+          <select
+            value={form.secondaryWorkerId}
+            onChange={(e) => setForm({ ...form, secondaryWorkerId: e.target.value })}
+            className={field}
+          >
+            <option value="">None</option>
+            {workers
+              .filter((w) => w.id !== form.assignedWorkerId)
+              .map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.displayName}
+                </option>
+              ))}
           </select>
         </label>
         </div>

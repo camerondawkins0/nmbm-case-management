@@ -16,6 +16,7 @@ import ParticipationRecordPage from "./pages/participation-record-page.js";
 import FeedbackPage from "./pages/feedback-page.js";
 import FeedbackAdminPage from "./pages/admin/feedback-admin-page.js";
 import SettingsPage from "./pages/admin/settings-page.js";
+import AuditPage from "./pages/admin/audit-page.js";
 import FollowUpsPage from "./pages/follow-ups-page.js";
 import HousingPage from "./pages/housing-page.js";
 import ReportsPage from "./pages/reports-page.js";
@@ -23,10 +24,13 @@ import FormsPage from "./pages/admin/forms-page.js";
 import FormBuilderPage from "./pages/admin/form-builder-page.js";
 import AssessmentPage from "./pages/assessment-page.js";
 import SelfServePage from "./pages/self-serve-page.js";
+import KioskPage from "./pages/kiosk-page.js";
 import IncomingReferralsPage from "./pages/incoming-referrals-page.js";
 import IncomingReferralPage from "./pages/incoming-referral-page.js";
 import RecordExportPage from "./pages/record-export-page.js";
 import PermissionsPage from "./pages/admin/permissions-page.js";
+import PartnerLinksPage from "./pages/admin/partner-links-page.js";
+import PartnerReferralPage from "./pages/partner-referral-page.js";
 
 export default function App() {
   const location = useLocation();
@@ -39,6 +43,21 @@ export default function App() {
         <Route path="/f/:token" element={<SelfServePage />} />
       </Routes>
     );
+  }
+  // A partner agency's referral link: the same separation, for the same
+  // reason. Nobody sending a referral has, or needs, a staff session.
+  if (location.pathname.startsWith("/refer/")) {
+    return (
+      <Routes>
+        <Route path="/refer/:token" element={<PartnerReferralPage />} />
+      </Routes>
+    );
+  }
+  // The assessment kiosk, likewise: a tablet a participant holds. The
+  // staff app is never loaded here, so there's no session check to
+  // fall back to, no navigation, and no sign-in page to reach.
+  if (location.pathname === "/kiosk" || location.pathname === "/kiosk/") {
+    return <KioskPage />;
   }
   return <StaffApp />;
 }
@@ -82,6 +101,7 @@ function StaffApp() {
           path="/participants"
           element={
             <ParticipantsPage
+              meId={me.id}
               canAdmit={me.permissions.includes("participants.write")}
               seesAllClosed={
                 me.permissions.includes("participants.read.all") ||
@@ -105,7 +125,9 @@ function StaffApp() {
         <Route path="/feedback" element={<FeedbackPage />} />
         <Route path="/admin/feedback" element={<FeedbackAdminPage />} />
         <Route path="/admin/settings" element={<SettingsPage />} />
+        <Route path="/admin/audit" element={<AuditPage />} />
         <Route path="/admin/permissions" element={<PermissionsPage />} />
+        <Route path="/admin/partner-links" element={<PartnerLinksPage />} />
         <Route path="/follow-ups" element={<FollowUpsPage me={me} />} />
         <Route path="/housing" element={<HousingPage me={me} />} />
         <Route path="/reports" element={<ReportsPage me={me} />} />

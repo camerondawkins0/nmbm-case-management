@@ -216,6 +216,34 @@ a unique index on `care_plans.episode_id` refuses a second (two arriving
 at once included). Before this, a second plan saved, never showed, and
 listed the client twice. A readmission's new episode takes its own plan.
 
+## Goals under a care plan
+
+The plan's own text is the overall picture of what the client needs
+(the column is still called `goals`, from before goals were rows). Each
+goal is one thing being worked on, tagged with a category from Settings.
+
+- Writing a goal is writing the plan: `care_plans.write`, the client on
+  the caller's caseload, the plan on the current stay, and not while the
+  plan is with the Clinical Director.
+- Changing an approved plan takes the approval off (Cameron, 2026-12-07):
+  adding, editing or voiding a goal, or changing the plan's text, puts it
+  back to draft with the approval cleared and an audit line saying what
+  changed. Draft rather than straight into the queue, so the worker can
+  make several changes and submit once. Closing or reopening a goal is
+  progress, not a change, and leaves it approved; so does a save that
+  changes nothing. A returned plan stays returned.
+- A goal is closed with an outcome (met, partly met, not met, no longer
+  needed), reopened if that was wrong, or voided with a reason if it was
+  added by mistake. Never deleted: notes point at it. Past its target
+  date is derived, never stored.
+- A note's goal is optional, always. It must be a goal on the note's own
+  stay's plan (another client's answers as one that doesn't exist), not
+  closed or voided; a returned note being revised may keep the goal it
+  already names.
+- The category is asked for on the form once NMBM lists categories, and
+  optional to the API, like a note's service. A retired category stays on
+  the goals that have it.
+
 ## A case goes only to somebody who can work it (M4/U5)
 
 Admission, readmission and reassignment refuse a worker who can't both
@@ -226,6 +254,27 @@ ladder and care plan clocks run on nobody's screen. The picker offers
 the same people (`/api/participants/assignable-workers`);
 `?for=facilitator` is everyone active, because running a class isn't
 holding a caseload.
+
+## A secondary case manager shares the work, not the responsibility
+
+Optional, one at a time, set on the record or at intake by whoever holds
+`participants.assign`, and kept in `secondary_assignments` (migration
+0028), never as a second row in `assignments` — every reader of that
+table means "the case manager" and expects one open row.
+
+- **On their caseload for seeing and writing.** `caseloadParticipantIds`
+  takes them in, so every caseload check (record, writes, review queues,
+  dashboard, reports) does too.
+- **Same bar as the case manager.** `assertCaseloadWorker`, an open
+  episode, and never the case manager themselves. Handing the case to
+  the secondary ends the secondary row in the same transaction.
+- **Not the case manager.** The client's no-contact and care plan flags
+  show on both people's Today, since both work the case, but the review
+  queue's "case manager", the report's "Assigned to" and the
+  former-worker window (R10) stay the case manager's. Closing ends the
+  secondary row too, and gives them no window afterward.
+- Ended, never deleted, with who ended it. Deactivation (U9) is refused
+  while somebody is anyone's secondary, naming the clients.
 
 ## A note's date is when the contact happened (M6)
 
@@ -491,6 +540,8 @@ the Permissions page (`admin.roles.manage`) changes it.
   mid-page sends a *load* back through sign-in, but never a *save*:
   navigating away there would discard a note the worker just typed.
 - Sign-in, sign-out, refusals and first-time provisioning are audited.
+- An existing account is found by its address without regard to case,
+  as Google treats it.
 - Sessions live in Postgres, so every instance shares them and a deploy
   signs nobody out. The table is keyed by a SHA-256 of the session id,
   never the id — whoever can read the database still can't become a
@@ -600,6 +651,48 @@ email alone doesn't open the form.
   issued the link would say they did it.
 - Making, replacing and withdrawing a link are caseload-scoped and
   audited.
+
+## The kiosk shows one form to whoever holds the tablet, and nothing else (M13)
+
+A worker starts a form on the record as "The participant, on the
+kiosk" and gets a six-character code. A tablet sits on `/kiosk`; the
+participant (or the worker) types the code there. The form is an
+ordinary `self` assessment — everything above about the participant's
+words staying theirs applies unchanged.
+
+- **The tablet never holds a staff session.** `POST /api/kiosk/start`
+  ends any staff session in that browser before it looks at the code,
+  right or wrong, and audits it. "Hand this device over" on the record
+  relies on this: it replaces the page with `/kiosk#code=…` (the
+  fragment never reaches the server) and the kiosk signs the worker out.
+  The staff app reloads any page restored from the back-forward cache,
+  so the back button finds the sign-in page, not the record.
+- **Only hashes are stored**, of the code and of the cookie it earns.
+  The code is shown to the worker once; a lost one means a new one.
+- **A code works once**, until `kiosk_code_minutes` (5–120, default 30).
+  Two tablets typing it at once get one session: the update is
+  conditional on `started_at is null`.
+- **Every refused code looks the same** at the tablet (mistyped, used,
+  replaced, expired, form voided or completed, enrollment closed). The
+  record says which.
+- **Guessing is held back** by counting misses in `kiosk_code_misses`:
+  10 per address or 100 overall in 15 minutes refuses every code, right
+  ones too, until the window passes. Overall can lock the kiosk for
+  everyone for a while; the worker can still fill the form in with the
+  client, which beats a guessed code landing on someone's record.
+- **The cookie** (`nmbm_kiosk`, path `/api/kiosk`, HttpOnly,
+  SameSite=Strict) names one session on one form. No kiosk route takes
+  an id, and no staff route reads the cookie.
+- **It locks when left**: `kiosk_idle_minutes` (2–30, default 10)
+  without a touch, on the screen and on the server. Answers are kept;
+  carrying on takes a new code, which ends the old session.
+- **Ending**: submitting spends it; the participant can stop from the
+  tablet (null audit actor); the worker can end it from the record; a
+  new code ends the last. The state on the record (waiting, code
+  expired, in use, timed out, ended, submitted) is derived from the
+  timestamps, never stored.
+- A form started from a link can go on the kiosk, and one started on
+  the kiosk can get a link. A form staff are filling in can't.
 
 ## A referral in ends admitted or closed, and the referrer hears (M17, R5)
 
@@ -724,6 +817,15 @@ runs, versus housing a plan pays for elsewhere). The rules:
   match on its name: the spreadsheet WSL replaced compared against the
   words "Permanent Housing", so renaming the option zeroed the figure.
   Until an administrator adds outcomes, an exit can't be recorded.
+- **Every bed is emergency, transitional or interim** (Cameron's three,
+  fixed in `HOUSING_BED_TYPES`). A room sets all its beds in use at once;
+  a bed can differ. A placement keeps the type of bed it was made in, so
+  reclassifying a bed never moves a finished stay to another kind;
+  whoever is in the bed now follows the change, and a move takes the new
+  bed's type. A row the release before 0023 wrote has none and reads
+  through its bed. The figures for one type count those beds as they're
+  set now and the stays placed as that type, and leave out the month
+  note's hand-set bed count, which is the whole house's.
 - A house, room or bed is retired, not deleted, and not while someone
   is in it. Placements, outages, reviews and calls are voided with a
   reason.
@@ -753,6 +855,12 @@ transaction. So:
 - **Same derivations as the screens** (rule 9): consent status from its
   dates, open days to today, the current housing situation as the latest
   unvoided one. Voided records are left out.
+- **The bed board reports as the board derives it**: nights from entry to
+  exit or today (the exit day isn't a night), exit outcomes by their
+  flags never their names, reviews and follow-up calls as a derived
+  schedule joined to the ones somebody did (a review falling due after
+  they left is "Left before due", not overdue), and behind
+  `housing.beds.view` like the board itself.
 - **Counts say how many clients**, not just how many rows, because "how
   many people" is the figure a funder means.
 - **A download never silently stops.** Past 50,000 rows it's refused with
@@ -766,3 +874,77 @@ transaction. So:
 `numeric` Postgres columns, string in Zod schemas, string across the API
 boundary. Applies to stipends (M18/M19) and, once built, billing (M22).
 A float turns a currency amount into something like 450.09999999999997.
+
+## Staff can be added before they sign in, with their roles chosen
+
+- An administrator (`admin.users.manage`) adds an address and roles on
+  the Staff page; the first sign-in from that address makes the account
+  with those roles in the same transaction, and marks the invite used.
+  It is not a way in: Google sign-in on the Workspace domain still is,
+  and nothing is sent to the person.
+- Only addresses on `GOOGLE_WORKSPACE_DOMAIN` are taken, since no other
+  can sign in; with no domain set, none are. Addresses are stored
+  lower-case and matched that way. One waiting invite per address, and
+  none for an address that already has an account (give that one roles
+  on its row).
+- An invite is held to the same giving rule as a grant: no role with a
+  permission the person adding it doesn't hold (`assertActorHoldsRole`),
+  including roles added by editing someone else's invite.
+- Waiting invites are not accounts: they don't count toward the lockout
+  guard, aren't offered for caseloads, and don't stop a role retiring.
+  A role retired after the invite was made is shown struck through and
+  not given.
+- Nothing is deleted: a removed invite is withdrawn, with who and when.
+  The trail has the invite's creation, each change, its withdrawal or
+  use, and each role given at first sign-in under the administrator who
+  chose it.
+
+## Partner links are the one way in without signing in
+
+A partner agency sends a referral through a link NMBM's administrator
+gives them (`/refer/:token`). It is the only place someone who isn't
+signed in can put a person's details into the system, so it gives
+nothing back: the link answers with the partner's name, a submission
+with a receipt and a short reference, and a refusal names the fields at
+fault but never quotes what was sent. A dead link answers the same
+whether it was revoked, expired or never existed. Each link takes a
+capped number of referrals an hour (`partner_referral_hourly_limit`),
+counted in the database under a lock on the link; the per-address limit
+in memory is a speed bump, not the control. Nothing is accepted unless the
+partner confirms the person agreed to be referred and to their details
+being shared (Cameron, 2026-12-03); the database refuses a link referral
+without that time. The needs ticked are kept as the list read then, so a
+later rename doesn't change what was asked for. What arrives is an ordinary
+referral in intake's queue, with no recorder and the link it came
+through. Whether a link works is derived from `revoked_at` and
+`expires_on`, never stored.
+
+## A clinical note is its sections; its text is written from them
+
+SOAP, DAP and GIRP (`clinical-notes.ts` in `@nmbm/shared`) are the
+clinicians' Word templates as structured forms. The forms are fixed in
+code: what a section is called and what it holds is clinical practice, and
+every note is checked against its form. The administrator decides which
+are offered, by keeping a note template with that form (Settings → Note
+templates, "Clinical note forms": Offer makes or restores one, Stop
+offering retires it). A template's form is fixed when it's made.
+
+- A note is clinical only when its template has a form, and only an
+  offered template takes new notes. The note keeps `template_id`,
+  `clinical_form` and `clinical_content`; a returned one is revised in its
+  own form even after the template is retired.
+- `clinical_content` is the record. `body` is the same note as text,
+  rewritten from the content by `noteContent()` in the notes service on
+  every write, so the review queue, the export and anything else reading
+  `body` read a clinical note whole. Text sent with a clinical note is
+  ignored; sections sent with a plain one are refused.
+- Every section of the form is required, the risk assessment ("Danger
+  to") must be answered, with None alone, and the session ends after it
+  starts. A clinical note records a session that happened, so it is never
+  a missed contact — checked by the database too.
+- The client's name and date of birth are read from the record and the
+  session date is the date of service: none is copied into the note.
+- Same access as every other note (`notes.write`, the caseload rule, the
+  sign-off chains). Whether clinical forms need a narrower permission is
+  Cameron's call, open as of 2026-12-07.
+

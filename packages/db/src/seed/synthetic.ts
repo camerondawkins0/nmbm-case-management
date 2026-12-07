@@ -6,9 +6,11 @@ import {
   userRoles,
   participants,
   assignments,
+  secondaryAssignments,
   episodes,
   notes,
   carePlans,
+  carePlanGoals,
   consents,
   referrals,
   programs,
@@ -21,6 +23,7 @@ import {
   assessmentFormVersions,
   assessmentQuestions,
   incomingReferrals,
+  partnerReferralLinks,
   incomingReferralNotes,
   csAuthorizations,
   housingStatuses,
@@ -44,9 +47,10 @@ import type {
   EpisodeClosureReason,
   FollowUpMonths,
   FollowUpOutcome,
+  GoalOutcome,
 } from "@nmbm/shared";
 import { addDays, CARE_PLAN_REVIEW_INTERVAL_DAYS, CONSENT_VALID_DAYS, todayInOrg } from "@nmbm/shared";
-import { randomUUID } from "node:crypto";
+import crypto, { randomUUID } from "node:crypto";
 
 // Invented staff and participants for local development and demos. No
 // real person appears here — every name, email and note is made up, and
@@ -96,6 +100,10 @@ type Fixture = {
   // no_contact entries since the last successful contact.
   contacts: ContactResult[];
   carePlan?: { status: CarePlanStatus; reviewDueDaysAgo: number; goals: string };
+  // Goals under the plan: a category from the demo's list, a target some
+  // days off (negative is past), an outcome if it's closed, and which of
+  // the contacts above (by position) were for it.
+  goalList?: { category: string; title: string; detail?: string; targetInDays?: number; outcome?: GoalOutcome; notes?: number[] }[];
   // M15/M16: "release" is what authorizes a referral. "expired" puts
   // one on file that no longer does, so the gate has something real to
   // refuse.
@@ -118,7 +126,16 @@ const FIXTURES: Fixture[] = [
     worker: "t.green@nmbm.example.org",
     enrolledDaysAgo: 60,
     contacts: ["contacted", "no_contact", "contacted"],
-    carePlan: { status: "approved", reviewDueDaysAgo: -3, goals: "Stable housing application submitted; diabetes check-ins every two weeks." },
+    carePlan: {
+      status: "approved",
+      reviewDueDaysAgo: -3,
+      goals: "Andre is staying in a shelter and wants his own place. Diabetes is managed but check-ins lapse when housing is unsettled.",
+    },
+    goalList: [
+      { category: "Housing", title: "Move into permanent housing", detail: "Application with the Housing Collaborative; deposit through Community Supports.", targetInDays: 45, notes: [2] },
+      { category: "Physical health", title: "Diabetes check-in every two weeks", targetInDays: -5, notes: [0] },
+      { category: "Benefits and income", title: "CalFresh enrollment", outcome: "met" },
+    ],
     release: "valid",
     referral: { partner: "Long Beach Housing Collaborative", service: "Housing navigation", outcome: true, daysAgo: 30 },
     demonstrates: "healthy case — plan approved, review not yet due",
@@ -132,6 +149,7 @@ const FIXTURES: Fixture[] = [
     enrolledDaysAgo: 45,
     contacts: ["contacted", "no_contact", "no_contact", "no_contact"],
     carePlan: { status: "approved", reviewDueDaysAgo: 2, goals: "Re-establish contact; confirm asthma medication refill." },
+    goalList: [{ category: "Physical health", title: "Asthma medication refilled on time", notes: [0] }],
     demonstrates: "M6 warning threshold + Molina letter required",
   },
   {
@@ -143,6 +161,7 @@ const FIXTURES: Fixture[] = [
     enrolledDaysAgo: 80,
     contacts: ["contacted", "no_contact", "no_contact", "no_contact", "no_contact", "no_contact"],
     carePlan: { status: "approved", reviewDueDaysAgo: 21, goals: "Transportation to dialysis appointments." },
+    goalList: [{ category: "Transportation", title: "Rides arranged for every dialysis appointment", targetInDays: 10 }],
     release: "expired",
     demonstrates: "M6 disenrollment threshold reached; M15 expired release blocks a new referral",
   },
@@ -176,6 +195,10 @@ const FIXTURES: Fixture[] = [
     enrolledDaysAgo: 20,
     contacts: ["contacted"],
     carePlan: { status: "pending_review", reviewDueDaysAgo: -10, goals: "Food assistance enrollment; follow up on blood pressure readings." },
+    goalList: [
+      { category: "Food", title: "Enrolled with the Wilmington Food Bank" },
+      { category: "Physical health", title: "Blood pressure readings shared at each visit" },
+    ],
     release: "valid",
     referral: { partner: "Wilmington Food Bank", service: "Food assistance", outcome: false, daysAgo: 21 },
     demonstrates: "U6 sign-off chain; M17 referral with no outcome after 21 days",
@@ -337,7 +360,25 @@ async function main() {
     "Housing navigation",
     "Behavioral health check-in",
   ]);
+  const goalCategories = await listed("care_plan_goal_categories", [
+    "Housing",
+    "Physical health",
+    "Behavioral health",
+    "Benefits and income",
+    "Food",
+    "Transportation",
+    "Employment and education",
+  ]);
   await listed("referral_services", ["Housing navigation", "Food assistance", "Behavioral health", "Primary care", "Legal aid", "Employment"]);
+  await listed("partner_referral_needs", [
+    "Housing navigation",
+    "Food assistance",
+    "Benefits enrollment (Medi-Cal, CalFresh)",
+    "Behavioral health",
+    "Primary care",
+    "Transportation",
+    "Employment",
+  ]);
   await listed("referral_partners", ["Long Beach Housing Collaborative", "Wilmington Food Bank", "The Children's Clinic", "Legal Aid Foundation of Los Angeles"]);
   await listed("consent_forms", [
     ["Authorization to release information", "release_of_information"],
@@ -369,6 +410,16 @@ async function main() {
       sortOrder: 3,
       createdById: adminId,
     },
+    // The clinical forms, offered as NMBM would offer them from Settings.
+    ...(["soap", "dap", "girp"] as const).map((form, i) => ({
+      name: `${form.toUpperCase()} note`,
+      body: "",
+      form,
+      serviceId: null,
+      contactResult: null,
+      sortOrder: 4 + i,
+      createdById: adminId,
+    })),
   ]);
   // Spread across the demo's notes, so the record and review show them.
   const serviceCycle = [...noteServices.values()];
@@ -407,6 +458,18 @@ async function main() {
       endedAt: closedAt,
     });
 
+    // A few open cases shared with a second worker, so the record, the
+    // list's "Secondary" mark and the report column have something to show.
+    const otherWorkers = [...new Set(FIXTURES.map((f) => f.worker))].filter((w) => w !== fixture.worker);
+    if (!closedAt && i % 4 === 1 && otherWorkers.length > 0) {
+      await db.insert(secondaryAssignments).values({
+        participantId: participant.id,
+        workerId: staffByEmail.get(otherWorkers[i % otherWorkers.length])!,
+        assignedById: supervisorId,
+        startedAt: daysAgo(fixture.enrolledDaysAgo),
+      });
+    }
+
     const startDate = daysAgo(fixture.enrolledDaysAgo);
 
     const [episode] = await db
@@ -424,11 +487,12 @@ async function main() {
 
     // Spread the attempts across the episode, oldest first, so the run
     // of trailing no-contacts lands in the order the view counts.
+    const noteIds: string[] = [];
     for (const [index, result] of fixture.contacts.entries()) {
       const when = daysAgo(Math.max(fixture.enrolledDaysAgo - index * 3, 0));
       const bodies = NOTE_BODIES[result];
       const supervisorApproved = result === "contacted" && index === 0;
-      await db.insert(notes).values({
+      const [note] = await db.insert(notes).values({
         participantId: participant.id,
         episodeId: episode.id,
         authorId: workerId,
@@ -440,7 +504,8 @@ async function main() {
         createdAt: when,
         approvedById: supervisorApproved ? supervisorId : null,
         approvedAt: supervisorApproved ? when : null,
-      });
+      }).returning();
+      noteIds.push(note.id);
     }
 
     for (const call of fixture.followUps ?? []) {
@@ -498,7 +563,7 @@ async function main() {
     }
 
     if (fixture.carePlan) {
-      await db.insert(carePlans).values({
+      const [plan] = await db.insert(carePlans).values({
         participantId: participant.id,
         episodeId: episode.id,
         status: fixture.carePlan.status,
@@ -510,7 +575,23 @@ async function main() {
             : null,
         approvedById: fixture.carePlan.status === "approved" ? clinicalDirectorId : null,
         approvedAt: fixture.carePlan.status === "approved" ? daysAgo(fixture.enrolledDaysAgo - 10) : null,
-      });
+      }).returning();
+      for (const g of fixture.goalList ?? []) {
+        const [goal] = await db
+          .insert(carePlanGoals)
+          .values({
+            carePlanId: plan.id,
+            categoryId: goalCategories.get(g.category)!,
+            title: g.title,
+            detail: g.detail ?? null,
+            targetDate: g.targetInDays === undefined ? null : addDays(todayInOrg(), g.targetInDays),
+            createdById: workerId,
+            createdAt: daysAgo(fixture.enrolledDaysAgo - 8),
+            ...(g.outcome ? { outcome: g.outcome, closedOn: isoDate(daysAgo(5)), closedById: workerId } : {}),
+          })
+          .returning();
+        for (const n of g.notes ?? []) await db.update(notes).set({ goalId: goal.id }).where(eq(notes.id, noteIds[n]));
+      }
     }
   }
 
@@ -727,6 +808,42 @@ async function main() {
       recordedById: intakeId,
     },
   ]);
+  // A partner link, and one referral that came in through it. The link's
+  // secret is random and printed at the end, never a fixed demo value:
+  // a well-known token on a staging server would be a way in for anyone.
+  const partnerToken = crypto.randomBytes(32).toString("base64url");
+  const [partnerLink] = await db
+    .insert(partnerReferralLinks)
+    .values({
+      partnerName: "Example Community Clinic",
+      sourceType: "clinic",
+      partnerContact: "Front desk, (562) 555-0142",
+      tokenHash: crypto.createHash("sha256").update(partnerToken).digest("hex"),
+      createdById: adminId,
+    })
+    .returning();
+  await db.insert(incomingReferrals).values({
+    receivedDate: isoDate(daysAgo(0)),
+    sourceType: "clinic",
+    sourceName: "Example Community Clinic",
+    sourceContact: "Jo Park, jo.park@clinic.example.org",
+    firstName: "Lena",
+    lastName: "Ortiz",
+    dateOfBirth: "1991-08-03",
+    phone: "5625550177",
+    addressLine1: "200 Example Ave",
+    addressLine2: "Apt 4",
+    city: "Long Beach",
+    state: "CA",
+    postalCode: "90813",
+    insuranceProvider: "Example Health Plan",
+    requestedNeeds: ["Housing navigation", "Food assistance"],
+    additionalNeeds: "Behind on rent after losing hours at work.",
+    reason: "Housing navigation, Food assistance. Behind on rent after losing hours at work.",
+    consentAttestedAt: daysAgo(0),
+    recordedById: null,
+    partnerLinkId: partnerLink.id,
+  });
   const [chased] = await db.select().from(incomingReferrals).where(eq(incomingReferrals.lastName, "Whitaker"));
   await db.insert(incomingReferralNotes).values([
     { referralId: chased.id, body: "Called, no answer. Left a voicemail.", createdById: intakeId, createdAt: daysAgo(4) },
@@ -898,16 +1015,20 @@ async function main() {
     ).map((r) => [r.label, r.id]),
   );
   const [house] = await db.insert(housingSites).values({ name: "Example House", createdById: adminId }).returning();
+  // Room 1 is transitional, room 2 interim, and room 3's one bed is kept
+  // for emergencies, so the type filter has something to show.
   const bedIds = new Map<string, string>();
-  for (const [index, [room, rent, labels]] of ([
-    ["1", "650.00", ["A", "B"]],
-    ["2", "550.00", ["A", "B", "C"]],
-    ["3", "800.00", ["A"]],
+  const bedTypes = new Map<string, "emergency" | "transitional" | "interim">();
+  for (const [index, [room, rent, labels, bedType]] of ([
+    ["1", "650.00", ["A", "B"], "transitional"],
+    ["2", "550.00", ["A", "B", "C"], "interim"],
+    ["3", "800.00", ["A"], "emergency"],
   ] as const).entries()) {
     const [roomRow] = await db.insert(housingRooms).values({ siteId: house.id, name: room, monthlyRent: rent, sortOrder: index + 1 }).returning();
     for (const [i, label] of labels.entries()) {
-      const [bed] = await db.insert(housingBeds).values({ roomId: roomRow.id, label, sortOrder: i + 1 }).returning();
+      const [bed] = await db.insert(housingBeds).values({ roomId: roomRow.id, label, bedType, sortOrder: i + 1 }).returning();
       bedIds.set(`${room}${label}`, bed.id);
+      bedTypes.set(`${room}${label}`, bedType);
     }
   }
   await db.insert(housingBedOutages).values({
@@ -931,6 +1052,7 @@ async function main() {
       .insert(housingStays)
       .values({
         bedId: bedIds.get(bed)!,
+        bedType: bedTypes.get(bed)!,
         participantId,
         entryDate: isoDate(daysAgo(entryAgo)),
         exitDate: exitAgo === undefined ? null : isoDate(daysAgo(exitAgo)),
@@ -980,7 +1102,8 @@ async function main() {
 
   console.log(
     `Synthetic data seeded: ${STAFF.length} staff, ${FIXTURES.length} participants.\n` +
-      `Dev login: /auth/dev-login?email=t.green@nmbm.example.org (CHW) or r.alvarez@nmbm.example.org (Clinical Director)`,
+      `Dev login: /auth/dev-login?email=t.green@nmbm.example.org (CHW) or r.alvarez@nmbm.example.org (Clinical Director)\n` +
+      `Partner referral form (Example Community Clinic): /refer/${partnerToken}`,
   );
   process.exit(0);
 }

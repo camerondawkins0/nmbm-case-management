@@ -1,11 +1,9 @@
 import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../lib/api.js";
-import type { AdminUser, AuditEntry } from "../../lib/types.js";
+import type { AdminUser, StaffInvite } from "../../lib/types.js";
 import { Pill } from "../../components/flags.js";
-import { Timestamp } from "../../components/dates.js";
-
-type Role = { id: string; code: string; label: string; builtin: boolean };
+import { StaffInvites, type RoleChoice as Role } from "./staff-invites.js";
 
 // M31: "Dayna and myself until we get an IT." Until this screen, the
 // only way to give someone a role was to run a seed script against the
@@ -13,16 +11,16 @@ type Role = { id: string; code: string; label: string; builtin: boolean };
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [roles, setRoles] = useState<Role[]>([]);
-  const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<Record<string, string>>({});
+  const [invites, setInvites] = useState<{ domain: string | null; invites: StaffInvite[] }>({ domain: null, invites: [] });
 
   const load = useCallback(() => {
     api<AdminUser[]>("/api/admin/users").then(setUsers).catch(() => setUsers([]));
     api<Role[]>("/api/admin/roles").then(setRoles).catch(() => setRoles([]));
-    // Only an admin.settings.manage holder gets the trail; a user
-    // manager without it simply sees no panel.
-    api<AuditEntry[]>("/api/admin/audit?limit=12").then(setAudit).catch(() => setAudit([]));
+    api<{ domain: string | null; invites: StaffInvite[] }>("/api/admin/staff-invites")
+      .then(setInvites)
+      .catch(() => setInvites({ domain: null, invites: [] }));
   }, []);
 
   useEffect(load, [load]);
@@ -32,8 +30,10 @@ export default function AdminUsersPage() {
     try {
       await fn();
       load();
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Action failed");
+      return false;
     }
   }
 
@@ -44,7 +44,7 @@ export default function AdminUsersPage() {
       <h1 className="ds-display">Staff and roles</h1>
       <p className="mt-1 text-sm text-ds-muted">
         Accounts are created the first time someone signs in with Google. Roles decide what
-        they can see and do.
+        they can see and do. Add someone before then to have their roles ready when they arrive.
       </p>
 
       {error && (
@@ -53,7 +53,11 @@ export default function AdminUsersPage() {
         </p>
       )}
 
-      <ul className="ds-tiles ds-tiles--wide mt-6">
+      <StaffInvites invites={invites.invites} domain={invites.domain} roles={roles} run={run} />
+
+      <h2 className="ds-section-heading mt-10">Accounts</h2>
+
+      <ul className="ds-tiles ds-tiles--wide mt-3">
         {users.map((user) => (
           <li key={user.id} className="nmbm-card nmbm-card--dense">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -157,31 +161,6 @@ export default function AdminUsersPage() {
           </li>
         ))}
       </ul>
-
-      {audit.length > 0 && (
-        <section className="mt-10">
-          <h2 className="ds-section-heading">
-            Recent activity
-          </h2>
-          <p className="mt-1 text-xs text-ds-muted">
-            Append-only. Entries are written by the action itself and can't be edited here.
-          </p>
-          <ul className="ds-list mt-2">
-            {audit.map((entry) => (
-              <li key={entry.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
-                <span className="text-ds-ink">
-                  <span className="font-medium">{entry.actorName ?? "Participant (own link)"}</span>{" "}
-                  <span className="text-ds-muted">{entry.action.replace(/[._]/g, " ")}</span>
-                  {entry.detail && <span className="text-ds-muted"> — {entry.detail}</span>}
-                </span>
-                <span className="text-xs text-ds-muted">
-                  <Timestamp at={entry.createdAt} withTime />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }

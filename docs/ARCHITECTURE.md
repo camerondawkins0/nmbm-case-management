@@ -182,12 +182,17 @@ TypeScript on Long Beach's day rather than in SQL views; and the KPI
 "Reporting" tab waits on the reports work, with a placements CSV in its
 place. `modules/interim-housing/`, `docs/agent/invariants.md`.
 
-**Kiosk / self-serve intake matches WSL directly, but isn't built.** M13
-— NMBM already
+**The assessment kiosk follows WSL's pattern.** M13 — NMBM already
 sends the comprehensive needs assessment by email/text and fills it on
-tablets. This is the same participant-facing kiosk pattern WSL built:
-outside the staff app, one form, no other participant's record visible,
-self-locking.
+tablets. The email/text route is the participant's link (`/f/:token`);
+the tablet route is the kiosk (`/kiosk`). A worker starts the form on
+the record ("The participant, on the kiosk") and gets a six-character
+code; the tablet takes it and shows that one form and nothing else. As
+in WSL, the tablet never holds a staff session — entering a code signs
+out any there — and it locks itself when left. Unlike WSL there's no
+separate instrument engine: a kiosk session is one more way into an
+ordinary `self` assessment, so it shares every rule the link follows.
+`modules/assessments/kiosk.ts`, `docs/agent/invariants.md`.
 
 ## Data model note
 
@@ -224,10 +229,10 @@ cases a page reachable after signing in. Current as of migration `0018`.
 | Programs and attendance (M14) | Programs, cohorts, class dates, rosters, whole-roster marking in one request, and a printable participation record, all set up on screen by whoever holds `programs.manage`, including what completing a program takes (how many classes, and whether late and excused count), which the participation record states: new programs and cohorts, class dates, enrolling by search, withdrawing with a reason, and starting, completing, canceling or reopening a cohort. Disenrolled participants stay on the roster, flagged | `modules/programs/` |
 | Follow-up calls (M12) | QA's queue of 3/5/9/12-month calls, derived from each closed episode's end date; every attempt recorded with who made it; "wants services again" puts the person on intake's list until they're readmitted | `modules/follow-ups/`, `lib/follow-ups.ts`, `/follow-ups` |
 | Readmission search (R10) | Find a record by name or date of birth, limited to what the searcher can open; intake checks for a returning client as the form is filled in, and refuses a likely duplicate unless told it's a different person (audited) | `participants/repository.ts`, `components/participant-search.tsx` |
-| Interim housing | The bed board for NMBM's own house: rooms and beds set up on screen, beds out of service for a while, placing a client in a bed (one at a time, no overlaps), rent per resident, moving within the house, holds, exits with an outcome from Settings, 90-day and 6-month reviews and 30/60/90-day calls derived from the dates, monthly and quarterly utilization with notes, a placements CSV; and the client's placements on their record | `modules/interim-housing/`, `/housing` |
+| Interim housing | The bed board for NMBM's own house: rooms and beds set up on screen, each bed emergency, transitional or interim (filterable across the board, placements and figures), beds out of service for a while, placing a client in a bed (one at a time, no overlaps), rent per resident, moving within the house, holds, exits with an outcome from Settings, 90-day and 6-month reviews and 30/60/90-day calls derived from the dates, monthly and quarterly utilization with notes, a placements CSV; and the client's placements on their record | `modules/interim-housing/`, `/housing` |
 | Settings (M31) | Values NMBM's administrator changes without a deploy, audited. One so far: the former-worker access window | `lib/settings.ts`, `/admin/settings` |
 | Staff administration (U9) | Grant and revoke roles, deactivate and reactivate — refused while a worker still holds open assignments | `modules/admin/` |
-| Reports (R7/R8/M25) | A report builder ported from WSL's: pick a subject (clients, stays, contacts, care plans, referrals out and in, consents, follow-ups, forms, program enrollments and attendance, five housing subjects), its columns or what to count by, dates and filters; run it on screen, print it, download it as CSV, save and share it. Every report covers only the clients the person running it can see; names need their own permission and are logged; downloads are logged | `lib/reporting.ts`, `modules/reports/`, `/reports` |
+| Reports (R7/R8/M25) | A report builder ported from WSL's: pick a subject (clients, stays, contacts, care plans, referrals out and in, consents, follow-ups, forms, program enrollments and attendance, five Community Supports housing subjects, and the interim housing bed board: stays, reviews and follow-up calls), its columns or what to count by, dates and filters; run it on screen, print it, download it as CSV, save and share it. Every report covers only the clients the person running it can see; names need their own permission and are logged; downloads are logged | `lib/reporting.ts`, `modules/reports/`, `/reports` |
 | CSV safety | One function every export goes through, which stops a spreadsheet running text a participant typed as a formula | `lib/csv.ts` |
 | Audit (M30) | Append-only, written inside the transaction that performs the action, read-only endpoint | `plugins/audit.ts` |
 | Feedback (M31) | In-app issue reporting and a triage queue, because NMBM has no IT staff | `modules/feedback/`, `docs/SUPPORT.md` |
@@ -265,7 +270,7 @@ Two different reasons, and they shouldn't be reported as one number.
 
 **Not blocked — ours to do:**
 
-- **Test coverage stops at the API.** 409 tests run through the real
+- **Test coverage stops at the API.** 438 tests run through the real
   server against a real Postgres on every push, covering every rule in
   `docs/agent/invariants.md`, and each has been proved by breaking the
   rule and watching it fail. The web app has no automated tests; its

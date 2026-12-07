@@ -5,14 +5,15 @@ import session from "@fastify/session";
 import { OAuth2Client, type TokenPayload } from "google-auth-library";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { Db } from "@nmbm/db";
-import { users, userRoles, roles } from "@nmbm/db";
-import { eq, asc } from "drizzle-orm";
+import { users, userRoles, roles, staffInvites } from "@nmbm/db";
+import { and, eq, asc, isNull } from "drizzle-orm";
 import {
   DEFAULT_SESSION_IDLE_MINUTES,
   SESSION_MAX_HOURS,
   type SignInError,
 } from "@nmbm/shared";
 import { writeAudit } from "./audit.js";
+import { findOrProvisionUser } from "../modules/admin/invites.js";
 import { PostgresSessionStore } from "./session-store.js";
 
 declare module "fastify" {
@@ -96,16 +97,6 @@ export default fp(async function authPlugin(fastify: FastifyInstance, opts: { db
 
   function refuse(reply: FastifyReply, code: SignInError) {
     return reply.redirect(`/login?error=${code}`);
-  }
-
-  async function findOrCreateUser(email: string, displayName: string) {
-    const [existing] = await db.select().from(users).where(eq(users.email, email));
-    if (existing) return { user: existing, created: false };
-    // Anyone in NMBM's Workspace can get this far, and arrives with no
-    // role and therefore no access. They see a holding page until an
-    // administrator assigns one — see the Staff page.
-    const [created] = await db.insert(users).values({ email, displayName }).returning();
-    return { user: created, created: true };
   }
 
   // Everything that establishes a session goes through here, so the
@@ -216,16 +207,10 @@ export default fp(async function authPlugin(fastify: FastifyInstance, opts: { db
         return refuse(reply, "wrong_domain");
       }
 
-      const { user, created } = await findOrCreateUser(payload.email, payload.name ?? payload.email);
-      if (created) {
-        await writeAudit(db, {
-          actorUserId: user.id,
-          action: "user.provisioned",
-          entityType: "user",
-          entityId: user.id,
-          detail: "first Google sign-in; no role assigned",
-        });
-      }
+      // A first sign-in makes the account, with the roles an
+      // administrator chose beforehand if they added this address on the
+      // Staff page, and none otherwise.
+      const { user } = await findOrProvisionUser(db, payload.email, payload.name ?? "");
       // U9: a deactivated account is kept, not deleted, so its notes keep
       // their author — which means Google will happily vouch for it.
       if (!user.active) {
@@ -249,12 +234,31 @@ export default fp(async function authPlugin(fastify: FastifyInstance, opts: { db
   if (process.env.NODE_ENV !== "production" && process.env.ALLOW_DEV_LOGIN === "true") {
     fastify.log.warn("ALLOW_DEV_LOGIN is on — /auth/dev-login bypasses Google sign-in");
 
+    async function provisionInvited(email: string) {
+      const [invite] = await db
+        .select({ id: staffInvites.id })
+        .from(staffInvites)
+        .where(and(
+          eq(staffInvites.email, email.trim().toLowerCase()),
+          isNull(staffInvites.acceptedAt),
+          isNull(staffInvites.withdrawnAt),
+        ));
+      if (!invite) return null;
+      return (await findOrProvisionUser(db, email, "")).user;
+    }
+
     fastify.get<{ Querystring: { email?: string; returnTo?: string } }>(
       "/auth/dev-login",
       async (request, reply) => {
         const email = request.query.email;
         if (!email) return reply.code(400).send({ error: "email query parameter required" });
-        const [user] = await db.select().from(users).where(eq(users.email, email));
+        const [existing] = await db.select().from(users).where(eq(users.email, email));
+        // An address added on the Staff page signs in for the first time
+        // through the same provisioning as Google's, so invites can be
+        // tried out (and tested) without a Google account. Anything else
+        // unknown is still refused: this route never makes a role-less
+        // account out of a typed address.
+        const user = existing ?? (await provisionInvited(email));
         if (!user) return reply.code(404).send({ error: "no such user — run seed:synthetic first" });
         if (!user.active) return refuse(reply, "deactivated");
         request.session.returnTo = safeReturnTo(request.query.returnTo);

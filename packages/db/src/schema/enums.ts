@@ -34,6 +34,8 @@ import {
   DEPOSIT_STATUSES,
   SUBSIDY_TYPES,
   HOUSING_STAY_STATES,
+  HOUSING_BED_TYPES,
+  GOAL_OUTCOMES,
 } from "@nmbm/shared";
 
 // Each enum is declared once in @nmbm/shared and wrapped here — never a
@@ -44,6 +46,7 @@ export const episodeClosureReasonEnum = pgEnum("episode_closure_reason", EPISODE
 export const contactResultEnum = pgEnum("contact_result", CONTACT_RESULTS);
 export const noteStatusEnum = pgEnum("note_status", NOTE_STATUSES);
 export const carePlanStatusEnum = pgEnum("care_plan_status", CARE_PLAN_STATUSES);
+export const goalOutcomeEnum = pgEnum("care_plan_goal_outcome", GOAL_OUTCOMES);
 export const payerEnum = pgEnum("payer", PAYERS);
 export const consentStatusEnum = pgEnum("consent_status", CONSENT_STATUSES);
 export const consentTypeEnum = pgEnum("consent_type", CONSENT_TYPES);
@@ -84,3 +87,5 @@ export const subsidyTypeEnum = pgEnum("subsidy_type", SUBSIDY_TYPES);
 
 // Interim housing: the bed board (migration 0022).
 export const housingStayStateEnum = pgEnum("housing_stay_state", HOUSING_STAY_STATES);
+// Migration 0023.
+export const housingBedTypeEnum = pgEnum("housing_bed_type", HOUSING_BED_TYPES);
