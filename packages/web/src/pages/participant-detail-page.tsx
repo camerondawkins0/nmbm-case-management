@@ -3,10 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
-import type { AssignableWorker, EpisodeSummary, Me, ParticipantDetail } from "../lib/types.js";
+import type { AssignableWorker, CarePlanGoal, EpisodeSummary, Me, ParticipantDetail } from "../lib/types.js";
 import type { ContactResult, EpisodeClosureReason } from "@nmbm/shared";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, Pill } from "../components/flags.js";
 import { CarePlanSection } from "../components/care-plan-section.js";
+import { CategoryTag } from "../components/care-plan-goals.js";
 import { ConsentsSection } from "../components/consents-section.js";
 import { DocumentsSection } from "../components/documents-section.js";
 import { AssessmentsSection } from "../components/assessments-section.js";
@@ -64,6 +65,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   const [revising, setRevising] = useState<string | null>(null);
   const [revision, setRevision] = useState("");
   const [revisionDate, setRevisionDate] = useState("");
+  const [revisionGoal, setRevisionGoal] = useState("");
   // Arriving at one note from a link shows them all, so the note is there to
   // scroll to however old it is.
   const contacts = useShowMore(record?.notes ?? [], 10, window.location.hash.startsWith("#note-"));
@@ -90,6 +92,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   const { noContact, carePlan } = record.flags;
   const isOpen = record.episodeStatus === "open";
   const lastEpisode = record.episodes[0];
+  // What a note can be for: the current plan's goals still being worked on.
+  const openGoals = record.goals.filter((g) => !g.voidedAt && !g.outcome);
 
   async function act(fn: () => Promise<unknown>, success: string) {
     setActionError(null);
@@ -264,6 +268,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 participantId={record.id}
                 episodeId={record.episodeId}
                 stayStarted={record.startDate}
+                goals={openGoals}
                 onSaved={(message) => {
                   setNotice(message);
                   load();
@@ -296,6 +301,14 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                         {note.contactResult === "contacted" ? "Reached" : "No contact"}
                       </Pill>
                     </div>
+                    {/* The care plan goal it was for, when the writer said. */}
+                    {note.goalId && (
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ds-secondary">
+                        <span className="text-ds-muted">For goal</span>
+                        <CategoryTag name={note.goalCategoryName} />
+                        <span>{note.goalTitle}</span>
+                      </p>
+                    )}
                     <p className="mt-1 text-xs text-ds-muted">
                       {/* After a readmission the old episode's misses are still
                           here, but no longer count — say so, or a run of "No
@@ -332,6 +345,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                           setRevising(note.id);
                           setRevision(note.body);
                           setRevisionDate(note.serviceDate);
+                          setRevisionGoal(note.goalId ?? "");
                         }}
                         className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm mt-2"
                       >
@@ -347,7 +361,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                             () =>
                               api(`/api/notes/${note.id}`, {
                                 method: "PATCH",
-                                body: JSON.stringify({ body: revision, serviceDate: revisionDate }),
+                                body: JSON.stringify({ body: revision, serviceDate: revisionDate, goalId: revisionGoal || null }),
                               }),
                             "Note revised and sent back for review.",
                           ).then((ok) => ok && setRevising(null));
@@ -371,9 +385,18 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                             className="nmbm-control"
                           />
                         </label>
+                        {note.episodeId === record.episodeId && (openGoals.length > 0 || note.goalId) && (
+                          <label className="flex items-center gap-2 text-xs text-ds-secondary">
+                            Goal
+                            <GoalSelect goals={openGoals} value={revisionGoal} onChange={setRevisionGoal} keep={note.goalId ? { id: note.goalId, title: note.goalTitle } : null} />
+                          </label>
+                        )}
                         <div className="flex gap-2">
                           <button
-                            disabled={!revision.trim() || (revision === note.body && revisionDate === note.serviceDate)}
+                            disabled={
+                              !revision.trim() ||
+                              (revision === note.body && revisionDate === note.serviceDate && revisionGoal === (note.goalId ?? ""))
+                            }
                             className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
                           >
                             Resubmit for review
@@ -611,17 +634,20 @@ function NoteForm({
   participantId,
   episodeId,
   stayStarted,
+  goals,
   onSaved,
 }: {
   participantId: string;
   episodeId: string;
   stayStarted: string | null;
+  goals: CarePlanGoal[];
   onSaved: (message: string) => void;
 }) {
   const [contactResult, setContactResult] = useState<ContactResult>("contacted");
   const [body, setBody] = useState("");
   const [serviceDate, setServiceDate] = useState(todayInOrg);
   const [serviceId, setServiceId] = useState("");
+  const [goalId, setGoalId] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // NMBM's note services and templates (Settings). Neither shows until the
@@ -658,12 +684,13 @@ function NoteForm({
         "/api/notes",
         {
           method: "POST",
-          body: JSON.stringify({ participantId, episodeId, contactResult, body, serviceDate, serviceId: serviceId || null }),
+          body: JSON.stringify({ participantId, episodeId, contactResult, body, serviceDate, serviceId: serviceId || null, goalId: goalId || null }),
         },
       );
       setBody("");
       setServiceDate(todayInOrg());
       setServiceId("");
+      setGoalId("");
       setTemplateId("");
       // Telling the worker where the ladder now stands is the whole
       // point of returning the count from the write.
@@ -758,6 +785,13 @@ function NoteForm({
           </select>
         </label>
       )}
+      {/* Optional, always: plenty of contacts aren't about any one goal. */}
+      {goals.length > 0 && (
+        <label className="ds-field mt-3">
+          Care plan goal (optional)
+          <GoalSelect goals={goals} value={goalId} onChange={setGoalId} />
+        </label>
+      )}
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
@@ -776,6 +810,35 @@ function NoteForm({
         {saving ? "Saving…" : "Save"}
       </button>
     </form>
+  );
+}
+
+// The open goals, by category then title, as "Category: goal". A note being
+// revised keeps the goal it names even after that goal closes.
+function GoalSelect({
+  goals,
+  value,
+  onChange,
+  keep = null,
+}: {
+  goals: CarePlanGoal[];
+  value: string;
+  onChange: (id: string) => void;
+  keep?: { id: string; title: string | null } | null;
+}) {
+  const sorted = [...goals].sort(
+    (a, b) => (a.categoryName ?? "~").localeCompare(b.categoryName ?? "~") || a.title.localeCompare(b.title),
+  );
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className="nmbm-control">
+      <option value="">Not for a particular goal</option>
+      {keep && !goals.some((g) => g.id === keep.id) && <option value={keep.id}>{keep.title}</option>}
+      {sorted.map((g) => (
+        <option key={g.id} value={g.id}>
+          {g.categoryName ? `${g.categoryName}: ${g.title}` : g.title}
+        </option>
+      ))}
+    </select>
   );
 }
 

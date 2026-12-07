@@ -660,3 +660,11 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 .ds-status-panel { position: fixed; z-index: 60; padding: var(--space-2); border: 1px solid var(--app-line); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-lg); animation: ds-drop var(--motion-2) var(--ease-out); }
 .ds-status-panel[data-above] { animation-name: ds-rise; }
 .ds-status-panel ul { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; padding: 0; list-style: none; }
+
+/* A care plan goal's category: a tag, squarer than a status pill, so what
+   a goal is about never reads as how it is doing. Gold-dark text on a
+   wash of gold, from the theme, so it holds in dark and high contrast. */
+.ds-tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: 1px var(--space-2); border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--accent-text) 35%, transparent); background: color-mix(in srgb, var(--gold) 14%, var(--surface-raised)); color: var(--accent-text); font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.ds-tag--none { border-style: dashed; border-color: var(--border-control); background: none; color: var(--ink-muted); font-weight: 500; }
+.ds-tag__count { font-weight: 500; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+[data-theme="high-contrast"] .ds-tag { border-color: currentColor; }

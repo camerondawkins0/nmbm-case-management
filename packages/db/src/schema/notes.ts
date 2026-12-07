@@ -5,6 +5,7 @@ import { episodes } from "./episodes.js";
 import { users } from "./users.js";
 import { contactResultEnum, noteStatusEnum } from "./enums.js";
 import { configListItems } from "./config-lists.js";
+import { carePlanGoals } from "./care-plans.js";
 
 // M5/M6: contact_result is structured so consecutive no-contacts can be
 // counted without parsing free text. The 3rd consecutive no_contact
@@ -25,6 +26,9 @@ export const notes = pgTable("notes", {
   // Which note service the contact was for (migration 0020); none on notes
   // from before services were listed.
   serviceId: uuid("service_id").references(() => configListItems.id),
+  // Which care plan goal the contact was for, if any (migration 0029).
+  // Only a goal on the same stay's plan.
+  goalId: uuid("goal_id").references(() => carePlanGoals.id),
   // U6: CHW supervisor / Program Manager approval, or Clinical Director
   // for APCC/ACSW intern notes.
   status: noteStatusEnum("status").notNull().default("pending_review"),

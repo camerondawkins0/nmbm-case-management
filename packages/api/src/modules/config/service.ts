@@ -62,6 +62,8 @@ export async function adminView(db: Db) {
       notesUsing: sql<number>`(select count(*)::int from "notes" n where n.service_id = "config_list_items"."id")`,
       templatesUsing: sql<number>`(select count(*)::int from "note_templates" t where t.service_id = "config_list_items"."id" and t.retired_at is null)`,
       // Interim housing lists: how many stays name the item.
+      // Goal categories: how many goals carry the item, voided ones aside.
+      goalsUsing: sql<number>`(select count(*)::int from "care_plan_goals" g where g.category_id = "config_list_items"."id" and g.voided_at is null)`,
       staysUsing: sql<number>`(select count(*)::int from "housing_stays" s where s.voided_at is null and "config_list_items"."id" in (s.agreement_id, s.referral_source_id, s.target_population_id, s.exit_outcome_id))`,
     })
     .from(configListItems)

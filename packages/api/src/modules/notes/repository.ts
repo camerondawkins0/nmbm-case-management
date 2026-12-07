@@ -5,7 +5,7 @@ import type { NoteCreate } from "@nmbm/shared";
 
 export async function insert(
   db: Db,
-  input: NoteCreate & { serviceDate: string; serviceId: string | null },
+  input: NoteCreate & { serviceDate: string; serviceId: string | null; goalId: string | null },
   authorId: string,
   { clinicalReview, selfApproved }: { clinicalReview: boolean; selfApproved: boolean },
 ) {
@@ -19,6 +19,7 @@ export async function insert(
       body: input.body,
       serviceDate: input.serviceDate,
       serviceId: input.serviceId,
+      goalId: input.goalId,
       clinicalReview,
       status: selfApproved ? "approved" : "pending_review",
       approvedById: selfApproved ? authorId : null,
