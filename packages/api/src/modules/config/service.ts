@@ -11,6 +11,7 @@ import {
   type ConfigItemUpdate,
   type ConfigListKey,
   type NoteTemplateInput,
+  type NoteTemplateUpdate,
 } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
@@ -293,6 +294,7 @@ async function templates(db: Db, { includeRetired }: { includeRetired: boolean }
       // leaves the service for the worker to choose.
       serviceRetired: sql<boolean>`${configListItems.retiredAt} is not null`,
       contactResult: noteTemplates.contactResult,
+      form: noteTemplates.form,
       sortOrder: noteTemplates.sortOrder,
       retiredAt: noteTemplates.retiredAt,
     })
@@ -310,6 +312,19 @@ async function findTemplate(db: Db, id: string) {
   return row;
 }
 
+// The template a new note says it was started from: an offered one. A
+// retired clinical form is one the administrator stopped offering.
+export async function assertNoteTemplate(db: Db, templateId: string | null | undefined) {
+  if (!templateId) return null;
+  const [row] = await db
+    .select({ id: noteTemplates.id, form: noteTemplates.form, retiredAt: noteTemplates.retiredAt })
+    .from(noteTemplates)
+    .where(eq(noteTemplates.id, templateId));
+  if (!row) throw unprocessable("Choose one of the note templates");
+  if (row.retiredAt) throw unprocessable("That template is no longer offered. Choose another.");
+  return row;
+}
+
 const templateTaken = (name: string) => conflict(`There's already a template called "${name}"`);
 
 export async function addTemplate(db: Db, input: NoteTemplateInput, actorId: string) {
@@ -321,6 +336,7 @@ export async function addTemplate(db: Db, input: NoteTemplateInput, actorId: str
       .values({
         name: input.name,
         body: input.body,
+        form: input.form ?? null,
         serviceId,
         contactResult: input.contactResult ?? null,
         sortOrder: (last ?? 0) + 1,
@@ -335,9 +351,16 @@ export async function addTemplate(db: Db, input: NoteTemplateInput, actorId: str
   }
 }
 
-export async function updateTemplate(db: Db, id: string, input: Partial<NoteTemplateInput>, actorId: string) {
+export async function updateTemplate(db: Db, id: string, input: NoteTemplateUpdate, actorId: string) {
   const template = await findTemplate(db, id);
   if (template.retiredAt) throw conflict("This template is retired. Restore it before changing it.");
+  // What a template is — text, or one of the clinical forms — is fixed.
+  if (template.form) {
+    if (input.body) throw unprocessable("A clinical form template has its sections, not text");
+    if (input.contactResult === "no_contact") throw unprocessable("A clinical form is for a session that happened");
+  } else if (input.body !== undefined && !input.body) {
+    throw unprocessable("A template needs some text");
+  }
   // Keeping a service the template already has is fine even once it's
   // retired; choosing one anew has to be a current service.
   const serviceId =

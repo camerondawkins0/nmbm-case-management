@@ -106,7 +106,14 @@ export const noteCreateSchema = z.object({
   participantId: z.string().uuid(),
   episodeId: z.string().uuid(),
   contactResult: z.enum(CONTACT_RESULTS),
-  body: z.string().min(1),
+  // Required for a plain note. A clinical note's body is written by the
+  // server from its sections (renderClinicalNote), so any sent is ignored.
+  body: z.string().optional(),
+  // The note template it was started from, if any. A template with a
+  // clinical form (SOAP, DAP, GIRP) makes this a clinical note, and
+  // `clinical` is then its content, checked against that form.
+  templateId: z.string().uuid().nullish(),
+  clinical: z.unknown().optional(),
   // The day the contact happened. Left out, it's today (Pacific time).
   // Not in the future, and not before the stay began.
   serviceDate: z.string().date().optional(),
@@ -121,8 +128,12 @@ export type NoteCreate = z.infer<typeof noteCreateSchema>;
 
 // Revising a returned note: the text, and the date if that was what the
 // reviewer asked to have corrected.
+// A clinical note is revised through its sections (`clinical`), a plain
+// one through its text; which one a note takes is the note's, so the
+// service checks it.
 export const noteReviseSchema = z.object({
-  body: z.string().min(1),
+  body: z.string().optional(),
+  clinical: z.unknown().optional(),
   serviceDate: z.string().date().optional(),
   // Left out, the note keeps its goal; null takes it off.
   goalId: z.string().uuid().nullish(),

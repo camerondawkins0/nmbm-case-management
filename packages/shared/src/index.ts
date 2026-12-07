@@ -16,3 +16,4 @@ export * from "./housing.js";
 export * from "./interim-housing.js";
 export * from "./reports.js";
 export * from "./care-plan-goals.js";
+export * from "./clinical-notes.js";

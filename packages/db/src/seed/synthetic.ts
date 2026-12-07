@@ -410,6 +410,16 @@ async function main() {
       sortOrder: 3,
       createdById: adminId,
     },
+    // The clinical forms, offered as NMBM would offer them from Settings.
+    ...(["soap", "dap", "girp"] as const).map((form, i) => ({
+      name: `${form.toUpperCase()} note`,
+      body: "",
+      form,
+      serviceId: null,
+      contactResult: null,
+      sortOrder: 4 + i,
+      createdById: adminId,
+    })),
   ]);
   // Spread across the demo's notes, so the record and review show them.
   const serviceCycle = [...noteServices.values()];

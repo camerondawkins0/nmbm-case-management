@@ -918,3 +918,33 @@ later rename doesn't change what was asked for. What arrives is an ordinary
 referral in intake's queue, with no recorder and the link it came
 through. Whether a link works is derived from `revoked_at` and
 `expires_on`, never stored.
+
+## A clinical note is its sections; its text is written from them
+
+SOAP, DAP and GIRP (`clinical-notes.ts` in `@nmbm/shared`) are the
+clinicians' Word templates as structured forms. The forms are fixed in
+code: what a section is called and what it holds is clinical practice, and
+every note is checked against its form. The administrator decides which
+are offered, by keeping a note template with that form (Settings → Note
+templates, "Clinical note forms": Offer makes or restores one, Stop
+offering retires it). A template's form is fixed when it's made.
+
+- A note is clinical only when its template has a form, and only an
+  offered template takes new notes. The note keeps `template_id`,
+  `clinical_form` and `clinical_content`; a returned one is revised in its
+  own form even after the template is retired.
+- `clinical_content` is the record. `body` is the same note as text,
+  rewritten from the content by `noteContent()` in the notes service on
+  every write, so the review queue, the export and anything else reading
+  `body` read a clinical note whole. Text sent with a clinical note is
+  ignored; sections sent with a plain one are refused.
+- Every section of the form is required, the risk assessment ("Danger
+  to") must be answered, with None alone, and the session ends after it
+  starts. A clinical note records a session that happened, so it is never
+  a missed contact — checked by the database too.
+- The client's name and date of birth are read from the record and the
+  session date is the date of service: none is copied into the note.
+- Same access as every other note (`notes.write`, the caseload rule, the
+  sign-off chains). Whether clinical forms need a narrower permission is
+  Cameron's call, open as of 2026-12-07.
+

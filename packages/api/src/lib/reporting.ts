@@ -1,6 +1,8 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "@nmbm/db";
 import {
+  CLINICAL_NOTE_FORMS,
+  CLINICAL_NOTE_FORM_DEFS,
   ASSESSMENT_MODES,
   ASSESSMENT_STATUSES,
   ATTENDANCE_STATUSES,
@@ -240,6 +242,13 @@ const SUBJECTS: Record<string, Subject> = {
         ...labelled("n.contact_result", sentenceCase(CONTACT_RESULTS, { contacted: "Contact made", no_contact: "No contact" })),
       },
       service: { label: "Service", sql: "svc.label", type: "text" },
+      // Which clinical form, if any (SOAP, DAP, GIRP); the template's name
+      // otherwise says what kind of note it was started as.
+      note_form: {
+        label: "Clinical form",
+        ...labelled("n.clinical_form", Object.fromEntries(CLINICAL_NOTE_FORMS.map((f) => [f, CLINICAL_NOTE_FORM_DEFS[f].label]))),
+      },
+      template: { label: "Template", sql: "(SELECT t.name FROM note_templates t WHERE t.id = n.template_id)", type: "text" },
       goal_category: { label: "Goal category", sql: "(SELECT c.label FROM config_list_items c WHERE c.id = g.category_id)", type: "text" },
       // Typed by a worker, about the client.
       goal: { label: "Goal", sql: "g.title", type: "text", identified: true },
