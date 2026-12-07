@@ -1,6 +1,6 @@
 import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
 import type { AssignableWorker, EpisodeSummary, Me, ParticipantDetail } from "../lib/types.js";
@@ -25,7 +25,7 @@ import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { TabList, TabPanel } from "../components/tabs.js";
 import { useShowMore } from "../components/show-more.js";
 import { ClinicalNoteSummary, staffKind } from "../components/clinical-note.js";
-import { NoteForm, newNoteHref } from "../components/note-form.js";
+import { newNoteHref } from "../components/note-form.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 
 // The record was one page of a dozen sections, several screens long. It is
@@ -62,7 +62,17 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   // with it, so the two are tracked separately.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Arriving back from writing a note: what was saved (with the no-contact
+  // count, which is the point of saying it), and which note it was, so the
+  // row can show where it landed.
+  const location = useLocation();
+  const arrived = location.state as { notice?: string; noteId?: string } | null;
+  const [notice, setNotice] = useState<string | null>(arrived?.notice ?? null);
+  const [justAdded] = useState<string | null>(arrived?.noteId ?? null);
+  useEffect(() => {
+    // Said once: a reload or a return to this entry shouldn't repeat it.
+    if (arrived?.notice) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [arrived?.notice, location.pathname, location.search, navigate]);
   // Arriving at one note from a link shows them all, so the note is there to
   // scroll to however old it is.
   const contacts = useShowMore(record?.notes ?? [], 10, window.location.hash.startsWith("#note-"));
@@ -89,12 +99,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   const { noContact, carePlan } = record.flags;
   const isOpen = record.episodeStatus === "open";
   const lastEpisode = record.episodes[0];
-  // What a note can be for: the current plan's goals still being worked on.
-  const openGoals = record.goals.filter((g) => !g.voidedAt && !g.outcome);
-  // A new clinical note starts from the diagnosis the last one gave: the
-  // record has no diagnosis of its own, and it rarely changes session to
-  // session. Notes are newest first.
-  const lastDiagnosis = record.notes.find((n) => n.clinicalContent?.diagnosis)?.clinicalContent?.diagnosis ?? "";
+  // The new-note page checks again, and the server on saving.
+  const canAddNote = can(me, "notes.write") && record.canWrite && isOpen && !!record.episodeId;
 
   async function act(fn: () => Promise<unknown>, success: string) {
     setActionError(null);
@@ -248,55 +254,24 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
 
       <TabList tabs={[...RECORD_TABS]} active={tab} onChange={chooseTab} idPrefix="record" label="Record sections" />
 
-      {/* Overview: the day-to-day of a case, side by side where there is
-          room. Logging a contact sits beside the details it needs (a phone
-          number), with the history underneath. */}
+      {/* Overview: the day-to-day of a case. The contact history leads,
+          because it's what a worker opens the record to see; writing a note
+          is a page of its own (the button above the history), so the form
+          no longer stands between the worker and the notes. The details a
+          contact needs (a phone number) and the follow-up calls sit beside
+          it where there is room. */}
       <TabPanel id="overview" active={tab} idPrefix="record">
         <div className="ds-record-grid">
           <div className="ds-col">
-            <ClientDetailsSection
-              participantId={record.id}
-              details={record.details}
-              canEdit={can(me, "participants.update") && record.canWrite}
-              onSaved={(message) => {
-                setNotice(message);
-                load();
-              }}
-            />
-          </div>
-          <div className="ds-col">
-            {can(me, "notes.write") && record.episodeStatus === "open" && record.episodeId && (
-              <NoteForm
-                participantId={record.id}
-                episodeId={record.episodeId}
-                stayStarted={record.startDate}
-                goals={openGoals}
-                client={{ name: `${record.firstName} ${record.lastName}`, dateOfBirth: record.dateOfBirth }}
-                lastDiagnosis={lastDiagnosis}
-                onSaved={(message) => {
-                  setNotice(message);
-                  load();
-                }}
-                onClinicalChosen={(start) => navigate(newNoteHref(record.id, start))}
-              />
-            )}
-            {record.followUps && (
-              <FollowUpSection
-                schedule={record.followUps}
-                canRecord={can(me, "follow_ups.record")}
-                onSaved={(message) => {
-                  setNotice(message);
-                  load();
-                }}
-              />
-            )}
-          </div>
-        </div>
-        <div className="ds-col mt-6">
             <section className="flex flex-col">
-              <h2 className="ds-section-heading">
-                Contact history
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="ds-section-heading">Contact history</h2>
+                {canAddNote && (
+                  <Link to={newNoteHref(record.id, {})} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+                    Add a note
+                  </Link>
+                )}
+              </div>
               <ul className="ds-list mt-2">
                 {/* Each note is a row that opens it on its own page. Read in
                     place, a SOAP note ran to a screen or more, and the
@@ -304,7 +279,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                     its page has room for it, an address to send, and the
                     author's revision. */}
                 {contacts.shown.map((note) => (
-                  <li key={note.id} id={`note-${note.id}`} className="scroll-mt-6">
+                  <li key={note.id} id={`note-${note.id}`} className={note.id === justAdded ? "ds-contact-new scroll-mt-6" : "scroll-mt-6"}>
                     <Link to={`/notes/${note.id}`} className="ds-contact-row">
                       <span className="ds-contact-row__top">
                         {note.clinicalForm && note.clinicalContent ? (
@@ -366,6 +341,28 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
               </ul>
               {contacts.toggle}
             </section>
+          </div>
+          <div className="ds-col">
+            <ClientDetailsSection
+              participantId={record.id}
+              details={record.details}
+              canEdit={can(me, "participants.update") && record.canWrite}
+              onSaved={(message) => {
+                setNotice(message);
+                load();
+              }}
+            />
+            {record.followUps && (
+              <FollowUpSection
+                schedule={record.followUps}
+                canRecord={can(me, "follow_ups.record")}
+                onSaved={(message) => {
+                  setNotice(message);
+                  load();
+                }}
+              />
+            )}
+          </div>
         </div>
       </TabPanel>
 

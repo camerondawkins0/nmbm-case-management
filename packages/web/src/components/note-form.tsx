@@ -13,8 +13,8 @@ import {
 } from "./clinical-note.js";
 
 // Where a note being written starts from: the template, and the date,
-// service and goal already picked. In the address of the new-note page, so
-// a reload doesn't lose them.
+// service and goal, when a link already knows them. In the address of the
+// new-note page, so a reload doesn't lose them.
 export type NoteFormStart = { templateId?: string; serviceDate?: string; serviceId?: string; goalId?: string };
 
 const START_PARAMS = { templateId: "template", serviceDate: "date", serviceId: "service", goalId: "goal" } as const;
@@ -25,7 +25,8 @@ export function newNoteHref(participantId: string, start: NoteFormStart) {
     const value = start[key as keyof NoteFormStart];
     if (value) q.set(param, value);
   }
-  return `/participants/${participantId}/notes/new?${q}`;
+  const query = q.toString();
+  return `/participants/${participantId}/notes/new${query ? `?${query}` : ""}`;
 }
 
 export function startFromSearch(params: URLSearchParams): NoteFormStart {
@@ -46,8 +47,7 @@ export function NoteForm({
   lastDiagnosis,
   onSaved,
   initial = {},
-  onClinicalChosen,
-  heading = "Log a contact attempt",
+  heading = null,
   cancel = null,
 }: {
   participantId: string;
@@ -59,13 +59,7 @@ export function NoteForm({
   onSaved: (message: string, noteId: string) => void;
   // What was already chosen before the form opened on a page of its own.
   initial?: NoteFormStart;
-  // On the record, a clinical form isn't written in this small box: a
-  // SOAP, DAP or GIRP note runs to a dozen fields and several long
-  // sections, and opened here it pushed the contact history a few
-  // screens down. Choosing one hands over to the note's own page, with
-  // what was already chosen.
-  onClinicalChosen?: (start: NoteFormStart) => void;
-  // None on a page of its own, whose heading says it already.
+  // None on the new-note page, whose own heading says it already.
   heading?: string | null;
   cancel?: ReactNode;
 }) {
@@ -102,11 +96,6 @@ export function NoteForm({
 
   function chooseTemplate(id: string) {
     const t = templates.find((x) => x.id === id);
-    if (t?.form && onClinicalChosen) {
-      const templateService = t.serviceId && !t.serviceRetired && services.some((s) => s.id === t.serviceId) ? t.serviceId : null;
-      onClinicalChosen({ templateId: t.id, serviceDate, serviceId: templateService ?? serviceId, goalId });
-      return;
-    }
     setTemplateId(id);
     setPending(null);
     if (!t) return;
@@ -160,7 +149,7 @@ export function NoteForm({
       // point of returning the count from the write.
       onSaved(
         contactResult === "no_contact"
-          ? `Logged. ${result.noContact.count} consecutive missed attempts.`
+          ? `Logged. ${result.noContact.count} consecutive missed ${result.noContact.count === 1 ? "attempt" : "attempts"}.`
           : form
           ? "Session note saved."
           : "Contact logged.",
