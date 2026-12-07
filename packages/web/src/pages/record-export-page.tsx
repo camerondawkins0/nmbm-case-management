@@ -25,7 +25,7 @@ import {
 import type { RecordExport } from "../lib/types.js";
 import { money } from "../components/housing-section.js";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
-import { ClinicalNoteView } from "../components/clinical-note.js";
+import { ClinicalNoteView, staffKind } from "../components/clinical-note.js";
 
 const words = (code: string) => code.replace(/_/g, " ");
 // The Long Beach day, not the UTC one slicing the timestamp gave: an evening
@@ -212,7 +212,8 @@ export default function RecordExportPage() {
           {[...doc.notes].reverse().map((n) => (
             <li key={n.id} className="break-inside-avoid">
               <p className="text-xs text-ds-muted">
-                <DateText value={n.serviceDate} /> (written <Timestamp at={n.createdAt} withTime />) · {n.authorName} ·{" "}
+                <DateText value={n.serviceDate} /> (written <Timestamp at={n.createdAt} withTime />) · {n.authorName}
+                {staffKind(n.authorClinical) && ` (${staffKind(n.authorClinical)!.toLowerCase()})`} ·{" "}
                 {n.contactResult === "contacted" ? "reached" : "no contact"}
                 {n.serviceName && ` · ${n.serviceName}`} · {words(n.status)}
                 {n.goalTitle && ` · for goal: ${n.goalCategoryName ? `${n.goalCategoryName}, ` : ""}${n.goalTitle}`}

@@ -168,6 +168,14 @@ describe("nobody gives access they don't have", () => {
     expect((await giveRole((await staff(db, null)).id, role.code, as)).status).toBe(200);
   });
 
+  it("can give a role marked as clinical staff: the mark only labels their notes", async () => {
+    const { as } = await staffManager();
+    const role = (await newRole({ label: unique("Therapist ") })).body;
+    await grant(role.code, "participants.read.all", true);
+    await grant(role.code, "notes.clinical_staff", true);
+    expect((await giveRole((await staff(db, null)).id, role.code, as)).status).toBe(200);
+  });
+
   it("can't promote themselves", async () => {
     const { user, as } = await staffManager();
     expect((await giveRole(user.id, "clinical_director", as)).status).toBe(403);

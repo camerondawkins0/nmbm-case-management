@@ -98,6 +98,9 @@ export type ParticipantNote = {
   templateName: string | null;
   createdAt: string;
   clinicalReview: boolean;
+  // Written by clinical staff or not, as it was when written; null before
+  // that was recorded.
+  authorClinical: boolean | null;
   authorName: string;
   authorId: string;
   episodeId: string;
@@ -174,6 +177,7 @@ export type PendingNote = {
   serviceDate: string;
   serviceName: string | null;
   clinicalReview: boolean;
+  authorClinical: boolean | null;
   createdAt: string;
   authorName: string;
   participantId: string;
@@ -553,6 +557,7 @@ export type RecordExport = {
     clinicalContent: ClinicalNoteContent | null;
     createdAt: string;
     authorName: string;
+    authorClinical: boolean | null;
     status: NoteStatus;
     reviewNote: string | null;
     approvedAt: string | null;

@@ -166,6 +166,7 @@ export async function listNotes(db: Db, participantId: string) {
       templateName: sql<string | null>`(select t.name from "note_templates" t where t.id = "notes"."template_id")`,
       createdAt: notes.createdAt,
       clinicalReview: notes.clinicalReview,
+      authorClinical: notes.authorClinical,
       authorName: users.displayName,
       authorId: notes.authorId,
       episodeId: notes.episodeId,

@@ -293,6 +293,12 @@ export function ClinicalNoteFields({
   );
 }
 
+// Who wrote a note, as recorded when it was written (the author's
+// "Clinical staff" permission). Notes from before that was recorded say
+// nothing rather than guess.
+export const staffKind = (authorClinical: boolean | null) =>
+  authorClinical === null ? null : authorClinical ? "Clinical staff" : "Non-clinical staff";
+
 // Anything ticked but None is what a reader has to see first.
 export const riskFlagged = (c: ClinicalNoteContent) => c.dangerTo.some((d) => d !== "none");
 
