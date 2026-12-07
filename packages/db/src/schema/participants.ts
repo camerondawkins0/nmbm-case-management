@@ -40,3 +40,16 @@ export const assignments = pgTable("assignments", {
   startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
   endedAt: timestamp("ended_at", { withTimezone: true }),
 });
+
+// An optional second case manager (migration 0028). Apart from
+// `assignments` so that table keeps meaning "the case manager", one open
+// row per client, for every reader that already relies on it.
+export const secondaryAssignments = pgTable("secondary_assignments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  participantId: uuid("participant_id").notNull().references(() => participants.id),
+  workerId: uuid("worker_id").notNull().references(() => users.id),
+  assignedById: uuid("assigned_by_id").notNull().references(() => users.id),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  endedById: uuid("ended_by_id").references(() => users.id),
+});
