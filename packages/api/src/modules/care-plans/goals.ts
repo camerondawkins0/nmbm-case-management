@@ -5,6 +5,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { todayInOrg, type GoalClose, type GoalCreate, type GoalUpdate, type GoalVoid } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { changedAfterApproval } from "./service.js";
 
 // Goals under a care plan. The plan's text is the overall picture of what
 // the client needs; each goal is one thing being worked on, tagged with a
@@ -66,6 +67,7 @@ export async function addGoal(db: Db, carePlanId: string, input: GoalCreate, act
     })
     .returning();
   await writeAudit(db, { actorUserId: actorId, action: "care_plan_goal.added", entityType: "care_plan_goal", entityId: row.id });
+  await changedAfterApproval(db, carePlanId, actorId, "a goal added");
   return row;
 }
 
@@ -80,26 +82,29 @@ export async function updateGoal(db: Db, id: string, input: GoalUpdate, actorId:
   const goal = await loadWritable(db, id);
   if (goal.closedOn) throw conflict("This goal is closed. Reopen it to change it.");
   const categoryId = input.categoryId === undefined ? undefined : await assertCategory(db, input.categoryId, goal.categoryId);
+  // Only what actually differs counts as a change: a save that changes
+  // nothing writes nothing, and doesn't cost the plan its approval.
+  const changes = {
+    ...(input.title !== undefined && input.title !== goal.title ? { title: input.title } : {}),
+    ...(input.detail !== undefined && (input.detail || null) !== goal.detail ? { detail: input.detail || null } : {}),
+    ...(categoryId !== undefined && categoryId !== goal.categoryId ? { categoryId } : {}),
+    ...(input.targetDate !== undefined && input.targetDate !== goal.targetDate ? { targetDate: input.targetDate } : {}),
+  };
+  if (Object.keys(changes).length === 0) return goal;
   const [row] = await db
     .update(carePlanGoals)
-    .set({
-      ...(input.title !== undefined ? { title: input.title } : {}),
-      ...(input.detail !== undefined ? { detail: input.detail || null } : {}),
-      ...(categoryId !== undefined ? { categoryId } : {}),
-      ...(input.targetDate !== undefined ? { targetDate: input.targetDate } : {}),
-      updatedAt: new Date(),
-    })
+    .set({ ...changes, updatedAt: new Date() })
     .where(eq(carePlanGoals.id, id))
     .returning();
   // Which fields, never their values: a goal is about a person.
-  const fields = Object.entries(input).filter(([, v]) => v !== undefined).map(([k]) => k);
   await writeAudit(db, {
     actorUserId: actorId,
     action: "care_plan_goal.updated",
     entityType: "care_plan_goal",
     entityId: id,
-    detail: fields.join(", "),
+    detail: Object.keys(changes).join(", "),
   });
+  await changedAfterApproval(db, goal.carePlanId, actorId, "a goal changed");
   return row;
 }
 
@@ -155,6 +160,7 @@ export async function voidGoal(db: Db, id: string, input: GoalVoid, actorId: str
     entityId: id,
     detail: input.reason,
   });
+  await changedAfterApproval(db, goal.carePlanId, actorId, "a goal voided");
   return row;
 }
 

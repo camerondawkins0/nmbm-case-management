@@ -48,7 +48,7 @@ export default async function carePlanRoutes(fastify: FastifyInstance, opts: { d
     async (request) => {
       const { goals } = goalsSchema.parse(request.body);
       await assertPlanWritable(request.currentUser!.id, request.params.id);
-      return service.updateGoals(db, request.params.id, goals);
+      return service.updateGoals(db, request.params.id, goals, request.currentUser!.id);
     },
   );
 

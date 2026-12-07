@@ -25,6 +25,7 @@ export function CarePlanGoals({
   notes,
   editable,
   onChanged,
+  onPlanChanged,
 }: {
   carePlanId: string;
   goals: CarePlanGoal[];
@@ -33,6 +34,9 @@ export function CarePlanGoals({
   // not with the Clinical Director.
   editable: boolean;
   onChanged: (message: string) => void;
+  // For a change to the plan itself (a goal added, edited or voided), which
+  // takes an approved plan back to draft.
+  onPlanChanged: (message: string) => void;
 }) {
   const categories = useConfigLists(editable)?.care_plan_goal_categories ?? [];
   const open = goals.filter((g) => !g.voidedAt && !g.outcome);
@@ -74,14 +78,14 @@ export function CarePlanGoals({
           onSubmit={async (body) => {
             await api(`/api/care-plans/${carePlanId}/goals`, { method: "POST", body: JSON.stringify(body) });
             setAdding(false);
-            onChanged("Goal added.");
+            onPlanChanged("Goal added.");
           }}
         />
       )}
 
       <ul className="ds-list mt-3">
         {open.map((g) => (
-          <GoalRow key={g.id} goal={g} notes={notes} categories={categories} editable={editable} onChanged={onChanged} />
+          <GoalRow key={g.id} goal={g} notes={notes} categories={categories} editable={editable} onChanged={onChanged} onPlanChanged={onPlanChanged} />
         ))}
         {open.length === 0 && (
           <li className="px-4 py-3 text-sm text-ds-muted">
@@ -104,7 +108,7 @@ export function CarePlanGoals({
           {showClosed && (
             <ul className="ds-list mt-2">
               {closed.map((g) => (
-                <GoalRow key={g.id} goal={g} notes={notes} categories={categories} editable={editable} onChanged={onChanged} />
+                <GoalRow key={g.id} goal={g} notes={notes} categories={categories} editable={editable} onChanged={onChanged} onPlanChanged={onPlanChanged} />
               ))}
             </ul>
           )}
@@ -146,12 +150,14 @@ function GoalRow({
   categories,
   editable,
   onChanged,
+  onPlanChanged,
 }: {
   goal: CarePlanGoal;
   notes: ParticipantNote[];
   categories: ConfigItem[];
   editable: boolean;
   onChanged: (message: string) => void;
+  onPlanChanged: (message: string) => void;
 }) {
   const [mode, setMode] = useState<Mode>(null);
   const [busy, setBusy] = useState(false);
@@ -160,14 +166,14 @@ function GoalRow({
   const [text, setText] = useState("");
   const linked = notes.filter((n) => n.goalId === goal.id);
 
-  async function run(fn: () => Promise<unknown>, message: string) {
+  async function run(fn: () => Promise<unknown>, message: string, changesPlan = false) {
     setBusy(true);
     setError(null);
     try {
       await fn();
       setMode(null);
       setText("");
-      onChanged(message);
+      (changesPlan ? onPlanChanged : onChanged)(message);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not save");
     } finally {
@@ -189,9 +195,11 @@ function GoalRow({
           submitLabel="Save goal"
           onCancel={() => setMode(null)}
           onSubmit={async (body) => {
+            const changed =
+              body.title !== goal.title || body.detail !== goal.detail || body.categoryId !== goal.categoryId || body.targetDate !== goal.targetDate;
             await api(`/api/care-plan-goals/${goal.id}`, { method: "PATCH", body: JSON.stringify(body) });
             setMode(null);
-            onChanged("Goal saved.");
+            (changed ? onPlanChanged : onChanged)("Goal saved.");
           }}
         />
       </li>
@@ -304,7 +312,7 @@ function GoalRow({
           className="ds-inset mt-2 flex flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => api(`/api/care-plan-goals/${goal.id}/void`, { method: "POST", body: JSON.stringify({ reason: text }) }), "Goal voided.");
+            run(() => api(`/api/care-plan-goals/${goal.id}/void`, { method: "POST", body: JSON.stringify({ reason: text }) }), "Goal voided.", true);
           }}
         >
           <p className="text-xs text-ds-secondary">

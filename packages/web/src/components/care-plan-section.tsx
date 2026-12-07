@@ -25,6 +25,11 @@ export function CarePlanSection({
 
   const writable = can(me, "care_plans.write") && record.episodeStatus === "open";
   const locked = carePlan.awaitingApproval;
+  // Changing an approved plan, its text or its goals, takes the approval
+  // off (the server does it); say so when it happens, not after.
+  const approved = carePlan.status === "approved";
+  const backToReview = (message: string) =>
+    approved ? `${message} The plan changed since it was approved, so it needs the Clinical Director's review again: submit it when you're done.` : message;
 
   async function run(fn: () => Promise<unknown>, message: string) {
     setBusy(true);
@@ -78,6 +83,16 @@ export function CarePlanSection({
       )}
 
       {error && <p className="mt-3 text-sm text-state-alert">{error}</p>}
+
+      {writable && !locked && carePlan.status === "draft" && (
+        <p className="mt-3 text-sm text-ds-secondary">Not sent for review yet. Submit it for review when it's ready.</p>
+      )}
+      {writable && approved && record.canWrite && (
+        <p className="mt-3 text-xs text-ds-muted">
+          Approved. Changing the overall plan, or adding, editing or voiding a goal, sends it back for the Clinical Director's review. Closing a goal
+          doesn't.
+        </p>
+      )}
 
       {locked && (
         <p className="mt-3 text-sm text-ds-muted">
@@ -141,7 +156,7 @@ export function CarePlanSection({
                           method: "PATCH",
                           body: JSON.stringify({ goals }),
                         }),
-                      "Saved.",
+                      goals === record.carePlanGoals ? "Saved." : backToReview("Saved."),
                     )
                   }
                   className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
@@ -174,6 +189,7 @@ export function CarePlanSection({
           notes={record.notes}
           editable={writable && !locked && record.canWrite}
           onChanged={onChanged}
+          onPlanChanged={(message) => onChanged(backToReview(message))}
         />
       )}
     </section>

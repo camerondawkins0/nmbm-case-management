@@ -224,8 +224,14 @@ goal is one thing being worked on, tagged with a category from Settings.
 
 - Writing a goal is writing the plan: `care_plans.write`, the client on
   the caller's caseload, the plan on the current stay, and not while the
-  plan is with the Clinical Director. An approved plan's goals can still
-  change without going back for review, the same as its text.
+  plan is with the Clinical Director.
+- Changing an approved plan takes the approval off (Cameron, 2026-12-07):
+  adding, editing or voiding a goal, or changing the plan's text, puts it
+  back to draft with the approval cleared and an audit line saying what
+  changed. Draft rather than straight into the queue, so the worker can
+  make several changes and submit once. Closing or reopening a goal is
+  progress, not a change, and leaves it approved; so does a save that
+  changes nothing. A returned plan stays returned.
 - A goal is closed with an outcome (met, partly met, not met, no longer
   needed), reopened if that was wrong, or voided with a reason if it was
   added by mistake. Never deleted: notes point at it. Past its target

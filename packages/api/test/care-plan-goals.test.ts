@@ -354,3 +354,74 @@ describe("goals elsewhere", () => {
     ]);
   });
 });
+
+// Cameron (2026-12-07): the Clinical Director approved the plan and its
+// goals, so changing either afterwards needs their review again. Back to
+// draft, for the worker to finish and submit; closing a goal is progress,
+// not a change.
+describe("changing an approved plan", () => {
+  async function approvedPlan() {
+    const c = await clientWithPlan();
+    const goal = await addGoal(c.planId, { title: "Approved goal", detail: "Steps" });
+    expect((await chw.post(`/api/care-plans/${c.planId}/submit`)).status).toBe(200);
+    expect((await director.post(`/api/care-plans/${c.planId}/approve`)).status).toBe(200);
+    expect((await record(c.participantId)).flags.carePlan.status).toBe("approved");
+    return { ...c, goalId: goal.body.id as string };
+  }
+  const planOf = async (participantId: string) => {
+    const r = await record(participantId);
+    return { status: r.flags.carePlan.status as string, text: r.carePlanGoals as string };
+  };
+  const reopenedTrail = async (planId: string) => auditFor(planId, "care_plan.changed_after_approval");
+
+  it("goes back to draft when a goal is added, and the trail says why", async () => {
+    const c = await approvedPlan();
+    expect((await addGoal(c.planId, { title: "New goal" })).status).toBe(201);
+    expect((await planOf(c.participantId)).status).toBe("draft");
+    expect((await reopenedTrail(c.planId)).map((a) => a.detail)).toEqual(["a goal added"]);
+    // Then the usual way back: submitted and approved again.
+    expect((await chw.post(`/api/care-plans/${c.planId}/submit`)).status).toBe(200);
+    expect((await director.post(`/api/care-plans/${c.planId}/approve`)).status).toBe(200);
+  });
+
+  it("goes back to draft when a goal is edited or voided", async () => {
+    const edited = await approvedPlan();
+    expect((await chw.patch(`/api/care-plan-goals/${edited.goalId}`, { title: "Changed goal" })).status).toBe(200);
+    expect((await planOf(edited.participantId)).status).toBe("draft");
+
+    const voided = await approvedPlan();
+    expect((await chw.post(`/api/care-plan-goals/${voided.goalId}/void`, { reason: "Mistake" })).status).toBe(200);
+    expect((await planOf(voided.participantId)).status).toBe("draft");
+  });
+
+  it("goes back to draft when the overall plan's text changes", async () => {
+    const c = await approvedPlan();
+    expect((await chw.patch(`/api/care-plans/${c.planId}`, { goals: "A different overall plan." })).status).toBe(200);
+    expect(await planOf(c.participantId)).toEqual({ status: "draft", text: "A different overall plan." });
+    expect((await reopenedTrail(c.planId))[0].detail).toBe("the overall plan");
+  });
+
+  it("stays approved when a goal is closed or reopened, or a save changes nothing", async () => {
+    const c = await approvedPlan();
+    await chw.post(`/api/care-plan-goals/${c.goalId}/close`, { outcome: "met" });
+    await chw.post(`/api/care-plan-goals/${c.goalId}/reopen`);
+    expect((await chw.patch(`/api/care-plan-goals/${c.goalId}`, { title: "Approved goal", detail: "Steps" })).status).toBe(200);
+    expect((await chw.patch(`/api/care-plans/${c.planId}`, { goals: "Needs stable housing and help with benefits." })).status).toBe(200);
+    expect((await planOf(c.participantId)).status).toBe("approved");
+    expect(await reopenedTrail(c.planId)).toEqual([]);
+    expect(await auditFor(c.goalId, "care_plan_goal.updated")).toEqual([]);
+  });
+
+  it("leaves a plan that was never approved, or was returned, where it was", async () => {
+    const draft = await clientWithPlan();
+    await addGoal(draft.planId, { title: "On a draft" });
+    expect((await planOf(draft.participantId)).status).toBe("draft");
+
+    const returned = await clientWithPlan();
+    await chw.post(`/api/care-plans/${returned.planId}/submit`);
+    await director.post(`/api/care-plans/${returned.planId}/return`, { reviewNote: "Add goals." });
+    await addGoal(returned.planId, { title: "Added as asked" });
+    expect((await planOf(returned.participantId)).status).toBe("needs_revision");
+    expect(await reopenedTrail(returned.planId)).toEqual([]);
+  });
+});
