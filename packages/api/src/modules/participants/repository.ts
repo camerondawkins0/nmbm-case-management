@@ -3,6 +3,7 @@ import {
   configListItems,
   participants,
   assignments,
+  secondaryAssignments,
   episodes,
   carePlans,
   notes,
@@ -10,7 +11,10 @@ import {
   vNoContactCounts,
 } from "@nmbm/db";
 import { eq, and, or, isNull, isNotNull, inArray, desc, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { ParticipantCreate, ParticipantDetails, ParticipantSearch } from "@nmbm/shared";
+
+const secondaryWorkers = alias(users, "secondary_workers");
 
 // One row per participant with everything the caseload screen shows, so
 // a list of 40 doesn't turn into 120 follow-up queries.
@@ -22,6 +26,8 @@ const listSelection = {
   payer: participants.payer,
   workerId: assignments.workerId,
   workerName: users.displayName,
+  secondaryWorkerId: secondaryAssignments.workerId,
+  secondaryWorkerName: secondaryWorkers.displayName,
   episodeId: episodes.id,
   episodeStatus: episodes.status,
   startDate: episodes.startDate,
@@ -44,6 +50,12 @@ function baseListQuery(db: Db) {
       and(eq(assignments.participantId, participants.id), isNull(assignments.endedAt)),
     )
     .leftJoin(users, eq(users.id, assignments.workerId))
+    // At most one open row per client (unique index), so no duplicates.
+    .leftJoin(
+      secondaryAssignments,
+      and(eq(secondaryAssignments.participantId, participants.id), isNull(secondaryAssignments.endedAt)),
+    )
+    .leftJoin(secondaryWorkers, eq(secondaryWorkers.id, secondaryAssignments.workerId))
     .leftJoin(
       episodes,
       and(eq(episodes.participantId, participants.id), eq(episodes.status, "open")),

@@ -5,6 +5,7 @@ import {
   assessmentQuestions,
   assessments,
   assignments,
+  secondaryAssignments,
   carePlans,
   cohortEnrollments,
   cohortSessions,
@@ -116,6 +117,17 @@ export async function buildExport(
     .where(eq(assignments.participantId, participantId))
     .orderBy(asc(assignments.startedAt));
 
+  const secondaryCaseManagers = await db
+    .select({
+      name: users.displayName,
+      startedAt: secondaryAssignments.startedAt,
+      endedAt: secondaryAssignments.endedAt,
+    })
+    .from(secondaryAssignments)
+    .innerJoin(users, eq(users.id, secondaryAssignments.workerId))
+    .where(eq(secondaryAssignments.participantId, participantId))
+    .orderBy(asc(secondaryAssignments.startedAt));
+
   const carePlanRows = await db
     .select({
       episodeId: carePlans.episodeId,
@@ -189,6 +201,7 @@ export async function buildExport(
     },
     episodes,
     caseManagers,
+    secondaryCaseManagers,
     referralsIn,
     notes: notes.map(({ authorId: _a, ...n }) => n),
     carePlans: carePlanRows,

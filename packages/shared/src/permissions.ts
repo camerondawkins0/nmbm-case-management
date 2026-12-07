@@ -245,7 +245,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "participants.read.closed": { group: "Clients", label: "See closed records", description: "Find and open former clients' records, to readmit them. Not active ones." },
   "participants.write": { group: "Clients", label: "Admit clients", description: "Complete intake for a new client." },
   "participants.update": { group: "Clients", label: "Update client details", description: "Change a client's phone, address, emergency contact and insurance IDs." },
-  "participants.assign": { group: "Clients", label: "Assign case managers", description: "Hand a client to a different case manager." },
+  "participants.assign": { group: "Clients", label: "Assign case managers", description: "Hand a client to a different case manager, or add a secondary one." },
   "episodes.write": { group: "Clients", label: "Close and readmit", description: "Close an enrollment (disenroll) and readmit a former client." },
   "records.export": { group: "Clients", label: "Export whole records", description: "Export a client's complete record. Logged with a reason, as a disclosure." },
   "notes.write": { group: "Notes and care plans", label: "Write notes", description: "Record contact notes on clients they can see." },

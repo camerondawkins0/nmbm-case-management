@@ -172,6 +172,7 @@ describe("a permission doesn't widen whose records it reaches", () => {
   it("can't reassign somebody else's client to themselves, close their case, withdraw them or export them", async () => {
     const assigner = await narrow(["participants.assign", "notes.write"]);
     refused((await assigner.post(`/api/participants/${x.participantId}/assignment`, { workerId: ownerId })).status);
+    refused((await assigner.put(`/api/participants/${x.participantId}/secondary-assignment`, { workerId: ownerId })).status);
     const closer = await narrow(["episodes.write"]);
     refused((await closer.post(`/api/episodes/${x.episodeId}/close`, { closureReason: "completed" })).status);
     const manager = await narrow(["programs.manage"]);
@@ -263,7 +264,7 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
   // needs: once with the real id of a record that isn't theirs, once with
   // an id that names nothing. If the two answers differed in any way —
   // status, words — the difference would say the record exists.
-  type Probe = { as: () => Promise<Client>; method: "get" | "post" | "patch"; url: (id: string) => string; body?: (id: string) => unknown };
+  type Probe = { as: () => Promise<Client>; method: "get" | "post" | "patch" | "put"; url: (id: string) => string; body?: (id: string) => unknown };
   const asOutsider = async () => outsider;
   const narrow = (codes: Parameters<typeof staffWith>[1]) => async () =>
     signIn(app, (await staffWith(db, [...codes, "participants.read.own"])).email);
@@ -319,6 +320,10 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
     "reassign a client": {
       as: narrow(["participants.assign", "notes.write"]), method: "post", id: () => x.participantId,
       url: (id) => `/api/participants/${id}/assignment`, body: () => ({ workerId: ownerId }),
+    },
+    "name a secondary case manager": {
+      as: narrow(["participants.assign", "notes.write"]), method: "put", id: () => x.participantId,
+      url: (id) => `/api/participants/${id}/secondary-assignment`, body: () => ({ workerId: ownerId }),
     },
     "close a stay": { as: narrow(["episodes.write"]), method: "post", id: () => x.episodeId, url: (id) => `/api/episodes/${id}/close`, body: () => ({ closureReason: "completed" }) },
     "record a Molina letter": { as: narrow(["episodes.write"]), method: "post", id: () => x.episodeId, url: (id) => `/api/episodes/${id}/disenrollment-letter` },

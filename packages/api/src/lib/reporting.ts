@@ -135,6 +135,12 @@ const CLIENT: Record<string, Column> = {
            WHERE a.participant_id = p.id AND a.ended_at IS NULL ORDER BY a.started_at DESC LIMIT 1)`,
     type: "text",
   },
+  secondary_case_manager: {
+    label: "Secondary case manager",
+    sql: `(SELECT u.display_name FROM secondary_assignments s JOIN users u ON u.id = s.worker_id
+           WHERE s.participant_id = p.id AND s.ended_at IS NULL)`,
+    type: "text",
+  },
   first_name: { label: "First name", sql: "p.first_name", type: "text", identified: true },
   last_name: { label: "Last name", sql: "p.last_name", type: "text", identified: true },
   date_of_birth: { label: "Date of birth", sql: "p.date_of_birth", type: "date", identified: true },

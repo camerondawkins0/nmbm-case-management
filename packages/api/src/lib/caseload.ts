@@ -1,5 +1,5 @@
 import type { Db } from "@nmbm/db";
-import { assignments, episodes, permissions, rolePermissions, roles, userRoles, users } from "@nmbm/db";
+import { assignments, secondaryAssignments, episodes, permissions, rolePermissions, roles, userRoles, users } from "@nmbm/db";
 import { eq, and, isNull, isNotNull, gte, desc, sql, inArray } from "drizzle-orm";
 import type { Permission } from "@nmbm/shared";
 import { conflict, notFound } from "../plugins/errors.js";
@@ -27,12 +27,23 @@ export async function resolveScope(db: Db, userId: string): Promise<CallerScope>
   };
 }
 
+// A secondary case manager works the case too, so it's on their caseload
+// for seeing and writing alike: every check that reads the caseload
+// (canSee, canWrite, the review queues, the dashboard) takes them in
+// through here. The former-worker window below doesn't: that's the
+// *last case manager's*, and a secondary isn't one.
 export async function caseloadParticipantIds(db: Db, workerId: string): Promise<string[]> {
-  const rows = await db
-    .select({ participantId: assignments.participantId })
-    .from(assignments)
-    .where(and(eq(assignments.workerId, workerId), isNull(assignments.endedAt)));
-  return rows.map((r) => r.participantId);
+  const [primary, secondary] = await Promise.all([
+    db
+      .select({ participantId: assignments.participantId })
+      .from(assignments)
+      .where(and(eq(assignments.workerId, workerId), isNull(assignments.endedAt))),
+    db
+      .select({ participantId: secondaryAssignments.participantId })
+      .from(secondaryAssignments)
+      .where(and(eq(secondaryAssignments.workerId, workerId), isNull(secondaryAssignments.endedAt))),
+  ]);
+  return [...new Set([...primary, ...secondary].map((r) => r.participantId))];
 }
 
 const hasOpenEpisode = (participantId: unknown) =>
@@ -170,7 +181,7 @@ export async function listCaseloadWorkers(db: Db, onlyId?: string) {
 }
 
 // Checked wherever a case is given to somebody: admission, readmission,
-// reassignment. The picker only offers these people, but the picker
+// reassignment, and a secondary case manager. The picker only offers these people, but the picker
 // isn't the control.
 export async function assertCaseloadWorker(db: Db, workerId: string) {
   const [worker] = await db.select().from(users).where(eq(users.id, workerId));
