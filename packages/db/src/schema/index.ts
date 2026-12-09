@@ -21,3 +21,4 @@ export * from "./config-lists.js";
 export * from "./interim-housing.js";
 export * from "./reports.js";
 export * from "./staff-invites.js";
+export * from "./intake-forms.js";

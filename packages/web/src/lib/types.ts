@@ -29,6 +29,7 @@ import type {
   ContactResult,
   NoteStatus,
   ConsentType,
+  IntakeItemKind,
   ReferralStatus,
   AttendanceStatus,
   CohortStatus,
@@ -900,4 +901,101 @@ export type HousingOverview = {
   noSituation: Who[];
   movedIn: (Who & { id: string; moveInDate: string })[];
   warningDays: number;
+};
+
+// The intake form (modules/intake-forms in the API).
+export type IntakeItem = {
+  stableId: string;
+  sortOrder: number;
+  kind: IntakeItemKind;
+  questionType: QuestionType | null;
+  title: string;
+  body: string | null;
+  required: boolean;
+  options: QuestionOption[];
+  showIf: ShowIf | null;
+  consentType: ConsentType | null;
+};
+
+export type IntakeFormSummary = {
+  id: string;
+  name: string;
+  description: string | null;
+  active: boolean;
+  isDefault: boolean;
+  currentVersionId: string | null;
+  currentVersionNumber: number | null;
+  publishedAt: string | null;
+  draftVersionId: string | null;
+  intakesRecorded: number;
+};
+
+export type IntakeFormDetail = AssessmentFormDetail & { isDefault: boolean };
+
+export type IntakeVersion = {
+  id: string;
+  formId: string;
+  formName: string;
+  versionNumber: number;
+  status: FormVersionStatus;
+  publishedAt: string | null;
+  items: IntakeItem[];
+};
+
+// What the intake page offers: active forms with a published version.
+export type IntakeFormInUse = {
+  id: string;
+  name: string;
+  description: string | null;
+  isDefault: boolean;
+  version: { id: string; versionNumber: number; items: IntakeItem[] };
+};
+
+export type IntakeUpload = {
+  documentId: string;
+  itemId: string;
+  filename: string;
+  upload: { url: string; method: "PUT"; headers: Record<string, string> };
+};
+
+export type ParticipantIntake = {
+  id: string;
+  episodeId: string;
+  formName: string;
+  versionNumber: number;
+  recordedAt: string;
+  recordedByName: string;
+};
+
+export type IntakeRecord = {
+  id: string;
+  participantId: string;
+  episodeId: string;
+  recordedAt: string;
+  recordedByName: string | null;
+  formName: string;
+  versionNumber: number;
+  items: IntakeItem[];
+  answers: Answers;
+  consents: {
+    id: string;
+    itemId: string;
+    formName: string;
+    type: ConsentType;
+    signedDate: string;
+    expiresDate: string;
+    revokedAt: string | null;
+    revokedReason: string | null;
+    status: "active" | "expired" | "revoked";
+  }[];
+  documents: {
+    id: string;
+    itemId: string;
+    originalFilename: string;
+    contentType: string;
+    sizeBytes: number;
+    status: "pending" | "uploaded" | "voided";
+    uploadedAt: string | null;
+    voidReason: string | null;
+  }[];
 };

@@ -619,6 +619,53 @@ the app, not in code. No scoring: M11 says no licensed instruments.
 - Saves send only the changed questions and merge in SQL, so two people
   on one form don't overwrite each other.
 
+## The intake form is NMBM's, versioned, and lands with the admission
+
+Cameron, 2026-12-08: NMBM asked to skip sections or reveal questions
+depending on a participant's answers at intake. The intake form is its
+own module (`modules/intake-forms`, `@nmbm/shared` `intake-forms.ts`),
+built under Settings → Intake or `/admin/intake` by `intake.manage`.
+
+- **The fixed admission fields stay fixed.** Name, birthday, enrollment
+  date, health plan and case manager are the page's own fields, because
+  the duplicate check, the episode and the caseload are built on them.
+  The intake form is everything else, below them. With no form published
+  the page is what it was, and the API takes `intakeForm` as optional.
+- **Versioned exactly like the record's forms**: published is frozen,
+  one draft at a time, the live version is the highest published one,
+  stable ids carry across versions, and an item can't change kind across
+  versions. Every intake points at its version, so the consent text
+  somebody agreed to is always readable word for word.
+- **Items are sections, questions, document uploads, consents and
+  information.** A section's rule skips everything up to the next
+  section. Rules use the forms' engine (`ruleHolds`), look only
+  backward, and can follow an earlier question, an earlier consent's
+  answer, or two admission fields with fixed ids: the health plan and
+  the age on the enrollment date (`INTAKE_CORE_FIELDS`).
+- **One check, shared.** `intakeSubmissionProblems` is what the page
+  shows before sending and what the server refuses on, all problems at
+  once. Answers to hidden items are dropped; files for hidden uploads
+  are refused; every shown consent needs an answer, and a required one
+  must be agreed to.
+- **Admission and intake are one transaction.** The participant, the
+  episode, the intake row, a consent per consent agreed to, and a
+  pending document per file land together or not at all
+  (`admitParticipant`'s `during`). A version published mid-intake is a
+  409 `intake_version_changed`; the page reloads and keeps the answers
+  that carry over.
+- **An agreed consent is an ordinary consent.** Same table, same expiry
+  a year from enrollment (M16), with `intake_id` and `intake_item_id`
+  pointing back at the words. Declining records no consent; the intake
+  keeps the answer.
+- **Files go to the record's documents**, described by the item that
+  asked for them. Only the person who filled in the intake can confirm
+  its uploads, through `/api/intakes/:id/documents/:documentId/confirm`,
+  because the admitter usually can't write the record they just put on
+  somebody else's caseload.
+- **One intake per stay** (unique on `episode_id`). A stay admitted
+  without one can have it completed on the record by whoever can write
+  it (`participants.write` or `assessments.write`).
+
 ## A participant's link opens one form and says nothing else (M13)
 
 The case manager makes a link and a 6-digit passcode on the record and

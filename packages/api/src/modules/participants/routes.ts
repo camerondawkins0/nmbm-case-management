@@ -8,6 +8,7 @@ import {
   participantListQuerySchema,
   participantSearchSchema,
   participantDetailsUpdateSchema,
+  ageOn,
 } from "@nmbm/shared";
 import { authorize, authorizeAny, CAN_READ_PARTICIPANTS, getPermissions } from "../../plugins/authorize.js";
 import { forbidden } from "../../plugins/errors.js";
@@ -15,11 +16,13 @@ import { resolveScope } from "../../lib/caseload.js";
 import * as service from "./service.js";
 import * as intake from "./intake.js";
 import { listCaseloadWorkers } from "../../lib/caseload.js";
+import type { StorageProvider } from "../../lib/storage.js";
+import * as intakeForms from "../intake-forms/service.js";
 
 // routes.ts: parse with Zod, authorize(), delegate. Never touches
 // Drizzle directly — see docs/agent/map.md.
-export default async function participantRoutes(fastify: FastifyInstance, opts: { db: Db }) {
-  const { db } = opts;
+export default async function participantRoutes(fastify: FastifyInstance, opts: { db: Db; storage: StorageProvider }) {
+  const { db, storage } = opts;
 
   fastify.get(
     "/api/participants",
@@ -80,9 +83,28 @@ export default async function participantRoutes(fastify: FastifyInstance, opts: 
         const held = await getPermissions(db, request.currentUser!.id);
         if (!held.has("incoming_referrals.manage")) throw forbidden("You can't work the referrals queue");
       }
-      const result = await intake.admitParticipant(db, input, request.currentUser!.id);
+      // The intake form, when one was filled in, is checked in full
+      // before anything is written, then recorded in the admission's own
+      // transaction. A rule can follow the health plan and the age on the
+      // enrollment date, so those come from the admission fields.
+      const prepared = input.intakeForm
+        ? await intakeForms.prepare(db, input.intakeForm, {
+            payer: input.payer ?? null,
+            age: ageOn(input.dateOfBirth, input.startDate),
+          })
+        : null;
+      const actorId = request.currentUser!.id;
+      const { extra, ...result } = await intake.admitParticipant(
+        db,
+        input,
+        actorId,
+        prepared ? (tx, admitted) => intakeForms.record(tx, prepared, admitted, actorId) : undefined,
+      );
       reply.code(201);
-      return result;
+      return {
+        ...result,
+        intake: extra ? { id: extra.intakeId, uploads: await intakeForms.uploadLinks(storage, extra.pending) } : null,
+      };
     },
   );
 

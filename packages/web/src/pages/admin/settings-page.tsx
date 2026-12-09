@@ -6,6 +6,7 @@ import { formatDay } from "../../components/dates.js";
 import { TabList, TabPanel } from "../../components/tabs.js";
 import { useSearchParams } from "react-router-dom";
 import { FixedLists, ListEditor, TemplateEditor, type AdminConfig } from "./config-panels.js";
+import { IntakeFormsPanel } from "./intake-forms-page.js";
 
 // M31: NMBM has no IT staff, so anything they'll want to tune is a
 // field here rather than a request for a deploy. Every change is
@@ -25,6 +26,7 @@ const CONFIG_TABS = [
   { id: "goals", label: "Care plan goals" },
   { id: "referrals", label: "Referrals" },
   { id: "consent-forms", label: "Consent forms" },
+  { id: "intake", label: "Intake" },
   { id: "housing", label: "Housing lists" },
   { id: "fixed", label: "Set by the system" },
 ] as const;
@@ -107,6 +109,11 @@ export default function SettingsPage() {
       </TabPanel>
       <TabPanel id="consent-forms" active={tab} idPrefix="config">
         <ListEditor listKey="consent_forms" list={config.lists.consent_forms} onChanged={loadConfig} />
+      </TabPanel>
+      <TabPanel id="intake" active={tab} idPrefix="config">
+        {/* Built by whoever holds "Build intake forms", which an
+            administrator may not; the panel says so if refused. */}
+        <IntakeFormsPanel />
       </TabPanel>
       <TabPanel id="housing" active={tab} idPrefix="config">
         <div className="flex flex-col gap-4">

@@ -25,6 +25,7 @@ import interimHousingRoutes from "./modules/interim-housing/routes.js";
 import configRoutes from "./modules/config/routes.js";
 import reportRoutes from "./modules/reports/routes.js";
 import assessmentRoutes from "./modules/assessments/routes.js";
+import intakeFormRoutes from "./modules/intake-forms/routes.js";
 import selfServeRoutes from "./modules/assessments/self-serve-routes.js";
 import partnerLinkRoutes from "./modules/partner-links/routes.js";
 import partnerReferralRoutes from "./modules/partner-links/public-routes.js";
@@ -60,7 +61,8 @@ export async function buildServer(options: { logger?: boolean } = {}) {
   await fastify.register(authPlugin, { db });
   await fastify.register(healthRoutes);
   await fastify.register(meRoutes, { db });
-  await fastify.register(participantRoutes, { db });
+  const storage = createStorageProvider();
+  await fastify.register(participantRoutes, { db, storage });
   await fastify.register(episodeRoutes, { db });
   await fastify.register(noteRoutes, { db });
   await fastify.register(carePlanRoutes, { db });
@@ -71,8 +73,8 @@ export async function buildServer(options: { logger?: boolean } = {}) {
   await fastify.register(programRoutes, { db });
   await fastify.register(followUpRoutes, { db });
 
-  const storage = createStorageProvider();
   await fastify.register(documentRoutes, { db, storage });
+  await fastify.register(intakeFormRoutes, { db, storage });
   await fastify.register(incomingReferralRoutes, { db });
   await fastify.register(recordExportRoutes, { db });
   await fastify.register(assessmentRoutes, { db });

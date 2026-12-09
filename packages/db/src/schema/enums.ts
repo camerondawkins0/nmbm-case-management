@@ -7,6 +7,7 @@ import {
   ASSESSMENT_STATUSES,
   FORM_VERSION_STATUSES,
   QUESTION_TYPES,
+  INTAKE_ITEM_KINDS,
   DOCUMENT_STATUSES,
   FOLLOW_UP_OUTCOMES,
   ROLES,
@@ -89,3 +90,5 @@ export const subsidyTypeEnum = pgEnum("subsidy_type", SUBSIDY_TYPES);
 export const housingStayStateEnum = pgEnum("housing_stay_state", HOUSING_STAY_STATES);
 // Migration 0023.
 export const housingBedTypeEnum = pgEnum("housing_bed_type", HOUSING_BED_TYPES);
+
+export const intakeItemKindEnum = pgEnum("intake_item_kind", INTAKE_ITEM_KINDS);

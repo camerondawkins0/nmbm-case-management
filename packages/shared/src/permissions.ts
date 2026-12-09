@@ -60,6 +60,12 @@ export const PERMISSIONS = [
   "assessments.manage",
   // Fill one in on a participant's record, with them or from paper.
   "assessments.write",
+  // Build and publish the intake form: what everyone admitted is asked,
+  // which IDs are collected, and the consent wording they agree to.
+  // Separate from the record's forms because the consent text is a
+  // legal document, which not everyone who edits a needs assessment
+  // should change.
+  "intake.manage",
   "programs.manage", // set up programs, cohorts and class dates (M14)
   "attendance.record", // mark a roster — the evidence a PO relies on (M14)
   // M12: "it would be nice for our QA to be able to make the calls".
@@ -112,6 +118,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "incoming_referrals.manage",
     "assessments.write",
     "assessments.manage",
+    "intake.manage",
     "documents.write",
     "follow_ups.record",
     "programs.manage",
@@ -192,6 +199,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   program_manager: [
     "incoming_referrals.manage",
     "assessments.manage",
+    "intake.manage",
     "programs.manage",
     "attendance.record",
     "referrals.write",
@@ -232,6 +240,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "partner_links.manage",
     "admin.roles.manage",
     "assessments.manage",
+    "intake.manage",
     "programs.manage",
     "admin.users.manage",
     "admin.settings.manage",
@@ -269,6 +278,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "documents.write": { group: "Consents, referrals and documents", label: "Upload documents", description: "Upload scans to a record and void ones filed in error." },
   "assessments.write": { group: "Forms", label: "Fill in forms", description: "Fill in forms on a record and send forms to participants." },
   "assessments.manage": { group: "Forms", label: "Build forms", description: "Create, edit and publish NMBM's forms." },
+  "intake.manage": { group: "Forms", label: "Build intake forms", description: "Create, edit and publish the intake form: its questions, the documents it asks for, and the consent wording clients agree to." },
   "programs.manage": { group: "Programs", label: "Set up programs", description: "Create programs and cohorts, set what completing one takes, add class dates, enroll and withdraw." },
   "attendance.record": { group: "Programs", label: "Take attendance", description: "Mark attendance for a class." },
   "follow_ups.record": { group: "Programs", label: "Make follow-up calls", description: "See the 3/5/9/12-month call queue and record calls." },

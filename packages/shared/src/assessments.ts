@@ -141,6 +141,17 @@ function conditionHolds(c: ShowIfCondition, answer: AnswerValue | undefined): bo
   }
 }
 
+// Whether a rule lets its question show, given the answers visible so
+// far. No rule always shows. Exported for the intake module, which
+// walks its own items (sections, consents, uploads) with the same rules.
+export function ruleHolds(raw: unknown, live: Answers): boolean {
+  const rule = parseShowIf(raw);
+  if (rule === null) return true;
+  return rule.mode === "any"
+    ? rule.conditions.some((c) => conditionHolds(c, live[c.questionId]))
+    : rule.conditions.every((c) => conditionHolds(c, live[c.questionId]));
+}
+
 // One pass in order is enough because a condition may only look back,
 // which publishing enforces. It also makes cascades fall out: a hidden
 // question's answer is ignored, so anything hanging off it hides too —
@@ -151,13 +162,7 @@ export function visibleQuestionIds(questions: BranchQuestion[], answers: Answers
   const visible = new Set<string>();
   const live: Answers = {};
   for (const q of ordered) {
-    const rule = parseShowIf(q.showIf);
-    const shown =
-      rule === null ||
-      (rule.mode === "any"
-        ? rule.conditions.some((c) => conditionHolds(c, live[c.questionId]))
-        : rule.conditions.every((c) => conditionHolds(c, live[c.questionId])));
-    if (shown) {
+    if (ruleHolds(q.showIf, live)) {
       visible.add(q.stableId);
       if (q.stableId in answers) live[q.stableId] = answers[q.stableId];
     }

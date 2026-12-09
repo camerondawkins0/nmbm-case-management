@@ -1,6 +1,6 @@
 # Testing
 
-580 tests in `packages/api/test/`, run by vitest against a real Postgres.
+612 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -51,6 +51,7 @@ dev-login route, and assert on HTTP responses.
 | `search.test.ts` | R10 search scoping, wildcard escaping, intake's duplicate refusal and its audited override |
 | `deployment.test.ts` | Sessions shared across instances and hashed at rest; the web build served with app routes and JSON 404s; security headers; production refusing a missing secret and dev sign-in; the Secure cookie behind a trusted proxy |
 | `assessments.test.ts` | The show-if evaluator and publish checks (no database), then over HTTP: who can build, published versions frozen, drafts keeping stable ids, one draft, type changes refused, current version on start, answer validation and clearing, required-when-shown, hidden answers dropped on completion, completed final, void, caseload scoping, retired forms, closed episodes |
+| `intake-forms.test.ts` | The intake engine (no database): a section's rule skipping everything in it, the age and health plan as rule targets, a consent's answer revealing a question, whole years from date strings; every problem with a filled-in intake at once, hidden answers dropped and hidden uploads refused; publish checks. Over HTTP: only `intake.manage` builds; published frozen, drafts keeping ids and the old consent text; kind changes refused; the example publishable; forms in use with one default and never a retired one; admitting with it records the intake, consents (a year from enrollment) and files in one act, the admitter finishing uploads on a record they can't open; declined consents record nothing; an incomplete intake admits nobody; a guardian only under 18; a version published mid-intake sent back to reload; retired and unpublished versions refused; uploads only by the intake's recorder; audit without answers; completed later on a record by its own case manager, once per stay, following the record's plan, never on a closed record; one per stay and the document link checked in the database |
 | `self-serve.test.ts` | The participant's link: nothing stored in plain, passcode before anything, cookie tied to its own link, lockout, the participant's answers filed as theirs with a null audit actor, idle timeout, expiry and closure, staff kept out of a participant's form, replace and withdraw, caseload scoping |
 | `kiosk.test.ts` | The assessment kiosk: a code kept only as a hash, caseload- and permission-scoped; nothing without the code, then the form and nothing about the person; a code works once, even typed on two tablets at once; a staff session in the tablet's browser signed out, even on a wrong code; no staff route opened by the kiosk cookie; one tablet's cookie not another's; answers filed as the participant's and staff kept out; spent on submit; idle lock, and a new code carrying on with answers kept; expired, replaced, voided and closed-enrollment codes refused; stopping at the tablet with a null audit actor; guessing held back per address and overall; ending from the record; a link-started form onto the kiosk, never a staff one |
 | `incoming-referrals.test.ts` | The queue's permission; notes and closing; admitting through intake and readmission settling the referral in the same transaction (and rolling back if it was already dealt with); the queue permission on both admit routes; linking only to a visible, open record; when the referrer is owed an outcome, and recorded once; audit |
@@ -82,6 +83,15 @@ test.
 
 | Rule broken | Caught by |
 |---|---|
+| A section's rule ignored | intake-forms: section skipped, age and plan, complete one, hidden answers, admission, decline, version change, uploads |
+| A required consent not required to be agreed | intake-forms: everything missing at once; admits nobody when incomplete |
+| Answers to hidden intake items kept | intake-forms: keeps only answers to items that show |
+| An intake consent's expiry from signing, not enrollment | intake-forms: records the intake, consents and files |
+| Intake uploads confirmable by anyone who can reach the route | intake-forms: uploads only for the person who filled it in |
+| An intake on a superseded version accepted | intake-forms: reload when a new version is published |
+| Reading an intake, or completing one on a record, without the caseload check | intake-forms: completed by the case manager on their own client |
+| A retired intake form left the default | intake-forms: one default, never a retired one |
+| An intake item changing kind across versions | intake-forms: won't publish an item that changed kind |
 | A note's page without the caseload check | note-page: another worker's caseload; closed case's last worker |
 | A note's page behind notes.write instead of a client-read permission | note-page: needs a permission to read clients |
 | A clinical section not required, or another form's section accepted | clinical-notes: missing or foreign section; revision with an empty section |
