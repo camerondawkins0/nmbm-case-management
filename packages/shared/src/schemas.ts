@@ -11,6 +11,7 @@ import {
   FEEDBACK_STATUSES,
 } from "./enums.js";
 import { participantDetailsSchema } from "./participant-details.js";
+import { intakeFormSubmissionSchema } from "./intake-forms.js";
 
 export const participantCreateSchema = z.object({
   firstName: z.string().min(1),
@@ -42,6 +43,11 @@ export const intakeSchema = participantDetailsSchema.extend({
   // Admitting someone who was referred in: the referral is marked
   // admitted and linked in the same transaction as the admission.
   incomingReferralId: z.string().uuid().optional(),
+  // The intake form NMBM built in Settings, filled in beside the fields
+  // above: its version, the answers and the files to upload. Left out
+  // when no intake form is in use, and by readmission and the tests'
+  // fixtures, which admit with the fields above alone.
+  intakeForm: intakeFormSubmissionSchema.optional(),
 });
 export type Intake = z.infer<typeof intakeSchema>;
 

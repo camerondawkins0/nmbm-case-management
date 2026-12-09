@@ -21,5 +21,9 @@ export const documents = pgTable("documents", {
   uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
   voidedById: uuid("voided_by_id").references(() => users.id),
   voidedAt: timestamp("voided_at", { withTimezone: true }),
-  voidReason: text("void_reason"),
+  voidReason: text("void_reason"),  // Set when it came from an intake form (migration 0032): the intake,
+  // and the item that asked for it. No foreign key in Drizzle here, to
+  // keep the schema files free of a cycle; the database has one.
+  intakeId: uuid("intake_id"),
+  intakeItemId: uuid("intake_item_id"),
 });

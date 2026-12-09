@@ -77,6 +77,7 @@ function sections(me: Me): NavSection[] {
       label: "Admin",
       links: [
         ...only(can(me, "assessments.manage"), { to: "/admin/forms", label: "Forms", icon: "forms" }),
+        ...only(can(me, "intake.manage"), { to: "/admin/intake", label: "Intake forms", icon: "forms" }),
         ...only(can(me, "admin.users.manage"), { to: "/admin/users", label: "Staff", icon: "staff" }),
         ...only(can(me, "feedback.manage"), { to: "/admin/feedback", label: "Feedback", icon: "feedback" }),
         ...only(can(me, "admin.roles.manage"), { to: "/admin/permissions", label: "Permissions", icon: "permissions" }),

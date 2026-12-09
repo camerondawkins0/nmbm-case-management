@@ -21,6 +21,10 @@ import FollowUpsPage from "./pages/follow-ups-page.js";
 import HousingPage from "./pages/housing-page.js";
 import ReportsPage from "./pages/reports-page.js";
 import FormsPage from "./pages/admin/forms-page.js";
+import IntakeFormsPage from "./pages/admin/intake-forms-page.js";
+import IntakeBuilderPage from "./pages/admin/intake-builder-page.js";
+import RecordIntakePage from "./pages/record-intake-page.js";
+import IntakeViewPage from "./pages/intake-view-page.js";
 import FormBuilderPage from "./pages/admin/form-builder-page.js";
 import AssessmentPage from "./pages/assessment-page.js";
 import SelfServePage from "./pages/self-serve-page.js";
@@ -115,6 +119,8 @@ function StaffApp() {
         <Route path="/participants/new" element={<IntakePage />} />
         <Route path="/participants/:id" element={<ParticipantDetailPage me={me} />} />
         <Route path="/participants/:id/export" element={<RecordExportPage />} />
+        <Route path="/participants/:id/intake" element={<RecordIntakePage />} />
+        <Route path="/intakes/:id" element={<IntakeViewPage />} />
         <Route path="/participants/:id/notes/new" element={<NewNotePage me={me} />} />
         <Route path="/referrals-in" element={<IncomingReferralsPage />} />
         <Route path="/referrals-in/:id" element={<IncomingReferralPage />} />
@@ -137,6 +143,8 @@ function StaffApp() {
         <Route path="/reports" element={<ReportsPage me={me} />} />
         <Route path="/admin/forms" element={<FormsPage />} />
         <Route path="/admin/forms/:id" element={<FormBuilderPage />} />
+        <Route path="/admin/intake" element={<IntakeFormsPage />} />
+        <Route path="/admin/intake/:id" element={<IntakeBuilderPage />} />
         <Route path="/assessments/:id" element={<AssessmentPage me={me} />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
       </Routes>

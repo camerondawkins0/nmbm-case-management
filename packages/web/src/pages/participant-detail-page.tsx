@@ -11,6 +11,7 @@ import { CategoryTag } from "../components/care-plan-goals.js";
 import { ConsentsSection } from "../components/consents-section.js";
 import { DocumentsSection } from "../components/documents-section.js";
 import { AssessmentsSection } from "../components/assessments-section.js";
+import { IntakeSection } from "../components/intake-section.js";
 import { ReferralsSection } from "../components/referrals-section.js";
 import { Link } from "react-router-dom";
 import { CLOSURE_REASON_LABELS, REFERRAL_SOURCE_LABELS } from "../lib/labels.js";
@@ -389,6 +390,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
       <TabPanel id="forms" active={tab} idPrefix="record">
         <div className="ds-record-grid ds-record-grid--even">
           <div className="ds-col">
+            <IntakeSection record={record} me={me} onError={setActionError} />
             <ConsentsSection
               record={record}
               me={me}
