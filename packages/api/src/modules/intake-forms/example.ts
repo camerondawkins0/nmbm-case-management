@@ -15,7 +15,7 @@ export function exampleIntakeItems(): IntakeItemInput[] {
   const ssCard = id();
   const release = id();
 
-  const items: IntakeItemInput[] = [
+  const items: Omit<IntakeItemInput, "signature">[] = [
     { stableId: id(), kind: "section", title: "About you", required: false, options: [] },
     {
       stableId: id(),
@@ -176,5 +176,7 @@ export function exampleIntakeItems(): IntakeItemInput[] {
       options: [],
     },
   ];
-  return items;
+  // Every example consent asks for a signature, typed or drawn as the
+  // participant prefers: what most paper consents asked for.
+  return items.map((item) => ({ ...item, signature: item.kind === "consent" ? "either" : "none" }));
 }

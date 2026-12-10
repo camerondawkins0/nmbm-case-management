@@ -94,7 +94,7 @@ const STATE_TEXT: Record<KioskStatus["state"], string> = {
 // code, end the session, or — for a form the client is filling in
 // themselves some other way — put it on the kiosk.
 export function KioskStatusLine({
-  assessmentId,
+  path,
   kiosk,
   hasLink,
   canManage,
@@ -103,7 +103,9 @@ export function KioskStatusLine({
   onChanged,
   onError,
 }: {
-  assessmentId: string;
+  // The form's or intake's own route: /api/assessments/:id or
+  // /api/intakes/:id. Both take the same kiosk and link actions.
+  path: string;
   kiosk: KioskStatus | null;
   hasLink: boolean;
   canManage: boolean;
@@ -147,7 +149,7 @@ export function KioskStatusLine({
                 return;
               onIssued(
                 await api<IssuedKioskCode>(
-                  `/api/assessments/${assessmentId}/kiosk`,
+                  `${path}/kiosk`,
                   { method: "POST" },
                 ),
               );
@@ -164,7 +166,7 @@ export function KioskStatusLine({
           onClick={() =>
             run(async () => {
               onLinkIssued(
-                await api<IssuedLink>(`/api/assessments/${assessmentId}/link`, {
+                await api<IssuedLink>(`${path}/link`, {
                   method: "POST",
                 }),
               );
@@ -186,7 +188,7 @@ export function KioskStatusLine({
                 )
               )
                 return;
-              await api(`/api/assessments/${assessmentId}/kiosk/end`, {
+              await api(`${path}/kiosk/end`, {
                 method: "POST",
               });
               onChanged();

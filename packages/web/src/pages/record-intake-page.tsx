@@ -2,21 +2,25 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { PARTICIPANT_LABEL_PLURAL, ageOn, intakeSubmissionProblems, type Answers } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
-import type { IntakeFormInUse, IntakeUpload, ParticipantDetail } from "../lib/types.js";
+import type { IntakeFormInUse, IntakeRecord, IntakeUpload, ParticipantDetail, ParticipantIntake } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
 import {
   IntakeFormFields,
   fileProblem,
   intakeDocuments,
+  intakeSignatureList,
   uploadIntakeFiles,
   type IntakeFiles,
+  type IntakeSignatures,
 } from "../components/intake-form-fields.js";
 
-// The intake form for somebody already on the caseload whose stay has
-// none: readmitted, admitted before the intake form existed, or taken on
-// paper and typed up. The same form as at admission, filed against the
-// open stay, with the record's health plan and age to branch on.
+// The intake form for somebody already on the caseload whose stay's
+// intake isn't finished: opened for staff at readmission, one the
+// participant started on the kiosk or a link and is finishing here with
+// their worker (their answers so far come with it, on the version it
+// was opened on), or a stay from before the intake form. Filed against
+// the open stay, with the record's health plan and age to branch on.
 export default function RecordIntakePage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -25,6 +29,9 @@ export default function RecordIntakePage() {
   const [formId, setFormId] = useState("");
   const [answers, setAnswers] = useState<Answers>({});
   const [files, setFiles] = useState<IntakeFiles>({});
+  const [signatures, setSignatures] = useState<IntakeSignatures>({});
+  // The open stay's intake, when one is under way.
+  const [underWay, setUnderWay] = useState<IntakeRecord | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -41,17 +48,35 @@ export default function RecordIntakePage() {
 
   useEffect(() => {
     api<ParticipantDetail>(`/api/participants/${id}`)
-      .then(setRecord)
+      .then(async (r) => {
+        const list = await api<ParticipantIntake[]>(`/api/participants/${id}/intakes`);
+        const open = list.find((i) => i.episodeId === r.episodeId && !i.completedAt);
+        if (open) {
+          const intake = await api<IntakeRecord>(`/api/intakes/${open.id}`);
+          setUnderWay(intake);
+          setAnswers(intake.answers);
+        }
+        setRecord(r);
+      })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load the record"));
     loadForms().catch((e) => setError(e instanceof ApiError ? e.message : "Could not load the intake form"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  useEffect(() => setProblems([]), [answers, files, formId]);
+  useEffect(() => setProblems([]), [answers, files, signatures, formId]);
 
   if (error && (!record || !forms)) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;
   if (!record || !forms) return <PageLoading />;
 
-  const form = forms.find((f) => f.id === formId) ?? null;
+  // One under way keeps the version it was opened on.
+  const form: IntakeFormInUse | null = underWay
+    ? {
+        id: underWay.id,
+        name: underWay.formName,
+        description: null,
+        isDefault: false,
+        version: { id: underWay.versionId, versionNumber: underWay.versionNumber, items: underWay.items },
+      }
+    : (forms.find((f) => f.id === formId) ?? null);
   const core = {
     payer: record.payer,
     age: record.startDate ? ageOn(record.dateOfBirth, record.startDate) : null,
@@ -63,7 +88,12 @@ export default function RecordIntakePage() {
     if (!form) return;
     setError(null);
     const sent = intakeDocuments(form.version.items, answers, core, files);
-    const found = intakeSubmissionProblems(form.version.items, { answers, documents: sent.map((d) => d.meta) }, core).problems;
+    const signed = intakeSignatureList(form.version.items, answers, core, signatures);
+    const found = intakeSubmissionProblems(
+      form.version.items,
+      { answers, documents: sent.map((d) => d.meta), signatures: signed },
+      core,
+    ).problems;
     const badFiles = sent.filter((d) => fileProblem(d.file)).map((d) => `${d.file.name}: ${fileProblem(d.file)}`);
     setProblems([...found, ...badFiles]);
     if (found.length + badFiles.length > 0) return;
@@ -71,7 +101,7 @@ export default function RecordIntakePage() {
     try {
       const result = await api<{ intakeId: string; uploads: IntakeUpload[] }>(`/api/participants/${id}/intakes`, {
         method: "POST",
-        body: JSON.stringify({ versionId: form.version.id, answers, documents: sent.map((d) => d.meta) }),
+        body: JSON.stringify({ versionId: form.version.id, answers, documents: sent.map((d) => d.meta), signatures: signed }),
       });
       let failed: string[] = [];
       if (result.uploads.length > 0) {
@@ -110,13 +140,19 @@ export default function RecordIntakePage() {
       </p>
 
       {error && <p className="nmbm-alert nmbm-alert--alert mt-4">{error}</p>}
-      {forms.length === 0 ? (
+      {underWay?.mode === "self" && (
+        <p className="nmbm-alert nmbm-alert--info mt-4">
+          This intake was sent to {record.firstName} to fill in. Anything they've answered so far is filled in below.
+          Saving it here stops their kiosk code or link.
+        </p>
+      )}
+      {forms.length === 0 && !underWay ? (
         <p className="nmbm-alert nmbm-alert--info mt-4">
           There's no intake form in use yet. An administrator publishes one in Settings.
         </p>
       ) : (
         <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
-          {forms.length > 1 && (
+          {forms.length > 1 && !underWay && (
             <label className="ds-field max-w-sm">
               Form
               <select value={formId} onChange={(e) => setFormId(e.target.value)} className="nmbm-control">
@@ -143,6 +179,15 @@ export default function RecordIntakePage() {
               }
               files={files}
               onFiles={(item, list) => setFiles((f) => ({ ...f, [item]: list }))}
+              signatures={signatures}
+              onSignature={(item, v) =>
+                setSignatures((all) => {
+                  const next = { ...all };
+                  if (v === null) delete next[item];
+                  else next[item] = v;
+                  return next;
+                })
+              }
               core={core}
               disabled={saving}
             />

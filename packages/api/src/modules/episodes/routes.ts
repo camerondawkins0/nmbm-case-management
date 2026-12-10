@@ -6,7 +6,10 @@ import { resolveScope } from "../../lib/caseload.js";
 import { assertCanSee, assertCanWrite } from "../participants/service.js";
 import * as service from "./service.js";
 import * as repository from "./repository.js";
-import { forbidden, notFound } from "../../plugins/errors.js";
+import { AppError, forbidden, notFound } from "../../plugins/errors.js";
+import * as intakeForms from "../intake-forms/service.js";
+import * as kiosk from "../assessments/kiosk.js";
+import * as links from "../assessments/links.js";
 
 export default async function episodeRoutes(fastify: FastifyInstance, opts: { db: Db }) {
   const { db } = opts;
@@ -32,9 +35,36 @@ export default async function episodeRoutes(fastify: FastifyInstance, opts: { db
         const held = await getPermissions(db, request.currentUser!.id);
         if (!held.has("incoming_referrals.manage")) throw forbidden("You can't work the referrals queue");
       }
-      const episode = await service.openEpisode(db, input, request.currentUser!.id);
+      // A new stay's intake, as at admission (Cameron, 2026-12-09: "An
+      // intake is always necessary"): opened with the stay whenever an
+      // intake form is in use, for staff to fill in on the record next
+      // or for the participant on the kiosk or a link.
+      const wanted = input.intake;
+      if (!wanted && (await intakeForms.intakeRequired(db))) {
+        throw new AppError(
+          422,
+          "intake_required",
+          "Choose the intake form for the new stay and who fills it in: staff, or the participant on the kiosk or a link.",
+        );
+      }
+      const actorId = request.currentUser!.id;
+      const { extra, ...episode } = await service.openEpisode(
+        db,
+        input,
+        actorId,
+        wanted
+          ? async (tx, opened) => {
+              const intake = await intakeForms.open(tx, wanted.formId, wanted.to === "staff" ? "staff" : "self", opened, actorId);
+              return {
+                id: intake.id,
+                kiosk: wanted.to === "kiosk" ? await kiosk.issueForIntake(tx, intake.id, opened.participantId, actorId) : null,
+                link: wanted.to === "link" ? await links.issueForIntake(tx, intake.id, opened.participantId, actorId) : null,
+              };
+            }
+          : undefined,
+      );
       reply.code(201);
-      return episode;
+      return { ...episode, intake: extra };
     },
   );
 

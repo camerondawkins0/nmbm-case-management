@@ -198,7 +198,7 @@ export function DocumentsSection({
                 </>
               )}{" "}
               by{" "}
-              {doc.uploadedByName}
+              {doc.uploadedByName ?? "the participant"}
               {doc.consentFormName && ` · scan of “${doc.consentFormName}”`}
             </p>
             {doc.voidReason && (
