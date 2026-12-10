@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, integer, boolean, numeric } from "drizzle-orm/pg-core";
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
@@ -10,18 +10,26 @@ import { payerEnum } from "./enums.js";
 // grants exist, per M8 ("most services should be attached to the
 // grant or contract").
 //
-// `payer` is a single column on purpose, for now — real billing (M22
-// follow-up) turned up at least four distinct billing channels (direct
-// Medicare/Medi-Cal, a Kaiser ILS MCP contract, FCHN as intermediary
-// for several other payers, and Molina self-billing despite nominally
-// being under FCHN). Modeling that split is billing-module work,
-// blocked on M23 — see docs/ARCHITECTURE.md and
-// docs/DISCOVERY_FOLLOWUP.md. Don't add a "billing channel" concept
-// here speculatively.
+// Since migration 0037 a row here is a health plan contract NMBM bill
+// ECM under (the Billing page's Setup tab). `payer` is the members'
+// health plan; `invoicePayerName`/`invoicePayerId` are who the invoice
+// is addressed to — the plan, or an intermediary such as FCHN billing
+// for it (M22: FCHN is a channel, not a payer, and Molina may not follow
+// it). Two columns rather than a channel table: that's what the DHCS
+// invoice asks for, and nothing more is known until M23.
 export const fundingSources = pgTable("funding_sources", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   payer: payerEnum("payer"),
+  invoicePayerName: text("invoice_payer_name"),
+  invoicePayerId: text("invoice_payer_id"),
+  // Offered when an encounter is recorded; left out, the cost is typed.
+  unitRate: numeric("unit_rate", { precision: 12, scale: 2 }),
+  // Retired, never deleted: it stays on the enrollments and invoices
+  // made under it.
+  active: boolean("active").notNull().default(true),
+  createdById: uuid("created_by_id").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 
 // M7: category, date, how long it took, which grant pays for it.

@@ -105,6 +105,17 @@ export const PERMISSIONS = [
   "reports.export",
   "reports.identified",
   "reports.share",
+  // Health plan billing (CalAIM ECM, from the WSL system). Seeing what a
+  // client is enrolled under and what was billed, adding the billing
+  // detail to a note, withdrawing it, enrolling a client under a plan
+  // contract, raising invoices, and setting up the contracts and NMBM's
+  // own billing identity are six different jobs.
+  "billing.view",
+  "billing.encounters.record",
+  "billing.encounters.void",
+  "billing.enroll",
+  "billing.invoice",
+  "billing.configure",
   "admin.users.manage",
   "admin.settings.manage",
   // Change which permissions each role holds. NMBM decide their own
@@ -162,6 +173,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reports.export",
     "reports.identified",
     "reports.share",
+    "billing.view",
+    "billing.encounters.record",
+    "billing.encounters.void",
+    "billing.enroll",
     "feedback.submit",
   ],
   billing_coordinator: [
@@ -175,6 +190,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reports.run",
     "reports.export",
     "reports.identified",
+    "billing.view",
+    "billing.encounters.record",
+    "billing.encounters.void",
+    "billing.enroll",
+    "billing.invoice",
+    "billing.configure",
     "feedback.submit",
   ],
   intake_specialist: [
@@ -216,6 +237,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "housing.beds.view",
     "housing.beds.manage",
     "housing.beds.follow_up",
+    "billing.view",
+    "billing.encounters.record",
     "feedback.submit",
   ],
   program_manager: [
@@ -240,6 +263,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reports.export",
     "reports.identified",
     "reports.share",
+    "billing.view",
+    "billing.enroll",
     "feedback.submit",
   ],
   apcc_acsw_intern: [
@@ -252,6 +277,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "notes.reviewed_clinically",
     "notes.clinical_staff",
     "referrals.write",
+    "billing.view",
+    "billing.encounters.record",
     "feedback.submit",
   ],
   quality_assurance_coordinator: [
@@ -321,6 +348,12 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "housing.beds.manage": { group: "Housing", label: "Place residents", description: "Place a client in a bed, move them, change their rent, hold the bed, record their exit." },
   "housing.beds.follow_up": { group: "Housing", label: "Record stay reviews", description: "Write up a resident's 90-day and 6-month reviews, and the 30/60/90-day calls after they leave." },
   "housing.beds.configure": { group: "Housing", label: "Set up the house", description: "Add and change houses, rooms, beds and their rates, take a bed out of service, and write each month's notes." },
+  "billing.view": { group: "Billing", label: "See billing", description: "See which health plan contract a client is enrolled under for ECM, and what their notes billed." },
+  "billing.encounters.record": { group: "Billing", label: "Add billing to notes", description: "Add the ECM billing detail to a contact note, and correct it before it's invoiced. The code is worked out, never typed." },
+  "billing.encounters.void": { group: "Billing", label: "Withdraw billing", description: "Void the billing on a note, invoiced or not. Kept on the record with the reason." },
+  "billing.enroll": { group: "Billing", label: "Enroll in ECM", description: "Record that a health plan authorized a client for ECM under a contract, and end it." },
+  "billing.invoice": { group: "Billing", label: "Raise invoices", description: "Invoice a contract's encounters for a period, download the invoice file, and record what the plan did with it. Logged." },
+  "billing.configure": { group: "Billing", label: "Set up billing", description: "Keep NMBM's billing details (NPI, TIN, address), the health plan contracts and their rates, and staff NPIs." },
   "admin.users.manage": { group: "Administration", label: "Manage staff", description: "Give staff their roles, and deactivate or reactivate accounts." },
   "admin.roles.manage": { group: "Administration", label: "Change permissions", description: "Change what each role can do, on this screen." },
   "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, goal categories, client tags, referral services and partners, consent forms, and the housing placement lists and exit outcomes." },
@@ -386,6 +419,11 @@ export const PERMISSION_NEEDS: Partial<Record<Permission, { anyOf: Permission[];
   "housing.beds.follow_up": { anyOf: ["housing.beds.view"], why: "reviews and calls are recorded from the bed board" },
   "housing.beds.configure": { anyOf: ["housing.beds.view"], why: "the house is set up from the bed board" },
   "reports.run": { anyOf: SEES_CLIENTS, why: "a report only holds clients they can see" },
+  "billing.view": { anyOf: SEES_CLIENTS, why: "billing is shown on a client's record" },
+  "billing.encounters.record": { anyOf: ["billing.view"], why: "billing is added from what they can see of it" },
+  "billing.encounters.void": { anyOf: ["billing.view"], why: "billing is withdrawn from what they can see of it" },
+  "billing.enroll": { anyOf: ["billing.view"], why: "enrollments are made from what they can see of them" },
+  "billing.invoice": { anyOf: ["participants.read.all"], why: "an invoice covers every client under the contract" },
   "reports.export": { anyOf: ["reports.run"], why: "only a report they can build can be downloaded" },
   "reports.identified": { anyOf: ["reports.run"], why: "it only decides what a report they build may show" },
   "reports.share": { anyOf: ["reports.run"], why: "only a report they can save can be shared" },

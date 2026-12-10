@@ -45,6 +45,11 @@ import {
   type ReportResult,
   type ReportSubjectInfo,
   GOAL_OUTCOME_LABELS,
+  ECM_EVENT_TYPE_LABELS,
+  ECM_MODALITY_LABELS,
+  ECM_STAFF_TYPE_LABELS,
+  ECM_INVOICE_STATUS_LABELS,
+  ENCOUNTER_STATE_LABELS,
 } from "@nmbm/shared";
 import { badRequest, forbidden } from "../plugins/errors.js";
 
@@ -615,6 +620,88 @@ const SUBJECTS: Record<string, Subject> = {
       authorization_number: { label: "Authorization number", sql: "ca.authorization_number", type: "text", identified: true },
     },
     defaultColumns: ["client_id", "service", "status", "plan", "start_date", "end_date", "units_authorized"],
+  },
+
+  // Health plan billing (CalAIM ECM). Each encounter's day, staff member
+  // and state are its note's and its enrollments', worked out as the
+  // record works them out. Voided billing is left out like every voided
+  // record.
+  ecm_encounters: {
+    label: "ECM billing",
+    group: "Billing",
+    description: "One row per note billed to a health plan for ECM: the code, units and charge, and whether it's been invoiced.",
+    from: `ecm_encounters x JOIN participants p ON p.id = x.participant_id
+           JOIN notes n ON n.id = x.note_id
+           JOIN ecm_hcpcs_codes hc ON hc.id = x.hcpcs_code_id
+           LEFT JOIN ecm_invoices inv ON inv.id = x.invoice_id
+           LEFT JOIN LATERAL (
+             SELECT f.name, f.payer FROM ecm_enrollments en JOIN funding_sources f ON f.id = en.contract_id
+             WHERE en.participant_id = x.participant_id AND en.enrollment_date <= n.service_date
+               AND (en.disenrollment_date IS NULL OR en.disenrollment_date >= n.service_date)
+             LIMIT 1
+           ) cov ON true`,
+    where: "x.voided_at IS NULL",
+    date: { sql: "n.service_date", label: "Date of service" },
+    scopedToClients: true,
+    requires: ["billing.view"],
+    columns: {
+      ...CLIENT,
+      service_date: { label: "Date of service", sql: "n.service_date", type: "date" },
+      contract: { label: "Contract", sql: "cov.name", type: "text" },
+      health_plan: { label: "Contract's health plan", ...labelled("cov.payer", PAYER_LABELS) },
+      event_type: { label: "Kind", ...labelled("x.event_type", ECM_EVENT_TYPE_LABELS) },
+      modality: { label: "Delivered", ...labelled("x.modality", ECM_MODALITY_LABELS) },
+      staff_type: {
+        label: "Staff type",
+        ...labelled("(CASE WHEN n.author_clinical THEN 'clinical' ELSE 'non_clinical' END)", ECM_STAFF_TYPE_LABELS),
+      },
+      procedure_code: { label: "Procedure code", sql: "hc.hcpcs_code", type: "text" },
+      modifier: { label: "Modifier", sql: "hc.modifier", type: "text" },
+      units: { label: "Units", sql: "x.unit_count", type: "number" },
+      unit_cost: { label: "Unit cost", sql: "x.unit_cost", type: "number" },
+      charge: { label: "Charge", sql: "x.charge_amount", type: "number" },
+      place_of_service: { label: "Place of service", sql: "x.place_of_service", type: "text" },
+      homeless: { label: "Homeless", sql: yes("x.homelessness_indicator"), type: "boolean" },
+      state: {
+        label: "State",
+        ...labelled(
+          `(CASE WHEN x.invoice_id IS NOT NULL THEN 'invoiced' WHEN cov.name IS NULL THEN 'not_covered'
+                 WHEN n.status <> 'approved' THEN 'awaiting_note_approval' ELSE 'ready' END)`,
+          ENCOUNTER_STATE_LABELS,
+        ),
+      },
+      invoice_number: { label: "Invoice number", sql: "inv.invoice_number", type: "text" },
+      invoice_status: { label: "Invoice status", ...labelled("inv.status", ECM_INVOICE_STATUS_LABELS) },
+      staff: { label: "Staff", sql: staffName("n.author_id"), type: "text" },
+      diagnosis_codes: { label: "Diagnosis codes", sql: "array_to_string(x.diagnosis_codes, '; ')", type: "text", identified: true },
+    },
+    defaultColumns: ["service_date", "client_id", "contract", "procedure_code", "modifier", "units", "charge", "state"],
+  },
+
+  ecm_enrollments: {
+    label: "ECM enrollments",
+    group: "Billing",
+    description: "One row per client enrollment in ECM under a health plan contract, with its dates.",
+    from: `ecm_enrollments en JOIN participants p ON p.id = en.participant_id
+           JOIN funding_sources f ON f.id = en.contract_id`,
+    date: { sql: "en.enrollment_date", label: "Enrolled" },
+    scopedToClients: true,
+    requires: ["billing.view"],
+    columns: {
+      ...CLIENT,
+      contract: { label: "Contract", sql: "f.name", type: "text" },
+      health_plan: { label: "Contract's health plan", ...labelled("f.payer", PAYER_LABELS) },
+      population_of_focus: { label: "Population of focus", sql: "en.population_of_focus", type: "text" },
+      enrolled: { label: "Enrolled", sql: "en.enrollment_date", type: "date" },
+      disenrolled: { label: "Disenrolled", sql: "en.disenrollment_date", type: "date" },
+      current: {
+        label: "Current",
+        sql: yes("en.enrollment_date <= :today AND (en.disenrollment_date IS NULL OR en.disenrollment_date >= :today)"),
+        type: "boolean",
+      },
+      disenrollment_reason: { label: "Why it ended", sql: "en.disenrollment_reason", type: "text", identified: true },
+    },
+    defaultColumns: ["client_id", "contract", "enrolled", "disenrolled", "current"],
   },
 
   housing_services: {

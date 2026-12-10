@@ -1,0 +1,578 @@
+import type { Db } from "@nmbm/db";
+import { billingProfile, ecmEncounters, ecmEnrollments, ecmInvoices, fundingSources, notes, users } from "@nmbm/db";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  chargeFor,
+  sumMoney,
+  todayInOrg,
+  ECM_EVENT_TYPE_LABELS,
+  ECM_MODALITY_LABELS,
+  ECM_STAFF_TYPE_LABELS,
+  PAYER_LABELS,
+  type BillingContractInput,
+  type BillingProfileInput,
+  type EcmEncounterInput,
+  type EcmEncounterUpdate,
+  type EcmEnrollmentInput,
+  type EcmEventType,
+  type EcmInvoiceInput,
+  type EcmInvoiceStatus,
+  type EcmModality,
+  type EcmStaffType,
+} from "@nmbm/shared";
+import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
+import { writeAudit } from "../../plugins/audit.js";
+import { toCsv } from "../../lib/csv.js";
+import * as repo from "./repository.js";
+
+// Health plan billing (CalAIM ECM), from the WSL system's ecm-billing
+// module. What the server decides rather than accepts, because a client
+// shouldn't be trusted to assert it:
+//
+// - the code: worked out from the kind of encounter, how it was delivered
+//   and the note's staff type against DHCS's table. Nobody sends one;
+// - the staff type: the note's clinical-staff mark, fixed when the note
+//   was written, because your own licensure isn't a field you fill in;
+// - the outreach outcome: the note's contact result;
+// - whether it's covered, and under which contract: the enrollment
+//   covering the note's day, worked out whenever it's read.
+
+const tx = (raw: unknown) => raw as Db;
+
+// --- Setup --------------------------------------------------------------
+
+export async function saveProfile(db: Db, input: BillingProfileInput, actorId: string) {
+  const existing = await repo.findProfile(db);
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    const values = { ...input, tin: input.tin.replace("-", ""), updatedById: actorId, updatedAt: new Date() };
+    const [row] = existing
+      ? await t.update(billingProfile).set(values).where(eq(billingProfile.id, existing.id)).returning()
+      : await t.insert(billingProfile).values(values).returning();
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.profile_saved",
+      entityType: "billing_profile",
+      entityId: row!.id,
+      detail: existing ? "Changed NMBM's billing details" : "Set up NMBM's billing details",
+    });
+    return row!;
+  });
+}
+
+export async function addContract(db: Db, input: BillingContractInput, actorId: string) {
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    const [row] = await t
+      .insert(fundingSources)
+      .values({
+        name: input.name,
+        payer: input.payer,
+        invoicePayerName: input.invoicePayerName,
+        invoicePayerId: input.invoicePayerId ?? null,
+        unitRate: input.unitRate ?? null,
+        createdById: actorId,
+      })
+      .returning();
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.contract_added",
+      entityType: "funding_source",
+      entityId: row!.id,
+      detail: `${input.name} (${PAYER_LABELS[input.payer]})`,
+    });
+    return row!;
+  });
+}
+
+export async function updateContract(
+  db: Db,
+  id: string,
+  input: Partial<BillingContractInput> & { active?: boolean },
+  actorId: string,
+) {
+  const existing = await repo.findContract(db, id);
+  if (!existing) throw notFound("Contract not found");
+  const values: Partial<typeof fundingSources.$inferInsert> = {};
+  if (input.name !== undefined) values.name = input.name;
+  if (input.payer !== undefined) values.payer = input.payer;
+  if (input.invoicePayerName !== undefined) values.invoicePayerName = input.invoicePayerName;
+  if (input.invoicePayerId !== undefined) values.invoicePayerId = input.invoicePayerId ?? null;
+  if (input.unitRate !== undefined) values.unitRate = input.unitRate ?? null;
+  if (input.active !== undefined) values.active = input.active;
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    const [row] = await t.update(fundingSources).set(values).where(eq(fundingSources.id, id)).returning();
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.contract_changed",
+      entityType: "funding_source",
+      entityId: id,
+      detail: `Changed: ${Object.keys(values).join(", ")}`,
+    });
+    return row!;
+  });
+}
+
+export async function setStaffNpi(db: Db, userId: string, npi: string | null, actorId: string) {
+  const [user] = await db.select({ id: users.id, npi: users.npi }).from(users).where(eq(users.id, userId));
+  if (!user) throw notFound("Staff member not found");
+  if (user.npi === npi) return { id: userId, npi };
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    await t.update(users).set({ npi }).where(eq(users.id, userId));
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.staff_npi_changed",
+      entityType: "user",
+      entityId: userId,
+      detail: npi ? `NPI set to ${npi}` : "NPI cleared",
+    });
+    return { id: userId, npi };
+  });
+}
+
+// --- Enrollment -----------------------------------------------------------
+
+// Holds the client's row for the rest of the transaction, so two people
+// enrolling the same client at once take turns and the overlap check
+// sees the other's.
+async function lockClient(t: Db, participantId: string) {
+  await t.execute(sql`select 1 from "participants" where "id" = ${participantId}::uuid for update`);
+}
+
+export async function enroll(db: Db, participantId: string, input: EcmEnrollmentInput, actorId: string) {
+  const contract = await repo.findContract(db, input.contractId);
+  if (!contract) throw notFound("Contract not found");
+  if (!contract.active) throw unprocessable(`${contract.name} has been retired, so nobody new is enrolled under it`);
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    await lockClient(t, participantId);
+    // One enrollment covers any day, so which contract a visit bills is
+    // never a choice somebody has to make later.
+    const overlapping = await t.execute(sql`
+      SELECT f.name FROM ecm_enrollments e JOIN funding_sources f ON f.id = e.contract_id
+      WHERE e.participant_id = ${participantId}::uuid
+        AND (e.disenrollment_date IS NULL OR e.disenrollment_date >= ${input.enrollmentDate}::date)
+      LIMIT 1
+    `);
+    const clash = (overlapping as unknown as { name: string }[])[0];
+    if (clash) {
+      throw conflict(`They're already enrolled under ${clash.name} on or after that day. End that enrollment first, or start this one after it ends.`);
+    }
+    const [row] = await t
+      .insert(ecmEnrollments)
+      .values({
+        participantId,
+        contractId: input.contractId,
+        populationOfFocus: input.populationOfFocus ?? null,
+        enrollmentDate: input.enrollmentDate,
+        recordedById: actorId,
+      })
+      .returning();
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.enrolled",
+      entityType: "participant",
+      entityId: participantId,
+      detail: `ECM under ${contract.name} from ${input.enrollmentDate}`,
+    });
+    return row!;
+  });
+}
+
+// Encounters already recorded stay as they are: they were delivered while
+// the client was authorized, and some may be invoiced. A visit after the
+// end date would be stranded — billable when recorded, not once the
+// enrollment closed behind it — so that's refused with what to do.
+export async function disenroll(
+  db: Db,
+  enrollmentId: string,
+  input: { disenrollmentDate: string; disenrollmentReason: string },
+  actorId: string,
+) {
+  const existing = await repo.findEnrollment(db, enrollmentId);
+  if (!existing) throw notFound("Enrollment not found");
+  if (existing.disenrollmentDate) throw conflict("That enrollment has already ended");
+  if (input.disenrollmentDate < existing.enrollmentDate) throw unprocessable("An enrollment can't end before it started");
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    await lockClient(t, existing.participantId);
+    const stranded = (await t.execute(sql`
+      SELECT count(*)::int AS n FROM ecm_encounters x JOIN notes n ON n.id = x.note_id
+      WHERE x.participant_id = ${existing.participantId}::uuid AND x.voided_at IS NULL
+        AND n.service_date > ${input.disenrollmentDate}::date
+    `)) as unknown as { n: number }[];
+    const n = stranded[0]!.n;
+    if (n > 0) {
+      throw unprocessable(
+        `${n} billed note${n === 1 ? " is" : "s are"} dated after ${input.disenrollmentDate}. Void that billing, or end the enrollment later.`,
+      );
+    }
+    const [row] = await t
+      .update(ecmEnrollments)
+      .set({ ...input, disenrolledById: actorId })
+      .where(and(eq(ecmEnrollments.id, enrollmentId), isNull(ecmEnrollments.disenrollmentDate)))
+      .returning();
+    if (!row) throw conflict("That enrollment has already ended");
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.disenrolled",
+      entityType: "participant",
+      entityId: existing.participantId,
+      detail: `ECM ended ${input.disenrollmentDate}: ${input.disenrollmentReason}`,
+    });
+    return row;
+  });
+}
+
+// --- The encounter -----------------------------------------------------------
+
+async function findNote(db: Db, noteId: string) {
+  const [note] = await db
+    .select({
+      id: notes.id,
+      participantId: notes.participantId,
+      serviceDate: notes.serviceDate,
+      contactResult: notes.contactResult,
+      authorClinical: notes.authorClinical,
+    })
+    .from(notes)
+    .where(eq(notes.id, noteId));
+  return note ?? null;
+}
+
+// The code, and the outcome outreach records, from the note and the
+// encounter's kind and delivery.
+async function derive(
+  db: Db,
+  note: { contactResult: string; authorClinical: boolean | null },
+  eventType: EcmEventType,
+  modality: EcmModality,
+) {
+  if (note.authorClinical === null) {
+    throw unprocessable(
+      "This note was written before notes recorded whether clinical staff wrote them, so what it bills as can't be worked out.",
+    );
+  }
+  // A missed contact is outreach that didn't reach them, and nothing else.
+  if (note.contactResult === "no_contact" && eventType !== "outreach") {
+    throw unprocessable("A note recording no contact can only bill as outreach that didn't reach them.");
+  }
+  const staffType: EcmStaffType = note.authorClinical ? "clinical" : "non_clinical";
+  const conference = eventType === "team_conference";
+  const code = await repo.findCode(db, eventType, conference ? null : staffType, conference ? null : modality);
+  if (!code) {
+    throw unprocessable(
+      `DHCS has no active code for ${ECM_EVENT_TYPE_LABELS[eventType].toLowerCase()} ${ECM_MODALITY_LABELS[modality].toLowerCase()} by ${ECM_STAFF_TYPE_LABELS[staffType].toLowerCase()}.`,
+    );
+  }
+  const outreachOutcome =
+    eventType === "outreach" ? (note.contactResult === "contacted" ? "successful" : "unsuccessful") : null;
+  return { code, outreachOutcome: outreachOutcome as "successful" | "unsuccessful" | null };
+}
+
+export async function recordEncounter(db: Db, noteId: string, input: EcmEncounterInput, actorId: string) {
+  const note = await findNote(db, noteId);
+  if (!note) throw notFound("Note not found");
+  const covering = await repo.enrollmentCovering(db, note.participantId, note.serviceDate);
+  if (!covering) {
+    throw unprocessable(`They had no ECM enrollment on ${note.serviceDate}, so nothing that day can be billed.`);
+  }
+  const { code, outreachOutcome } = await derive(db, note, input.eventType, input.modality);
+  const unitCost = input.unitCost ?? covering.unitRate;
+  if (!unitCost) throw unprocessable(`${covering.contractName} has no rate set, so give the cost of a unit.`);
+  const chargeAmount = chargeFor(input.unitCount, unitCost);
+
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    let row;
+    try {
+      [row] = await t
+        .insert(ecmEncounters)
+        .values({
+          noteId,
+          participantId: note.participantId,
+          eventType: input.eventType,
+          modality: input.modality,
+          outreachOutcome,
+          hcpcsCodeId: code.id,
+          placeOfService: input.placeOfService,
+          homelessnessIndicator: input.homelessnessIndicator,
+          unitCount: input.unitCount,
+          unitCost,
+          chargeAmount,
+          diagnosisCodes: input.diagnosisCodes,
+          recordedById: actorId,
+        })
+        .returning();
+    } catch (e) {
+      if ((e as { constraint_name?: string }).constraint_name === "ecm_encounters_one_per_note") {
+        throw conflict("This note already has its billing. Correct that, or void it first.");
+      }
+      throw e;
+    }
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.encounter_recorded",
+      entityType: "note",
+      entityId: noteId,
+      detail: `${code.hcpcsCode}${code.modifier ? ` ${code.modifier}` : ""}, ${input.unitCount} × ${unitCost} = ${chargeAmount}`,
+    });
+    return repo.findEncounter(t, row!.id);
+  });
+}
+
+// Corrected before it's invoiced. Once the plan has been sent it, an edit
+// nobody outside can see is worse than a void they can.
+export async function updateEncounter(db: Db, id: string, input: EcmEncounterUpdate, actorId: string) {
+  const existing = await repo.findEncounter(db, id);
+  if (!existing) throw notFound("Billing not found");
+  if (existing.voidedAt) throw conflict("Voided billing can't be changed");
+  if (existing.invoiceId) throw conflict("This is on an invoice. Void it rather than change what the plan was sent.");
+  const note = (await findNote(db, existing.noteId))!;
+  const eventType = (input.eventType ?? existing.eventType) as EcmEventType;
+  const modality = (input.modality ?? existing.modality) as EcmModality;
+  const { code, outreachOutcome } = await derive(db, note, eventType, modality);
+  const unitCount = input.unitCount ?? existing.unitCount;
+  const unitCost = input.unitCost ?? existing.unitCost;
+  const chargeAmount = chargeFor(unitCount, unitCost);
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    // Only while still un-invoiced and live: an invoice raised a moment
+    // ago wins, and this answers as it would have.
+    const [row] = await t
+      .update(ecmEncounters)
+      .set({
+        eventType,
+        modality,
+        outreachOutcome,
+        hcpcsCodeId: code.id,
+        unitCount,
+        unitCost,
+        chargeAmount,
+        ...(input.placeOfService !== undefined ? { placeOfService: input.placeOfService } : {}),
+        ...(input.homelessnessIndicator !== undefined ? { homelessnessIndicator: input.homelessnessIndicator } : {}),
+        ...(input.diagnosisCodes !== undefined ? { diagnosisCodes: input.diagnosisCodes } : {}),
+        updatedById: actorId,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(ecmEncounters.id, id), isNull(ecmEncounters.invoiceId), isNull(ecmEncounters.voidedAt)))
+      .returning({ id: ecmEncounters.id });
+    if (!row) throw conflict("This was invoiced or voided while you were editing it.");
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.encounter_corrected",
+      entityType: "note",
+      entityId: existing.noteId,
+      detail: `Was ${existing.hcpcsCode}${existing.modifier ? ` ${existing.modifier}` : ""} ${existing.chargeAmount}, now ${code.hcpcsCode}${code.modifier ? ` ${code.modifier}` : ""} ${chargeAmount}`,
+    });
+    return repo.findEncounter(t, id);
+  });
+}
+
+// Withdrawn, never deleted. A voided encounter drops out of future
+// invoices and stays on the record: withdrawn from an invoice is a thing
+// that happened, and the plan may ask about it.
+export async function voidEncounter(db: Db, id: string, reason: string, actorId: string) {
+  const existing = await repo.findEncounter(db, id);
+  if (!existing) throw notFound("Billing not found");
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    const [row] = await t
+      .update(ecmEncounters)
+      .set({ voidedAt: new Date(), voidedById: actorId, voidReason: reason })
+      .where(and(eq(ecmEncounters.id, id), isNull(ecmEncounters.voidedAt)))
+      .returning({ id: ecmEncounters.id });
+    if (!row) throw conflict("This billing has already been voided");
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.encounter_voided",
+      entityType: "note",
+      entityId: existing.noteId,
+      detail: `${existing.invoiceNumber ? `On invoice ${existing.invoiceNumber}. ` : ""}${reason}`,
+    });
+    return repo.findEncounter(t, id);
+  });
+}
+
+// --- Invoices ----------------------------------------------------------------
+
+// What an invoice for this contract and period would take, and what it
+// would leave out because the note isn't approved yet.
+export async function previewInvoice(db: Db, input: Omit<EcmInvoiceInput, "invoiceDate">) {
+  const contract = await repo.findContract(db, input.contractId);
+  if (!contract) throw notFound("Contract not found");
+  const ready = await repo.invoiceable(db, input.contractId, input.periodStart, input.periodEnd, false);
+  return {
+    encounterCount: ready.length,
+    totalAmount: sumMoney(ready.map((r) => r.chargeAmount)),
+    awaitingNoteApproval: await repo.waitingInPeriod(db, input.contractId, input.periodStart, input.periodEnd),
+  };
+}
+
+// The DHCS invoice's minimum data elements, in the order the spec lists
+// them; the MCP's template mirrors it, so the order is the contract.
+function invoiceLine(
+  profile: NonNullable<Awaited<ReturnType<typeof repo.findProfile>>>,
+  invoice: { invoiceNumber: string; invoiceDate: string },
+  r: Record<string, string | boolean | null>,
+) {
+  const homeless = r.homelessness_indicator === true;
+  return {
+    "Billing NPI": profile.npi,
+    "Billing TIN": profile.tin,
+    "Billing name": profile.legalName,
+    "Billing phone": profile.phone,
+    "Billing address": profile.address,
+    "Billing city": profile.city,
+    "Billing state": profile.state,
+    "Billing zip": profile.zip,
+    "Rendering NPI": r.rendering_npi ?? "",
+    "Rendering name": r.rendering_name ?? "",
+    // NMBM's number: staff have none of their own in the system, and the
+    // plan calls the organization.
+    "Rendering phone": profile.phone,
+    CIN: r.cin ?? "",
+    MRN: r.client_id ?? "",
+    "Member first name": r.first_name ?? "",
+    "Member last name": r.last_name ?? "",
+    "Homelessness indicator": homeless ? "Y" : "N",
+    // DHCS asks for the word itself where the member is unhoused, rather
+    // than an address that would be wrong.
+    "Member address": homeless ? "HOMELESS" : (r.address_line1 ?? ""),
+    "Member city": homeless ? "HOMELESS" : (r.city ?? ""),
+    "Member zip": homeless ? "HOMELESS" : (r.postal_code ?? ""),
+    "Member DOB": r.date_of_birth ?? "",
+    "Payer ID": r.invoice_payer_id ?? "",
+    "Payer name": r.invoice_payer_name ?? "",
+    "Procedure code": r.hcpcs_code ?? "",
+    Modifier: r.modifier ?? "",
+    "Service start date": r.service_date ?? "",
+    "Service end date": r.service_date ?? "",
+    "Service name": r.service_name ?? "",
+    "Unit count": r.unit_count ?? "",
+    "Place of service": r.place_of_service ?? "",
+    "Diagnosis codes": r.diagnosis_codes ?? "",
+    "Unit cost": r.unit_cost ?? "",
+    "Charge amount": r.charge_amount ?? "",
+    "Invoice date": invoice.invoiceDate,
+    "Invoice number": invoice.invoiceNumber,
+  };
+}
+
+export const INVOICE_COLUMNS = Object.keys(
+  invoiceLine(
+    { npi: "", tin: "", legalName: "", phone: "", address: "", city: "", state: "", zip: "" } as never,
+    { invoiceNumber: "", invoiceDate: "" },
+    {},
+  ),
+);
+
+// Sweep a contract's ready encounters for a period onto one invoice, and
+// write its file, in one transaction: an invoice with nothing on it, or
+// encounters on an invoice with no file, are both worse than the whole
+// thing failing and being run again.
+export async function generateInvoice(db: Db, input: EcmInvoiceInput, actorId: string) {
+  const profile = await repo.findProfile(db);
+  if (!profile) throw unprocessable("Set up NMBM's billing details first: the invoice heading comes from them.");
+  const contract = await repo.findContract(db, input.contractId);
+  if (!contract) throw notFound("Contract not found");
+  if (!contract.invoicePayerName) throw unprocessable(`${contract.name} doesn't say who the invoice goes to yet.`);
+  const invoiceDate = input.invoiceDate ?? todayInOrg();
+
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    // Invoice numbers run in order with no gaps from collisions: whoever
+    // invoices second waits here for the first.
+    await t.execute(sql`select pg_advisory_xact_lock(hashtext('ecm_invoice_number'))`);
+    const ready = await repo.invoiceable(t, input.contractId, input.periodStart, input.periodEnd, true);
+    if (ready.length === 0) {
+      throw unprocessable(
+        `Nothing on ${contract.name} is ready to invoice between ${input.periodStart} and ${input.periodEnd}. Billing goes on an invoice once its note is approved.`,
+      );
+    }
+    const [{ current }] = (await t.execute(sql`
+      SELECT coalesce(max(invoice_number::bigint), 1000000000)::text AS current FROM ecm_invoices
+    `)) as unknown as { current: string }[];
+    const invoiceNumber = String(BigInt(current) + 1n).padStart(10, "0");
+    const totalAmount = sumMoney(ready.map((r) => r.chargeAmount));
+
+    const [invoice] = await t
+      .insert(ecmInvoices)
+      .values({
+        contractId: input.contractId,
+        periodStart: input.periodStart,
+        periodEnd: input.periodEnd,
+        invoiceNumber,
+        invoiceDate,
+        totalAmount,
+        encounterCount: ready.length,
+        fileCsv: "",
+        generatedById: actorId,
+      })
+      .returning();
+    await t
+      .update(ecmEncounters)
+      .set({ invoiceId: invoice!.id })
+      .where(inArray(ecmEncounters.id, ready.map((r) => r.id)));
+    const rows = await repo.invoiceRows(t, invoice!.id);
+    // Through lib/csv.ts (hard rule 10): names and addresses came from people.
+    const fileCsv = toCsv(rows.map((r) => invoiceLine(profile, { invoiceNumber, invoiceDate }, r)));
+    await t.update(ecmInvoices).set({ fileCsv }).where(eq(ecmInvoices.id, invoice!.id));
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.invoice_generated",
+      entityType: "ecm_invoice",
+      entityId: invoice!.id,
+      detail: `Invoice ${invoiceNumber}, ${contract.name}, ${input.periodStart} to ${input.periodEnd}: ${ready.length} encounters, ${totalAmount}`,
+    });
+    return { ...invoice!, fileCsv: undefined };
+  });
+}
+
+// Where an invoice has got to with the plan. Voiding releases its
+// encounters to go on another invoice: a rejected invoice still describes
+// work that was done. The file stays with the voided invoice, so what was
+// sent can still be shown.
+export async function setInvoiceStatus(db: Db, id: string, status: EcmInvoiceStatus, actorId: string) {
+  const existing = await repo.findInvoice(db, id);
+  if (!existing) throw notFound("Invoice not found");
+  if (existing.status === status) return { ...existing, fileCsv: undefined };
+  if (existing.status === "voided") throw conflict("A voided invoice can't be brought back. Raise a new one.");
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    const [row] = await t
+      .update(ecmInvoices)
+      .set({ status, statusChangedById: actorId, statusChangedAt: new Date() })
+      .where(and(eq(ecmInvoices.id, id), sql`${ecmInvoices.status} <> 'voided'`))
+      .returning();
+    if (!row) throw conflict("A voided invoice can't be brought back. Raise a new one.");
+    if (status === "voided") {
+      await t.update(ecmEncounters).set({ invoiceId: null }).where(eq(ecmEncounters.invoiceId, id));
+    }
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.invoice_status_changed",
+      entityType: "ecm_invoice",
+      entityId: id,
+      detail: `Invoice ${existing.invoiceNumber}: ${existing.status} to ${status}`,
+    });
+    return { ...row, fileCsv: undefined };
+  });
+}
+
+// The file as it was sent. Names, dates of birth and CINs leave the
+// building in it, so every download is logged.
+export async function invoiceFile(db: Db, id: string, actorId: string) {
+  const invoice = await repo.findInvoice(db, id);
+  if (!invoice) throw notFound("Invoice not found");
+  await writeAudit(db, {
+    actorUserId: actorId,
+    action: "billing.invoice_downloaded",
+    entityType: "ecm_invoice",
+    entityId: id,
+    detail: `Invoice ${invoice.invoiceNumber}`,
+  });
+  return { csv: invoice.fileCsv, invoiceNumber: invoice.invoiceNumber };
+}
