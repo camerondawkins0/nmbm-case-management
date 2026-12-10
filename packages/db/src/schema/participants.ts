@@ -35,6 +35,10 @@ export const participants = pgTable("participants", {
   planMemberId: text("plan_member_id"),
   // Another agency's or funder's number for the person, typed by staff.
   externalId: text("external_id"),
+  // The plan's prior authorization number (migration 0036). Seen only
+  // with participants.prior_auth.view, as External ID is only with
+  // participants.external_id.view.
+  priorAuthorizationNumber: text("prior_authorization_number"),
   emergencyContactName: text("emergency_contact_name"),
   emergencyContactPhone: text("emergency_contact_phone"),
   emergencyContactRelationship: text("emergency_contact_relationship"),

@@ -28,7 +28,7 @@ import { CLOSURE_REASON_LABELS, REFERRAL_SOURCE_LABELS } from "../lib/labels.js"
 import { FOLLOW_UP_OUTCOME_LABELS } from "@nmbm/shared";
 import type { FollowUpSchedule } from "../lib/types.js";
 import { FollowUpCallForm } from "../components/follow-up-call-form.js";
-import { ClientDetailsSection } from "../components/client-details.js";
+import { ClientDetailsSection, hiddenDetailsFor } from "../components/client-details.js";
 import { HousingSection } from "../components/housing-section.js";
 import { PlacementsPanel } from "../components/interim-housing/placements-panel.js";
 import { PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
@@ -372,6 +372,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
               participantId={record.id}
               details={record.details}
               canEdit={can(me, "participants.update") && record.canWrite}
+              hidden={hiddenDetailsFor(me)}
               onSaved={(message) => {
                 setNotice(message);
                 load();

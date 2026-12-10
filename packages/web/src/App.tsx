@@ -116,7 +116,7 @@ function StaffApp() {
             />
           }
         />
-        <Route path="/participants/new" element={<IntakePage />} />
+        <Route path="/participants/new" element={<IntakePage me={me} />} />
         <Route path="/participants/:id" element={<ParticipantDetailPage me={me} />} />
         <Route path="/participants/:id/export" element={<RecordExportPage />} />
         <Route path="/participants/:id/intake" element={<RecordIntakePage />} />

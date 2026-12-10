@@ -79,6 +79,10 @@ type Column = {
   sql: string;
   type: ReportColumnType;
   identified?: boolean;
+  // A column only some people may see at all (External ID, the prior
+  // authorization number): left out of the catalog for anyone else, and
+  // refused, as a column, a filter or a count, if a saved report asks.
+  requires?: Permission;
   // For choice columns: the labels the expression can produce, so the
   // page can offer them in a filter.
   options?: string[];
@@ -164,7 +168,20 @@ const CLIENT: Record<string, Column> = {
   date_of_birth: { label: "Date of birth", sql: "p.date_of_birth", type: "date", identified: true },
   medi_cal_cin: { label: "Medi-Cal CIN", sql: "p.medi_cal_cin", type: "text", identified: true },
   plan_member_id: { label: "Plan member ID", sql: "p.plan_member_id", type: "text", identified: true },
-  external_id: { label: "External ID", sql: "p.external_id", type: "text", identified: true },
+  external_id: {
+    label: "External ID",
+    sql: "p.external_id",
+    type: "text",
+    identified: true,
+    requires: "participants.external_id.view",
+  },
+  prior_authorization_number: {
+    label: "Prior authorization number",
+    sql: "p.prior_authorization_number",
+    type: "text",
+    identified: true,
+    requires: "participants.prior_auth.view",
+  },
   phone: { label: "Phone", sql: "p.phone", type: "text", identified: true },
   email: { label: "Email", sql: "p.email", type: "text", identified: true },
   address: {
@@ -877,15 +894,17 @@ export function subjectsFor(held: Set<Permission>): ReportSubjectInfo[] {
       group: s.group,
       dateLabel: s.date?.label ?? null,
       defaultColumns: s.defaultColumns,
-      columns: Object.entries(s.columns).map(
-        ([ck, c]): ReportColumnInfo => ({
-          key: ck,
-          label: c.label,
-          type: c.type,
-          identified: c.identified ?? false,
-          ...(c.options ? { options: c.options } : {}),
-        }),
-      ),
+      columns: Object.entries(s.columns)
+        .filter(([, c]) => !c.requires || held.has(c.requires))
+        .map(
+          ([ck, c]): ReportColumnInfo => ({
+            key: ck,
+            label: c.label,
+            type: c.type,
+            identified: c.identified ?? false,
+            ...(c.options ? { options: c.options } : {}),
+          }),
+        ),
     }));
 }
 
@@ -932,6 +951,9 @@ export function buildReport(
   const column = (key: string) => {
     const c = subject.columns[key];
     if (!c) throw badRequest(`${subject.label} has no column "${key}"`);
+    if (c.requires && !opts.held.has(c.requires)) {
+      throw forbidden(`${c.label} needs its own permission to see`);
+    }
     if (c.identified && !request.identified) {
       throw badRequest(`${c.label} identifies the client. Turn on names in this report to use it.`);
     }

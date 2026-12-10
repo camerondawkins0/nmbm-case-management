@@ -925,7 +925,15 @@ const STAY_EXPORT_COLUMNS = [
 // The placements that overlap a period, as a spreadsheet: who, where, the
 // nights inside the period, the rent and what was chosen — not the notes.
 // Every cell through lib/csv.ts (hard rule 10); every download audited.
-export async function exportPlacements(db: Db, range: { siteId: string; from: string; to: string }, visible: Visible, actorId: string) {
+// External ID blanked, not dropped, for someone who may not see it, as
+// in the housing service log.
+export async function exportPlacements(
+  db: Db,
+  range: { siteId: string; from: string; to: string },
+  visible: Visible,
+  actorId: string,
+  showExternalId = true,
+) {
   const site = await findSite(db, range.siteId);
   const today = todayInOrg();
   const rows = (await stayRows(db, { siteId: range.siteId }))
@@ -959,7 +967,7 @@ export async function exportPlacements(db: Db, range: { siteId: string; from: st
     "First name": r.firstName,
     "Date of birth": born.get(r.participantId)?.dateOfBirth ?? "",
     "Medi-Cal CIN": born.get(r.participantId)?.mediCalCin ?? "",
-    "External ID": born.get(r.participantId)?.externalId ?? "",
+    "External ID": showExternalId ? (born.get(r.participantId)?.externalId ?? "") : "",
     "Moved in": r.entryDate,
     "Moved out": r.exitDate ?? "",
     // The period's last day is a night in it, so the span runs to the day after.

@@ -25,6 +25,12 @@ export const PERMISSIONS = [
   // contract decides what a client counts toward, so NMBM may want it
   // with fewer people than keep a phone number current.
   "participants.tag",
+  // Two details on the record that NMBM may want with fewer people than
+  // see the client (Cameron, 2026-12-10): another agency's number for
+  // the person, and the plan's prior authorization number. Without one,
+  // that field is left out everywhere and can't be written or searched.
+  "participants.external_id.view",
+  "participants.prior_auth.view",
   "episodes.write",
   "notes.write",
   "notes.approve", // CHW supervisor / Program Manager (U6)
@@ -131,6 +137,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "consents.write",
     "referrals.write",
     "participants.read.all",
+    "participants.external_id.view",
+    "participants.prior_auth.view",
     "participants.write",
     "participants.assign",
     "episodes.write",
@@ -158,6 +166,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   billing_coordinator: [
     "participants.read.all",
+    "participants.external_id.view",
+    "participants.prior_auth.view",
     "housing.authorizations",
     "housing.deposits.approve",
     "housing.export",
@@ -175,6 +185,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "consents.write",
     "referrals.write",
     "participants.read.own",
+    "participants.external_id.view",
+    "participants.prior_auth.view",
     "participants.write",
     "participants.update",
     "episodes.write",
@@ -183,6 +195,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   health_education_prevention_specialist: [
     "attendance.record",
     "participants.read.own",
+    "participants.external_id.view",
     "notes.write",
     "feedback.submit",
   ],
@@ -193,6 +206,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "consents.write",
     "referrals.write",
     "participants.read.own",
+    "participants.external_id.view",
+    "participants.prior_auth.view",
     "participants.update",
     "participants.tag",
     "notes.write",
@@ -211,6 +226,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "attendance.record",
     "referrals.write",
     "participants.read.all",
+    "participants.external_id.view",
+    "participants.prior_auth.view",
     "participants.assign",
     "participants.tag",
     "notes.approve",
@@ -229,6 +246,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "assessments.write",
     "attendance.record",
     "participants.read.own",
+    "participants.external_id.view",
     "participants.update",
     "notes.write",
     "notes.reviewed_clinically",
@@ -239,6 +257,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   quality_assurance_coordinator: [
     "records.export",
     "participants.read.all",
+    "participants.external_id.view",
     "follow_ups.record",
     "reports.run",
     "reports.export",
@@ -253,6 +272,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "admin.users.manage",
     "admin.settings.manage",
     "participants.read.all",
+    "participants.external_id.view",
     "participants.assign",
     "housing.beds.view",
     "housing.beds.configure",
@@ -271,6 +291,8 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "participants.update": { group: "Clients", label: "Update client details", description: "Change a client's phone, address, emergency contact and insurance IDs." },
   "participants.assign": { group: "Clients", label: "Assign case managers", description: "Hand a client to a different case manager, or add a secondary one." },
   "participants.tag": { group: "Clients", label: "Tag clients", description: "Add, date and remove the tags that say which contract or funded program a client is served under." },
+  "participants.external_id.view": { group: "Clients", label: "See External IDs", description: "See a client's External ID, and find clients by it. Without it the field is hidden everywhere: the record, lists, search, reports and downloads." },
+  "participants.prior_auth.view": { group: "Clients", label: "See prior authorization numbers", description: "See a client's prior authorization number. Without it the field is hidden everywhere: the record, reports and downloads." },
   "episodes.write": { group: "Clients", label: "Close and readmit", description: "Close an enrollment (disenroll) and readmit a former client." },
   "records.export": { group: "Clients", label: "Export whole records", description: "Export a client's complete record. Logged with a reason, as a disclosure." },
   "notes.write": { group: "Notes and care plans", label: "Write notes", description: "Record contact notes on clients they can see." },
@@ -354,6 +376,8 @@ export const PERMISSION_NEEDS: Partial<Record<Permission, { anyOf: Permission[];
   "records.export": { anyOf: SEES_CLIENTS, why: "only records they can see can be exported" },
   "participants.update": { anyOf: SEES_CLIENTS, why: "details are changed on a client's record" },
   "participants.tag": { anyOf: SEES_CLIENTS, why: "tags are added on a client's record" },
+  "participants.external_id.view": { anyOf: [...SEES_CLIENTS, "participants.read.closed"], why: "it's shown on a client's record" },
+  "participants.prior_auth.view": { anyOf: [...SEES_CLIENTS, "participants.read.closed"], why: "it's shown on a client's record" },
   "housing.write": { anyOf: SEES_CLIENTS, why: "housing work is recorded on a client's record" },
   "housing.authorizations": { anyOf: SEES_CLIENTS, why: "authorizations are recorded on a client's record" },
   "housing.deposits.approve": { anyOf: SEES_CLIENTS, why: "only deposits on records they can see reach them" },
