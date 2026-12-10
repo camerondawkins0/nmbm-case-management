@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "@nmbm/db";
-import { users, roles, userRoles, notes, assignments, episodes, permissions, rolePermissions } from "@nmbm/db";
+import { users, roles, userRoles, notes, assignments, episodes, permissions, rolePermissions, intakeForms } from "@nmbm/db";
 import { addDays, todayInOrg, type Payer, type Permission, type Role, type ContactResult } from "@nmbm/shared";
 import { admitParticipant } from "../../src/modules/participants/intake.js";
 
@@ -102,4 +102,13 @@ export async function staffWith(db: Db, codes: Permission[]) {
   const user = await staff(db, null);
   await db.insert(userRoles).values({ userId: user.id, roleId: role.id });
   return user;
+}
+
+// Files share one database and run in turn. Once an intake form is in
+// use every admission and readmission has to come with an intake, so a
+// file that publishes one retires them all when it's done, and the next
+// file admits with the fixed fields as before.
+export async function retireIntakeForms(db: Db) {
+  await db.update(intakeForms).set({ isDefault: false });
+  await db.update(intakeForms).set({ active: false });
 }

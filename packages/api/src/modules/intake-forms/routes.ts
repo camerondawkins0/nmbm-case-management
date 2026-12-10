@@ -14,6 +14,8 @@ import { notFound } from "../../plugins/errors.js";
 import type { StorageProvider } from "../../lib/storage.js";
 import { confirmUpload } from "../documents/service.js";
 import * as service from "./service.js";
+import * as kiosk from "../assessments/kiosk.js";
+import * as links from "../assessments/links.js";
 
 const RECORD_READERS = [...CAN_READ_PARTICIPANTS, "participants.read.closed"] as const;
 // Filling in an intake: admitting somebody, or completing the intake on
@@ -45,7 +47,8 @@ export default async function intakeFormRoutes(fastify: FastifyInstance, opts: {
   // read as an id.
   fastify.get(
     "/api/intake-forms/in-use",
-    { preHandler: authorizeAny([...INTAKE_FILLERS, "intake.manage"]) },
+    // episodes.write: readmission picks the new stay's intake form too.
+    { preHandler: authorizeAny([...INTAKE_FILLERS, "episodes.write", "intake.manage"]) },
     async () => service.formsInUse(db),
   );
 
@@ -94,7 +97,13 @@ export default async function intakeFormRoutes(fastify: FastifyInstance, opts: {
     async (request) => {
       const participantId = parseId(request.params, "Participant");
       await assertVisible(request.currentUser!.id, participantId, "Participant");
-      return service.listForParticipant(db, participantId);
+      const rows = await service.listForParticipant(db, participantId);
+      // Where an intake under way stands with the participant: whether
+      // their kiosk code or link still works, and whether they've started.
+      const pending = rows.filter((r) => !r.completedAt).map((r) => r.id);
+      const kiosks = await kiosk.intakeKioskStates(db, pending);
+      const sent = await links.intakeLinkStates(db, pending);
+      return rows.map((r) => ({ ...r, kiosk: kiosks.get(r.id) ?? null, link: sent.get(r.id) ?? null }));
     },
   );
 
@@ -105,8 +114,11 @@ export default async function intakeFormRoutes(fastify: FastifyInstance, opts: {
     return service.getIntake(db, intakeId);
   });
 
-  // Completing the intake form on a stay that was admitted without one.
-  // A write on the record, so only on a record that's the caller's now.
+  // Staff finishing the open stay's intake on the record: one opened for
+  // them at readmission, one the participant didn't finish on the kiosk
+  // or a link (that version, their answers so far, and their code or
+  // link stops working), or a stay from before the intake form. A write
+  // on the record, so only on a record that's the caller's now.
   fastify.post(
     "/api/participants/:id/intakes",
     { preHandler: authorizeAny([...INTAKE_FILLERS]) },
@@ -115,16 +127,53 @@ export default async function intakeFormRoutes(fastify: FastifyInstance, opts: {
       const submission = intakeFormSubmissionSchema.parse(request.body);
       const caller = await resolveScope(db, request.currentUser!.id);
       if (!(await canWriteParticipant(db, caller, participantId))) throw notFound("Participant not found");
+      const { intake: under } = await service.openStayIntake(db, participantId);
       const core = await service.participantCore(db, participantId);
-      const prepared = await service.prepare(db, submission, {
-        payer: core.payer,
-        age: core.startDate ? ageOn(core.dateOfBirth, core.startDate) : null,
+      const prepared = await service.prepare(
+        db,
+        submission,
+        { payer: core.payer, age: core.startDate ? ageOn(core.dateOfBirth, core.startDate) : null },
+        under && !under.completedAt ? under.versionId : undefined,
+      );
+      const actorId = request.currentUser!.id;
+      const { intakeId, pending } = await service.recordOnRecord(db, participantId, prepared, actorId, async (tx, id) => {
+        await kiosk.endIntakeQuietly(tx, id, actorId);
+        await links.revokeIntakeQuietly(tx, id, actorId);
       });
-      const { intakeId, pending } = await service.recordOnRecord(db, participantId, prepared, request.currentUser!.id);
       reply.code(201);
       return { intakeId, uploads: await service.uploadLinks(storage, pending) };
     },
   );
+
+  // An intake under way with the participant: a new kiosk code or link
+  // (lost, expired, locked, or they'd rather finish the other way), or
+  // stopping the one they have. A write on the record.
+  async function writableIntake(userId: string, params: unknown) {
+    const intake = await service.findIntake(db, parseId(params, "Intake"));
+    const caller = await resolveScope(db, userId);
+    if (!(await canWriteParticipant(db, caller, intake.participantId))) throw notFound("Intake not found");
+    return intake;
+  }
+
+  fastify.post("/api/intakes/:id/kiosk", { preHandler: authorizeAny([...INTAKE_FILLERS]) }, async (request) => {
+    const intake = await writableIntake(request.currentUser!.id, request.params);
+    return kiosk.reissueForIntake(db, intake.id, request.currentUser!.id);
+  });
+
+  fastify.post("/api/intakes/:id/kiosk/end", { preHandler: authorizeAny([...INTAKE_FILLERS]) }, async (request) => {
+    const intake = await writableIntake(request.currentUser!.id, request.params);
+    return kiosk.endForIntake(db, intake.id, request.currentUser!.id);
+  });
+
+  fastify.post("/api/intakes/:id/link", { preHandler: authorizeAny([...INTAKE_FILLERS]) }, async (request) => {
+    const intake = await writableIntake(request.currentUser!.id, request.params);
+    return links.reissueForIntake(db, intake.id, request.currentUser!.id);
+  });
+
+  fastify.post("/api/intakes/:id/link/revoke", { preHandler: authorizeAny([...INTAKE_FILLERS]) }, async (request) => {
+    const intake = await writableIntake(request.currentUser!.id, request.params);
+    return links.revokeForIntake(db, intake.id, request.currentUser!.id);
+  });
 
   // The second half of an intake's uploads: the file is in storage, and
   // the server checks before the record shows it. Only the person who

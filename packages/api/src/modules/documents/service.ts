@@ -25,7 +25,9 @@ export async function listForParticipant(db: Db, participantId: string) {
       voidReason: documents.voidReason,
     })
     .from(documents)
-    .innerJoin(users, eq(users.id, documents.uploadedById))
+    // No one to name for a file the participant uploaded on their own
+    // intake (kiosk or link); the page says "the participant".
+    .leftJoin(users, eq(users.id, documents.uploadedById))
     .leftJoin(consents, eq(consents.id, documents.consentId))
     .where(and(eq(documents.participantId, participantId), ne(documents.status, "pending")))
     .orderBy(desc(documents.uploadedAt));

@@ -30,6 +30,7 @@ import type {
   NoteStatus,
   ConsentType,
   IntakeItemKind,
+  IntakeSignatureOption,
   ReferralStatus,
   AttendanceStatus,
   CohortStatus,
@@ -621,7 +622,7 @@ export type RecordExport = {
     originalFilename: string;
     status: string;
     uploadedAt: string | null;
-    uploadedByName: string;
+    uploadedByName: string | null;
     consentFormName: string | null;
     voidReason: string | null;
   }[];
@@ -705,7 +706,7 @@ export type ParticipantDocument = {
   sizeBytes: number;
   status: "uploaded" | "voided";
   uploadedAt: string | null;
-  uploadedByName: string;
+  uploadedByName: string | null;
   voidedAt: string | null;
   voidReason: string | null;
 };
@@ -778,13 +779,13 @@ export type AssessmentLinkState = {
 };
 
 // Shown to the case manager once, when the link is made.
-export type IssuedLink = { assessmentId: string; token: string; passcode: string; expiresAt: string };
+export type IssuedLink = { token: string; passcode: string; expiresAt: string };
 
 // A form's kiosk session, as the record sees it. Derived on the server.
 export type KioskStatus = { state: KioskState; codeExpiresAt: string; startedAt: string | null };
 
 // Shown to the worker once, when the code is made.
-export type IssuedKioskCode = { assessmentId: string; code: string; codeExpiresAt: string };
+export type IssuedKioskCode = { code: string; codeExpiresAt: string };
 
 export type AssessmentDetail = {
   id: string;
@@ -915,6 +916,7 @@ export type IntakeItem = {
   options: QuestionOption[];
   showIf: ShowIf | null;
   consentType: ConsentType | null;
+  signature: IntakeSignatureOption;
 };
 
 export type IntakeFormSummary = {
@@ -958,25 +960,49 @@ export type IntakeUpload = {
   upload: { url: string; method: "PUT"; headers: Record<string, string> };
 };
 
+// A kiosk code or link handed out for an intake, shown once.
+export type IntakeKioskCode = IssuedKioskCode;
+export type IntakeLink = IssuedLink;
+
 export type ParticipantIntake = {
   id: string;
   episodeId: string;
   formName: string;
   versionNumber: number;
+  mode: "staff" | "self";
+  // Opened; finished is completedAt (null while under way).
   recordedAt: string;
-  recordedByName: string;
+  completedAt: string | null;
+  // Who finished it: null while under way, or when the participant did.
+  recordedByName: string | null;
+  startedByName: string;
+  kiosk: KioskStatus | null;
+  link: AssessmentLinkState | null;
+};
+
+export type IntakeSignatureRecord = {
+  itemId: string;
+  kind: "typed" | "drawn";
+  typedName: string | null;
+  image: string | null;
+  signedAt: string;
 };
 
 export type IntakeRecord = {
   id: string;
   participantId: string;
   episodeId: string;
+  versionId: string;
+  mode: "staff" | "self";
   recordedAt: string;
+  completedAt: string | null;
   recordedByName: string | null;
+  startedByName: string | null;
   formName: string;
   versionNumber: number;
   items: IntakeItem[];
   answers: Answers;
+  signatures: IntakeSignatureRecord[];
   consents: {
     id: string;
     itemId: string;

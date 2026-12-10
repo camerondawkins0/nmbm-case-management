@@ -16,7 +16,9 @@ export const documents = pgTable("documents", {
   contentType: text("content_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
   status: documentStatusEnum("status").notNull().default("pending"),
-  uploadedById: uuid("uploaded_by_id").notNull().references(() => users.id),
+  // Null only for a file the participant uploaded on an intake
+  // (migration 0033).
+  uploadedById: uuid("uploaded_by_id").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
   voidedById: uuid("voided_by_id").references(() => users.id),

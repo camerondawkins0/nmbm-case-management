@@ -638,7 +638,7 @@ built under Settings → Intake or `/admin/intake` by `intake.manage`.
   date, health plan and case manager are the page's own fields, because
   the duplicate check, the episode and the caseload are built on them.
   The intake form is everything else, below them. With no form published
-  the page is what it was, and the API takes `intakeForm` as optional.
+  the page is what it was and admission needs no intake.
 - **Versioned exactly like the record's forms**: published is frozen,
   one draft at a time, the live version is the highest published one,
   stable ids carry across versions, and an item can't change kind across
@@ -673,6 +673,56 @@ built under Settings → Intake or `/admin/intake` by `intake.manage`.
 - **One intake per stay** (unique on `episode_id`). A stay admitted
   without one can have it completed on the record by whoever can write
   it (`participants.write` or `assessments.write`).
+
+### Always required, signed, and doable by the participant (migration 0033)
+
+Cameron, 2026-12-09: "An intake is always necessary, add option for both
+types of signatures, and make the intake also doable via the kiosk or a
+link."
+
+- **Every new stay comes with its intake** whenever an intake form is in
+  use (`intakeRequired`: an active form with a published version).
+  Admission sends `intakeForm` (filled in now) or `intakeHandoff`
+  (`kiosk` or `link`), never both; readmission (`POST /api/episodes`)
+  sends `intake: { formId, to: staff | kiosk | link }`. Otherwise 422
+  `intake_required`. Before NMBM publish their first form, admission
+  works as it did.
+- **An intake can be under way.** `completed_at` null is under way,
+  derived, never a status. One handed off or opened at readmission is
+  written in the same transaction as the stay, pinned to the form's
+  version then: whoever finishes it answers that wording, even after a
+  newer version or a retirement. `recorded_by_id` is who finished it,
+  null for the participant; `started_by_id` who opened it; `mode`
+  `staff` or `self`.
+- **The kiosk and the link open an intake as they open a form**: the
+  same tables (`assessment_id` or `intake_id`, exactly one,
+  `kiosk_one_target` / `links_one_target`), the same code space, lockout
+  and cookies. A session is read through its own target column only.
+- **Nothing about the person crosses to the participant's screen.**
+  `foldCoreRules` settles every rule on the health plan or age on the
+  server: conditions that decide a rule decide it, the rest are dropped,
+  and an item (with, for a section, everything under it) whose rule
+  comes out false is left out. The folded form shows exactly what the
+  full one would; the test checks that for every case.
+- **The participant finishes in two steps.** `intake/submit` checks the
+  saved answers, files and signatures as staff's would be, then files
+  it with no staff member named (consents and documents included) and
+  hands back upload links; `intake/finish` checks each file in storage
+  and spends the code or link. Only a session whose intake was just
+  submitted can finish. A file that never arrives stays pending, and
+  the intake view says so.
+- **Staff can finish one with them instead** (`POST
+  /api/participants/:id/intakes` on the open stay): the participant's
+  saved answers come with it, and their code or link stops working in
+  the same transaction. Finishing is conditional on still being under
+  way, so a race files it once.
+- **Signatures go with agreeing.** A consent's `signature` is `none`,
+  `typed`, `drawn` or `either` (consents only, checked in the database).
+  An agreed consent that asks for one needs it, of a kind it allows; a
+  signature for a declined or hidden consent isn't kept. A drawn one is
+  a PNG data URL, capped in size and checked for PNG bytes, stored in
+  `intake_signatures.image`; a typed one is the full name. Both show on
+  the intake view.
 
 ## A participant's link opens one form and says nothing else (M13)
 
