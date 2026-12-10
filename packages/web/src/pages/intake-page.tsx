@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
-import type { AssignableWorker, IncomingReferralDetail, IntakeFormInUse, IntakeUpload } from "../lib/types.js";
+import type {
+  AssignableWorker,
+  IncomingReferralDetail,
+  IntakeFormInUse,
+  IntakeKioskCode,
+  IntakeLink,
+  IntakeUpload,
+} from "../lib/types.js";
 import {
   PARTICIPANT_LABEL,
   PARTICIPANT_LABEL_PLURAL,
@@ -16,9 +23,13 @@ import {
   IntakeFormFields,
   fileProblem,
   intakeDocuments,
+  intakeSignatureList,
   uploadIntakeFiles,
   type IntakeFiles,
+  type IntakeSignatures,
 } from "../components/intake-form-fields.js";
+import { KioskHandover } from "../components/kiosk-handover.js";
+import { LinkHandover } from "../components/participant-link.js";
 import { SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { PAYER_OPTIONS } from "../lib/labels.js";
 import { DetailsFields, detailsPayload, emptyDetails } from "../components/client-details.js";
@@ -64,6 +75,18 @@ export default function IntakePage() {
   const [intakeFormId, setIntakeFormId] = useState("");
   const [answers, setAnswers] = useState<Answers>({});
   const [files, setFiles] = useState<IntakeFiles>({});
+  const [signatures, setSignatures] = useState<IntakeSignatures>({});
+  // Who fills in the intake form: staff with the participant now, or the
+  // participant on the kiosk or from a link (Cameron, 2026-12-09).
+  const [filler, setFiller] = useState<"staff" | "kiosk" | "link">("staff");
+  // Admitted, with the intake handed over: the code or link, shown once,
+  // before going on to the record.
+  const [handover, setHandover] = useState<{
+    kiosk: IntakeKioskCode | null;
+    link: IntakeLink | null;
+    next: () => void;
+    who: string;
+  } | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [uploading, setUploading] = useState<{ done: number; of: number } | null>(null);
   const intakeForm = intakeForms?.find((f) => f.id === intakeFormId) ?? null;
@@ -88,7 +111,7 @@ export default function IntakePage() {
   }, [loadIntakeForms]);
   // What was missing is said again on the next try, not left up while
   // somebody fixes it.
-  useEffect(() => setProblems([]), [answers, files, intakeFormId]);
+  useEffect(() => setProblems([]), [answers, files, signatures, intakeFormId, filler]);
 
   // R10: a returning client belongs on their existing record. Look as
   // soon as there's a birthday or a last name to go on, before anyone has
@@ -142,17 +165,25 @@ export default function IntakePage() {
     setError(null);
     // The server decides the same way; checked here so everything missing
     // is listed before anyone waits on a request.
-    const sent = intakeForm ? intakeDocuments(intakeForm.version.items, answers, core, files) : [];
-    if (intakeForm) {
-      const found = intakeSubmissionProblems(intakeForm.version.items, { answers, documents: sent.map((d) => d.meta) }, core)
-        .problems;
+    const withStaff = filler === "staff";
+    const sent = intakeForm && withStaff ? intakeDocuments(intakeForm.version.items, answers, core, files) : [];
+    const signed = intakeForm && withStaff ? intakeSignatureList(intakeForm.version.items, answers, core, signatures) : [];
+    if (intakeForm && withStaff) {
+      const found = intakeSubmissionProblems(
+        intakeForm.version.items,
+        { answers, documents: sent.map((d) => d.meta), signatures: signed },
+        core,
+      ).problems;
       const badFiles = sent.filter((d) => fileProblem(d.file)).map((d) => `${d.file.name}: ${fileProblem(d.file)}`);
       setProblems([...found, ...badFiles]);
       if (found.length + badFiles.length > 0) return;
     }
     setSaving(true);
     try {
-      const result = await api<{ participant: { id: string }; intake: { id: string; uploads: IntakeUpload[] } | null }>("/api/participants/intake", {
+      const result = await api<{
+        participant: { id: string };
+        intake: { id: string; uploads: IntakeUpload[]; kiosk: IntakeKioskCode | null; link: IntakeLink | null } | null;
+      }>("/api/participants/intake", {
         method: "POST",
         body: JSON.stringify({
           ...form,
@@ -161,9 +192,11 @@ export default function IntakePage() {
           secondaryWorkerId: form.secondaryWorkerId || undefined,
           confirmNotDuplicate: confirmedDifferent || undefined,
           incomingReferralId: referral?.id,
-          intakeForm: intakeForm
-            ? { versionId: intakeForm.version.id, answers, documents: sent.map((d) => d.meta) }
-            : undefined,
+          intakeForm:
+            intakeForm && withStaff
+              ? { versionId: intakeForm.version.id, answers, documents: sent.map((d) => d.meta), signatures: signed }
+              : undefined,
+          intakeHandoff: intakeForm && !withStaff ? { formId: intakeForm.id, to: filler } : undefined,
         }),
       });
       // Admitted: now the files, each straight to storage. One that
@@ -185,12 +218,26 @@ export default function IntakePage() {
       const id = result.participant.id;
       const worker = workers.find((w) => w.id === form.assignedWorkerId)?.displayName ?? "their case manager";
       const notice = `${form.firstName} ${form.lastName} admitted and assigned to ${worker}.${missing}`;
-      try {
-        await api(`/api/participants/${id}`);
-        navigate(`/participants/${id}`, missing ? { state: { notice } } : undefined);
-      } catch {
-        navigate(referral ? "/referrals-in" : "/participants", { state: { notice } });
+      const next = async () => {
+        try {
+          await api(`/api/participants/${id}`);
+          navigate(`/participants/${id}`, missing ? { state: { notice } } : undefined);
+        } catch {
+          navigate(referral ? "/referrals-in" : "/participants", { state: { notice } });
+        }
+      };
+      if (result.intake?.kiosk || result.intake?.link) {
+        setSaving(false);
+        setHandover({
+          kiosk: result.intake.kiosk,
+          link: result.intake.link,
+          next: () => void next(),
+          who: `${form.firstName} ${form.lastName}`,
+        });
+        window.scrollTo(0, 0);
+        return;
       }
+      await next();
     } catch (e) {
       if (e instanceof ApiError && e.code === "possible_duplicate") {
         setPossibleDuplicate(e.message);
@@ -207,6 +254,23 @@ export default function IntakePage() {
 
   const field = "nmbm-control";
   const label = "ds-field";
+
+  if (handover) {
+    return (
+      <div>
+        <Breadcrumbs trail={[{ label: PARTICIPANT_LABEL_PLURAL, to: "/participants" }, { label: `New ${PARTICIPANT_LABEL.toLowerCase()}` }]} />
+        <h1 className="ds-display">{handover.who} admitted</h1>
+        <p className="mt-1 text-sm text-ds-muted">
+          Their intake form is waiting for them. The record shows it as under way until they send it, and you can make a
+          new code or link from there.
+        </p>
+        <div className="max-w-xl">
+          {handover.kiosk && <KioskHandover issued={handover.kiosk} onDone={handover.next} />}
+          {handover.link && <LinkHandover issued={handover.link} onDone={handover.next} />}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -359,7 +423,7 @@ export default function IntakePage() {
                     "Sections and questions appear as earlier answers are given. Consents agreed to go on the record."}
                 </p>
               </div>
-              {intakeForms.length > 1 && (
+              {intakeForms.length > 1 && filler === "staff" && (
                 <label className={label}>
                   Form
                   <select value={intakeFormId} onChange={(e) => setIntakeFormId(e.target.value)} className={field}>
@@ -373,7 +437,48 @@ export default function IntakePage() {
                 </label>
               )}
             </div>
-            {intakeForm && (
+            <fieldset className="nmbm-card nmbm-card--dense flex flex-col gap-2">
+              <legend className="sr-only">Who fills in the intake form</legend>
+              <p className="text-sm font-medium text-ds-ink">Who fills it in?</p>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                {(
+                  [
+                    ["staff", "You, now, with the participant"],
+                    ["kiosk", "The participant, on the kiosk"],
+                    ["link", "The participant, from a link"],
+                  ] as const
+                ).map(([value, text]) => (
+                  <label key={value} className="flex items-center gap-2 text-sm">
+                    <input type="radio" name="intake-filler" checked={filler === value} onChange={() => setFiller(value)} />
+                    {text}
+                  </label>
+                ))}
+              </div>
+              {filler !== "staff" && (
+                <div className="flex flex-col gap-2">
+                  {intakeForms.length > 1 && (
+                    <label className={label}>
+                      Form
+                      <select value={intakeFormId} onChange={(e) => setIntakeFormId(e.target.value)} className={field}>
+                        {intakeForms.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.name}
+                            {f.isDefault ? " (default)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <p className="text-xs text-ds-muted">
+                    {filler === "kiosk"
+                      ? "After admitting, you'll get a code for the kiosk tablet. They answer, upload their ID and sign the consents there."
+                      : "After admitting, you'll get a link and a passcode to pass on. They answer, upload their ID and sign the consents on their own phone or computer."}{" "}
+                    Health plan and age rules are applied for them, without showing either.
+                  </p>
+                </div>
+              )}
+            </fieldset>
+            {intakeForm && filler === "staff" && (
               <IntakeFormFields
                 items={intakeForm.version.items}
                 answers={answers}
@@ -387,6 +492,15 @@ export default function IntakePage() {
                 }
                 files={files}
                 onFiles={(id, list) => setFiles((f) => ({ ...f, [id]: list }))}
+                signatures={signatures}
+                onSignature={(id, v) =>
+                  setSignatures((all) => {
+                    const next = { ...all };
+                    if (v === null) delete next[id];
+                    else next[id] = v;
+                    return next;
+                  })
+                }
                 core={core}
                 disabled={saving}
               />

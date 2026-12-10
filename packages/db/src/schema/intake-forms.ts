@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, customType } from "drizzle-orm/pg-core";
 import type { Answers, QuestionOption } from "@nmbm/shared";
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
@@ -41,6 +41,8 @@ export const intakeItems = pgTable("intake_items", {
   options: jsonb("options").$type<QuestionOption[]>().notNull().default([]),
   showIf: jsonb("show_if"),
   consentType: consentTypeEnum("consent_type"),
+  // Consents only (migration 0033): none, typed, drawn or either.
+  signature: text("signature").notNull().default("none"),
 });
 
 export const intakes = pgTable("intakes", {
@@ -49,6 +51,24 @@ export const intakes = pgTable("intakes", {
   episodeId: uuid("episode_id").notNull().references(() => episodes.id),
   versionId: uuid("version_id").notNull().references(() => intakeFormVersions.id),
   answers: jsonb("answers").$type<Answers>().notNull().default({}),
-  recordedById: uuid("recorded_by_id").notNull().references(() => users.id),
+  // Who finished it; null while under way, and when the participant
+  // finished it on the kiosk or from a link (migration 0033).
+  recordedById: uuid("recorded_by_id").references(() => users.id),
+  // When it was opened.
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  startedById: uuid("started_by_id").notNull().references(() => users.id),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  mode: text("mode").$type<"staff" | "self">().notNull().default("staff"),
+});
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+export const intakeSignatures = pgTable("intake_signatures", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  intakeId: uuid("intake_id").notNull().references(() => intakes.id),
+  itemId: uuid("item_id").notNull(),
+  kind: text("kind").$type<"typed" | "drawn">().notNull(),
+  typedName: text("typed_name"),
+  image: bytea("image"),
+  signedAt: timestamp("signed_at", { withTimezone: true }).notNull().defaultNow(),
 });

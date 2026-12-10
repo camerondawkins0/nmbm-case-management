@@ -10,16 +10,20 @@ import {
   type Answers,
   type IntakeCoreValues,
   type IntakeDocument,
+  type IntakeSignature,
 } from "@nmbm/shared";
 import type { FormQuestion, IntakeItem, IntakeUpload } from "../lib/types.js";
 import { api, ApiError } from "../lib/api.js";
 import { QuestionField } from "./question-field.js";
 import { contentTypeOf } from "./documents-section.js";
 import { Pill } from "./flags.js";
+import { SignatureField } from "./signature-pad.js";
 
 // The files chosen for each upload item, held in the browser until the
 // intake is accepted; only then do they go to storage.
 export type IntakeFiles = Record<string, File[]>;
+// The signature given for each consent, by its id.
+export type IntakeSignatures = Record<string, IntakeSignature>;
 
 // Consent and information text as NMBM write it: a blank line starts a
 // paragraph, and lines starting "- " are a list. Plain text throughout —
@@ -120,11 +124,35 @@ export function intakeDocuments(items: IntakeItem[], answers: Answers, core: Int
   return sent;
 }
 
+// The signatures to send: one for each consent that shows, was agreed
+// to and asks for one. A signature given before the answer changed to
+// "declines" stays in the page but isn't sent.
+export function intakeSignatureList(
+  items: IntakeItem[],
+  answers: Answers,
+  core: IntakeCoreValues,
+  signatures: IntakeSignatures,
+): IntakeSignature[] {
+  const visible = visibleIntakeItems(items, answers, core);
+  return items
+    .filter(
+      (i) =>
+        i.kind === "consent" &&
+        i.signature !== "none" &&
+        visible.has(i.stableId) &&
+        answers[i.stableId] === "agreed" &&
+        signatures[i.stableId],
+    )
+    .map((i) => signatures[i.stableId]);
+}
+
 // After the intake is accepted: each file straight to storage on its
-// signed link, then confirmed through the intake. Returns the names of
-// any that didn't make it, so the page can say which to add again.
+// signed link, then confirmed through the intake (staff's own uploads;
+// the participant's are checked in all at once when they finish, so
+// intakeId is null for them). Returns the names of any that didn't
+// make it, so the page can say which to add again.
 export async function uploadIntakeFiles(
-  intakeId: string,
+  intakeId: string | null,
   uploads: IntakeUpload[],
   sent: { itemId: string; file: File }[],
   onProgress?: (done: number) => void,
@@ -139,7 +167,7 @@ export async function uploadIntakeFiles(
     try {
       const put = await fetch(u.upload.url, { method: u.upload.method, headers: u.upload.headers, body: local.file });
       if (!put.ok) throw new ApiError(put.status, "upload failed");
-      await api(`/api/intakes/${intakeId}/documents/${u.documentId}/confirm`, { method: "POST" });
+      if (intakeId) await api(`/api/intakes/${intakeId}/documents/${u.documentId}/confirm`, { method: "POST" });
     } catch {
       failed.push(u.filename);
     }
@@ -157,7 +185,10 @@ export function IntakeFormFields({
   onAnswer,
   files,
   onFiles,
+  signatures,
+  onSignature,
   core,
+  signer = "participant",
   disabled,
 }: {
   items: IntakeItem[];
@@ -165,7 +196,12 @@ export function IntakeFormFields({
   onAnswer: (stableId: string, value: AnswerValue | null) => void;
   files: IntakeFiles;
   onFiles: (stableId: string, files: File[]) => void;
+  signatures: IntakeSignatures;
+  onSignature: (stableId: string, value: IntakeSignature | null) => void;
   core: IntakeCoreValues;
+  // Staff with the participant, or the participant on their own (the
+  // kiosk or a link): only the wording differs.
+  signer?: "participant" | "self";
   disabled?: boolean;
 }) {
   const visible = visibleIntakeItems(items, answers, core);
@@ -214,6 +250,9 @@ export function IntakeFormFields({
                     item={item}
                     value={answers[item.stableId]}
                     onChange={(v) => onAnswer(item.stableId, v)}
+                    signature={signatures[item.stableId]}
+                    onSignature={(v) => onSignature(item.stableId, v)}
+                    signer={signer}
                     disabled={disabled}
                   />
                 );
@@ -301,11 +340,17 @@ function ConsentField({
   item,
   value,
   onChange,
+  signature,
+  onSignature,
+  signer,
   disabled,
 }: {
   item: IntakeItem;
   value: AnswerValue | undefined;
   onChange: (value: AnswerValue | null) => void;
+  signature: IntakeSignature | undefined;
+  onSignature: (value: IntakeSignature | null) => void;
+  signer: "participant" | "self";
   disabled?: boolean;
 }) {
   const id = `consent-${item.stableId}`;
@@ -331,11 +376,31 @@ function ConsentField({
         {CONSENT_ANSWER_OPTIONS.map((o) => (
           <label key={o.value} className="flex items-center gap-2 text-sm">
             <input type="radio" name={id} disabled={disabled} checked={value === o.value} onChange={() => onChange(o.value)} />
-            {o.value === "agreed" ? "The participant agrees" : "The participant declines"}
+            {signer === "self"
+              ? o.value === "agreed"
+                ? "I agree"
+                : "I don't agree"
+              : o.value === "agreed"
+                ? "The participant agrees"
+                : "The participant declines"}
           </label>
         ))}
       </div>
-      {item.required && value === "declined" && <p className="text-xs text-state-alert">This consent is needed for admission.</p>}
+      {item.required && value === "declined" && (
+        <p className="text-xs text-state-alert">
+          {signer === "self" ? "This one is needed to take part. Ask a staff member if you have questions." : "This consent is needed for admission."}
+        </p>
+      )}
+      {value === "agreed" && item.signature !== "none" && (
+        <SignatureField
+          itemId={item.stableId}
+          option={item.signature}
+          value={signature}
+          onChange={onSignature}
+          signer={signer}
+          disabled={disabled}
+        />
+      )}
     </div>
   );
 }

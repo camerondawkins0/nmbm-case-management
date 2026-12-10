@@ -8,12 +8,19 @@ import {
   intakeForms,
   intakeItems,
   intakes,
+  intakeSignatures,
   users,
 } from "@nmbm/db";
-import { and, asc, desc, eq, max, ne } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, max, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   addDays,
+  ageOn,
   CONSENT_VALID_DAYS,
+  foldCoreRules,
+  intakeAnswerProblem,
+  isAnswerable,
+  PNG_DATA_URL_PREFIX,
   DOCUMENT_MAX_BYTES,
   intakePublishProblems,
   intakeSubmissionProblems,
@@ -101,6 +108,7 @@ async function itemsFor(db: Db, versionId: string): Promise<IntakeItem[]> {
     options: r.options,
     showIf: (r.showIf as IntakeItem["showIf"]) ?? null,
     consentType: r.consentType,
+    signature: r.signature as IntakeItem["signature"],
   }));
 }
 
@@ -199,6 +207,7 @@ async function writeItems(tx: Db, versionId: string, items: IntakeItemInput[]) {
           : [],
       showIf: item.showIf ?? null,
       consentType: item.kind === "consent" ? item.consentType! : null,
+      signature: item.kind === "consent" ? item.signature : "none",
     })),
   );
 }
@@ -347,6 +356,13 @@ export async function formsInUse(db: Db) {
  * Filling one in.
  * ------------------------------------------------------------------ */
 
+export type PreparedSignature = {
+  itemId: string;
+  kind: "typed" | "drawn";
+  typedName: string | null;
+  image: Buffer | null;
+};
+
 export type PreparedIntake = {
   formName: string;
   versionId: string;
@@ -354,12 +370,36 @@ export type PreparedIntake = {
   items: IntakeItem[];
   answers: Answers;
   documents: IntakeFormSubmission["documents"];
+  signatures: PreparedSignature[];
 };
 
-// Checked before anything is written: the version, then every answer and
-// file against it. Called outside the admission's transaction so a
-// refusal costs nothing.
-export async function prepare(db: Db, submission: IntakeFormSubmission, core: IntakeCoreValues): Promise<PreparedIntake> {
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+// The schema checked the data URL's shape and size; the bytes have to
+// be a PNG too, or the record would show a broken image as somebody's
+// signature.
+function signatureBytes(dataUrl: string): Buffer {
+  const bytes = Buffer.from(dataUrl.slice(PNG_DATA_URL_PREFIX.length), "base64");
+  if (bytes.length < PNG_MAGIC.length || !bytes.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) {
+    throw unprocessable("A drawn signature didn't come through as an image. Clear it and sign again.");
+  }
+  return bytes;
+}
+
+// Checked before anything is written: the version, then every answer,
+// file and signature against it. Called outside the admission's
+// transaction so a refusal costs nothing.
+//
+// `pinned` is the version an intake under way was opened on. The
+// participant (or whoever finishes it) answers the wording they were
+// given, even if NMBM have published a newer version or retired the
+// form since: what they agreed to is what gets filed.
+export async function prepare(
+  db: Db,
+  submission: IntakeFormSubmission,
+  core: IntakeCoreValues,
+  pinned?: string,
+): Promise<PreparedIntake> {
   const [version] = await db
     .select({
       id: intakeFormVersions.id,
@@ -372,21 +412,27 @@ export async function prepare(db: Db, submission: IntakeFormSubmission, core: In
     .from(intakeFormVersions)
     .innerJoin(intakeForms, eq(intakeForms.id, intakeFormVersions.formId))
     .where(eq(intakeFormVersions.id, submission.versionId));
-  if (!version || version.status !== "published") throw unprocessable("That intake form version isn't in use");
-  if (!version.active) throw conflict("That intake form has been retired");
-  // Published while somebody was mid-intake: say so, rather than file
-  // their answers against wording the form no longer uses. The page
-  // reloads the new version and keeps every answer that carries over.
-  const current = await currentVersion(db, version.formId);
-  if (current && current.id !== version.id) {
-    throw new AppError(
-      409,
-      "intake_version_changed",
-      "The intake form was updated while you were filling it in. It has been reloaded: check the answers and send it again.",
-    );
+  if (pinned) {
+    if (!version || version.id !== pinned) {
+      throw new AppError(409, "intake_version_changed", "This intake was started on a different version of the form. Reload it and try again.");
+    }
+  } else {
+    if (!version || version.status !== "published") throw unprocessable("That intake form version isn't in use");
+    if (!version.active) throw conflict("That intake form has been retired");
+    // Published while somebody was mid-intake: say so, rather than file
+    // their answers against wording the form no longer uses. The page
+    // reloads the new version and keeps every answer that carries over.
+    const current = await currentVersion(db, version.formId);
+    if (current && current.id !== version.id) {
+      throw new AppError(
+        409,
+        "intake_version_changed",
+        "The intake form was updated while you were filling it in. It has been reloaded: check the answers and send it again.",
+      );
+    }
   }
   const items = await itemsFor(db, version.id);
-  const { problems, answers } = intakeSubmissionProblems(items, submission, core);
+  const { problems, answers, signatures } = intakeSubmissionProblems(items, submission, core);
   if (problems.length > 0) throw unprocessable(`The intake form isn't complete: ${problems.join("; ")}`);
   return {
     formName: version.formName,
@@ -395,30 +441,31 @@ export async function prepare(db: Db, submission: IntakeFormSubmission, core: In
     items,
     answers,
     documents: submission.documents,
+    signatures: signatures.map((s) => ({
+      itemId: s.itemId,
+      kind: s.kind,
+      typedName: s.kind === "typed" ? s.typedName! : null,
+      image: s.kind === "drawn" ? signatureBytes(s.image!) : null,
+    })),
   };
 }
 
-// Written inside the transaction that opens the stay (or, on a record
-// admitted without one, on its own): the intake, a consent for each one
-// agreed to, and a waiting document for each file. Returns the documents
-// so the caller can hand out upload links once the transaction commits.
-export async function record(
-  tx: Db,
-  prepared: PreparedIntake,
-  target: { participantId: string; episodeId: string; episodeStartDate: string },
-  actorId: string,
-) {
-  const [intake] = await tx
-    .insert(intakes)
-    .values({
-      participantId: target.participantId,
-      episodeId: target.episodeId,
-      versionId: prepared.versionId,
-      answers: prepared.answers,
-      recordedById: actorId,
-    })
-    .returning();
+type Target = { participantId: string; episodeId: string; episodeStartDate: string };
 
+// What finishing an intake files on the record: a consent for each one
+// agreed to, its signature, and a waiting document for each file.
+// `actorId` is null when the participant finished it themselves: the
+// consents and files then name no staff member, as a 'self' form's
+// answers don't. Returns the documents so the caller can hand out
+// upload links once the transaction commits.
+async function fileContents(
+  tx: Db,
+  intakeId: string,
+  prepared: PreparedIntake,
+  target: Target,
+  actorId: string | null,
+  how: string,
+) {
   // Agreeing on the intake is signing the form: the consent is on the
   // record from today, expiring a year from enrollment like any other
   // (M16), and points back at the intake for the words agreed to.
@@ -434,10 +481,13 @@ export async function record(
         signedDate: todayInOrg(),
         expiresDate: addDays(target.episodeStartDate, CONSENT_VALID_DAYS),
         recordedById: actorId,
-        intakeId: intake.id,
+        intakeId,
         intakeItemId: item.stableId,
       })),
     );
+  }
+  if (prepared.signatures.length > 0) {
+    await tx.insert(intakeSignatures).values(prepared.signatures.map((s) => ({ intakeId, ...s })));
   }
 
   const titles = new Map(prepared.items.map((i) => [i.stableId, i.title]));
@@ -455,7 +505,7 @@ export async function record(
               contentType: d.contentType,
               sizeBytes: d.sizeBytes,
               uploadedById: actorId,
-              intakeId: intake.id,
+              intakeId,
               intakeItemId: d.itemId,
             })),
           )
@@ -476,10 +526,86 @@ export async function record(
     // The form's own words and counts only: the answers are the
     // participant's, and the audit log isn't where they're read.
     detail:
-      `${prepared.formName} v${prepared.versionNumber}: ${Object.keys(prepared.answers).length} answers, ` +
-      `${agreed.length} consents agreed, ${declined} declined, ${pending.length} files to upload`,
+      `${prepared.formName} v${prepared.versionNumber} ${how}: ${Object.keys(prepared.answers).length} answers, ` +
+      `${agreed.length} consents agreed, ${declined} declined, ${prepared.signatures.length} signatures, ` +
+      `${pending.length} files to upload`,
   });
-  return { intakeId: intake.id, pending };
+  return { intakeId, pending };
+}
+
+// Filled in with staff at admission: written inside the transaction that
+// opens the stay, finished from the start.
+export async function record(tx: Db, prepared: PreparedIntake, target: Target, actorId: string) {
+  const now = new Date();
+  const [intake] = await tx
+    .insert(intakes)
+    .values({
+      participantId: target.participantId,
+      episodeId: target.episodeId,
+      versionId: prepared.versionId,
+      answers: prepared.answers,
+      startedById: actorId,
+      recordedById: actorId,
+      completedAt: now,
+      mode: "staff",
+    })
+    .returning();
+  return fileContents(tx, intake.id, prepared, target, actorId, "with staff");
+}
+
+// Opening one to be finished later: handed to the participant on the
+// kiosk or a link, or, at readmission, for staff to fill in on the
+// record. Pinned to the form's current version now. Inside the
+// transaction that opens the stay, so a stay never exists without one.
+export async function open(tx: Db, formId: string, mode: "staff" | "self", target: Target, actorId: string) {
+  const [form] = await tx.select().from(intakeForms).where(eq(intakeForms.id, formId));
+  const version = form?.active ? await currentVersion(tx, formId) : undefined;
+  if (!form || !version) throw unprocessable("That intake form isn't in use");
+  const [intake] = await tx
+    .insert(intakes)
+    .values({
+      participantId: target.participantId,
+      episodeId: target.episodeId,
+      versionId: version.id,
+      startedById: actorId,
+      mode,
+    })
+    .returning();
+  await writeAudit(tx, {
+    actorUserId: actorId,
+    action: "intake.opened",
+    entityType: "participant",
+    entityId: target.participantId,
+    detail: `${form.name} v${version.versionNumber}, ${mode === "self" ? "for the participant to fill in" : "for staff to fill in"}`,
+  });
+  return intake;
+}
+
+// Finishing one that was under way. Conditional on still being under
+// way, so the participant submitting on the tablet and a worker
+// finishing it at the desk at the same moment file it once, not twice.
+export async function completePending(
+  tx: Db,
+  intakeId: string,
+  prepared: PreparedIntake,
+  actorId: string | null,
+  how: string,
+) {
+  const [done] = await tx
+    .update(intakes)
+    .set({ answers: prepared.answers, completedAt: new Date(), recordedById: actorId })
+    .where(and(eq(intakes.id, intakeId), isNull(intakes.completedAt)))
+    .returning();
+  if (!done) throw conflict("This intake has already been finished");
+  const [episode] = await tx.select().from(episodes).where(eq(episodes.id, done.episodeId));
+  return fileContents(
+    tx,
+    intakeId,
+    prepared,
+    { participantId: done.participantId, episodeId: done.episodeId, episodeStartDate: episode.startDate },
+    actorId,
+    how,
+  );
 }
 
 // After the commit: a signed link per waiting file. Signing can reach
@@ -498,6 +624,20 @@ export async function uploadLinks(
   );
 }
 
+// Whether admission and readmission have to come with an intake: yes,
+// whenever NMBM have an intake form in use (Cameron, 2026-12-09: "An
+// intake is always necessary"). Before the first one is published
+// there's nothing to fill in, and admission works as it did.
+export async function intakeRequired(db: Db) {
+  const [row] = await db
+    .select({ id: intakeFormVersions.id })
+    .from(intakeFormVersions)
+    .innerJoin(intakeForms, eq(intakeForms.id, intakeFormVersions.formId))
+    .where(and(eq(intakeForms.active, true), eq(intakeFormVersions.status, "published")))
+    .limit(1);
+  return Boolean(row);
+}
+
 // What a rule can follow on a record that already exists: the health
 // plan, and the age on the open stay's enrollment date.
 export async function participantCore(db: Db, participantId: string) {
@@ -510,18 +650,58 @@ export async function participantCore(db: Db, participantId: string) {
   return row;
 }
 
-// An intake for a stay that was admitted without one: readmission, a
-// record from before the intake form, a paper intake typed up later.
-export async function recordOnRecord(db: Db, participantId: string, prepared: PreparedIntake, actorId: string) {
+// The same, for one intake: its own stay's enrollment date, so an
+// intake finished after the stay has moved on still follows the rules
+// as they stood when it was opened.
+export async function coreForIntake(db: Db, intake: { participantId: string; episodeId: string }): Promise<IntakeCoreValues> {
+  const [row] = await db
+    .select({ payer: participants.payer, dateOfBirth: participants.dateOfBirth, startDate: episodes.startDate })
+    .from(participants)
+    .innerJoin(episodes, eq(episodes.id, intake.episodeId))
+    .where(eq(participants.id, intake.participantId));
+  return { payer: row.payer, age: ageOn(row.dateOfBirth, row.startDate) };
+}
+
+// The open stay and its intake, if it has one yet: what the record's
+// "complete the intake" page fills in.
+export async function openStayIntake(db: Db, participantId: string): Promise<{
+  episode: typeof episodes.$inferSelect | null;
+  intake: typeof intakes.$inferSelect | null;
+}> {
   const [episode] = await db
     .select()
     .from(episodes)
     .where(and(eq(episodes.participantId, participantId), eq(episodes.status, "open")));
-  if (!episode) throw conflict("This record is closed — an intake is filed against an open stay");
+  if (!episode) return { episode: null, intake: null };
+  const [intake] = await db.select().from(intakes).where(eq(intakes.episodeId, episode.id));
+  return { episode, intake: intake ?? null };
+}
+
+// Staff finishing an intake on the record: one opened for them at
+// readmission, one the participant didn't finish on the kiosk or link
+// (their answers so far come with it, and their code or link stops
+// working), or a stay from before the intake form that never had one.
+export async function recordOnRecord(
+  db: Db,
+  participantId: string,
+  prepared: PreparedIntake,
+  actorId: string,
+  ending: (tx: Db, intakeId: string) => Promise<unknown>,
+) {
+  const stay = await openStayIntake(db, participantId);
+  const { intake } = stay;
+  if (!stay.episode) throw conflict("This record is closed — an intake is filed against an open stay");
+  const episode = stay.episode;
+  if (intake?.completedAt) throw conflict("This stay already has an intake form");
   try {
-    return await db.transaction(async (raw) =>
-      record(raw as unknown as Db, prepared, { participantId, episodeId: episode.id, episodeStartDate: episode.startDate }, actorId),
-    );
+    return await db.transaction(async (raw) => {
+      const tx = raw as unknown as Db;
+      if (intake) {
+        await ending(tx, intake.id);
+        return completePending(tx, intake.id, prepared, actorId, "with staff");
+      }
+      return record(tx, prepared, { participantId, episodeId: episode.id, episodeStartDate: episode.startDate }, actorId);
+    });
   } catch (e) {
     if ((e as { code?: string; constraint?: string }).code === "23505") {
       throw conflict("This stay already has an intake form");
@@ -531,23 +711,139 @@ export async function recordOnRecord(db: Db, participantId: string, prepared: Pr
 }
 
 /* ------------------------------------------------------------------ *
+ * The participant's side: the kiosk and the link (modules/assessments
+ * kiosk.ts and links.ts) decide who is asking, then call these with the
+ * one intake their code or link names.
+ * ------------------------------------------------------------------ */
+
+// The form as the participant sees it: the items with every rule on the
+// health plan or age already decided (foldCoreRules), and their answers
+// so far. Nothing else about them or their record.
+export async function participantForm(db: Db, intake: typeof intakes.$inferSelect) {
+  const version = await getVersion(db, intake.versionId);
+  const items = foldCoreRules(version.items, await coreForIntake(db, intake));
+  return {
+    kind: "intake" as const,
+    formName: version.formName,
+    items: items.map((i) => ({
+      stableId: i.stableId,
+      sortOrder: i.sortOrder,
+      kind: i.kind,
+      questionType: i.questionType ?? null,
+      title: i.title,
+      body: i.body ?? null,
+      required: i.required,
+      options: i.options,
+      showIf: i.showIf ?? null,
+      signature: i.signature,
+    })),
+    answers: intake.answers,
+  };
+}
+
+// Answers as the participant goes, so stopping partway keeps them.
+// Merged in the database, as the forms' are.
+export async function participantSave(db: Db, intake: typeof intakes.$inferSelect, patch: Record<string, unknown>) {
+  const items = await itemsFor(db, intake.versionId);
+  const byId = new Map(items.map((i) => [i.stableId, i]));
+  const set: Answers = {};
+  const cleared: string[] = [];
+  for (const [id, value] of Object.entries(patch)) {
+    const item = byId.get(id);
+    if (!item || !isAnswerable(item)) throw unprocessable("An answer was sent for something this intake form doesn't ask");
+    if (value === null) {
+      cleared.push(id);
+      continue;
+    }
+    const problem = intakeAnswerProblem(item, value as Answers[string]);
+    if (problem) throw unprocessable(`"${item.title.slice(0, 60)}" ${problem}`);
+    set[id] = value as Answers[string];
+  }
+  const [updated] = await db
+    .update(intakes)
+    .set({
+      answers: sql`(${intakes.answers} || ${JSON.stringify(set)}::jsonb)
+        - array(select jsonb_array_elements_text(${JSON.stringify(cleared)}::jsonb))`,
+    })
+    .where(and(eq(intakes.id, intake.id), isNull(intakes.completedAt)))
+    .returning();
+  if (!updated) throw conflict("This intake has already been finished");
+  return { answers: updated.answers };
+}
+
+// Finishing on the kiosk or link: the saved answers with the files and
+// signatures sent now, checked as staff's would be, then filed with no
+// staff member named. Returns upload links; the files follow.
+export async function participantSubmit(
+  db: Db,
+  storage: StorageProvider,
+  intake: typeof intakes.$inferSelect,
+  body: { documents: IntakeFormSubmission["documents"]; signatures: IntakeFormSubmission["signatures"] },
+  how: string,
+) {
+  const prepared = await prepare(
+    db,
+    { versionId: intake.versionId, answers: intake.answers, documents: body.documents, signatures: body.signatures },
+    await coreForIntake(db, intake),
+    intake.versionId,
+  );
+  const { pending } = await db.transaction(async (raw) =>
+    completePending(raw as unknown as Db, intake.id, prepared, null, how),
+  );
+  return { uploads: await uploadLinks(storage, pending) };
+}
+
+// The participant's files are in storage: the server checks each before
+// the record shows it, as for staff uploads. A file that never arrived
+// stays waiting, and the record says so.
+export async function participantFinishUploads(db: Db, storage: StorageProvider, intakeId: string) {
+  const waiting = await db
+    .select()
+    .from(documents)
+    .where(and(eq(documents.intakeId, intakeId), eq(documents.status, "pending"), isNull(documents.uploadedById)));
+  let received = 0;
+  for (const doc of waiting) {
+    const stored = await storage.stat(doc.storageKey);
+    if (!stored || stored.size > DOCUMENT_MAX_BYTES) continue;
+    await db
+      .update(documents)
+      .set({ status: "uploaded", uploadedAt: new Date(), sizeBytes: stored.size })
+      .where(and(eq(documents.id, doc.id), eq(documents.status, "pending")));
+    await writeAudit(db, {
+      actorUserId: null,
+      action: "document.uploaded",
+      entityType: "participant",
+      entityId: doc.participantId,
+      detail: `${doc.description} (${doc.contentType}, ${stored.size} bytes), by the participant on their intake`,
+    });
+    received++;
+  }
+  return { received, missing: waiting.length - received };
+}
+
+/* ------------------------------------------------------------------ *
  * Reading them back.
  * ------------------------------------------------------------------ */
 
 export async function listForParticipant(db: Db, participantId: string) {
+  const recorder = alias(users, "recorder");
   return db
     .select({
       id: intakes.id,
       episodeId: intakes.episodeId,
       formName: intakeForms.name,
       versionNumber: intakeFormVersions.versionNumber,
+      mode: intakes.mode,
       recordedAt: intakes.recordedAt,
-      recordedByName: users.displayName,
+      completedAt: intakes.completedAt,
+      recordedByName: recorder.displayName,
+      startedByName: users.displayName,
     })
     .from(intakes)
     .innerJoin(intakeFormVersions, eq(intakeFormVersions.id, intakes.versionId))
     .innerJoin(intakeForms, eq(intakeForms.id, intakeFormVersions.formId))
-    .innerJoin(users, eq(users.id, intakes.recordedById))
+    .innerJoin(users, eq(users.id, intakes.startedById))
+    .leftJoin(recorder, eq(recorder.id, intakes.recordedById))
     .where(eq(intakes.participantId, participantId))
     .orderBy(desc(intakes.recordedAt));
 }
@@ -559,11 +855,15 @@ export async function findIntake(db: Db, id: string) {
 }
 
 // One intake as it was filled in: the version's items, the answers, the
-// consents it recorded (with their status now, derived) and the files.
+// consents it recorded (with their status now, derived), the signatures
+// and the files.
 export async function getIntake(db: Db, id: string) {
   const intake = await findIntake(db, id);
   const version = await getVersion(db, intake.versionId);
-  const [recorder] = await db.select({ name: users.displayName }).from(users).where(eq(users.id, intake.recordedById));
+  const [recorder] = intake.recordedById
+    ? await db.select({ name: users.displayName }).from(users).where(eq(users.id, intake.recordedById))
+    : [];
+  const [starter] = await db.select({ name: users.displayName }).from(users).where(eq(users.id, intake.startedById));
   const consentRows = await db
     .select({
       id: consents.id,
@@ -577,6 +877,7 @@ export async function getIntake(db: Db, id: string) {
     })
     .from(consents)
     .where(eq(consents.intakeId, id));
+  const signatureRows = await db.select().from(intakeSignatures).where(eq(intakeSignatures.intakeId, id));
   const docRows = await db
     .select({
       id: documents.id,
@@ -595,8 +896,12 @@ export async function getIntake(db: Db, id: string) {
     id: intake.id,
     participantId: intake.participantId,
     episodeId: intake.episodeId,
+    versionId: intake.versionId,
+    mode: intake.mode,
     recordedAt: intake.recordedAt,
+    completedAt: intake.completedAt,
     recordedByName: recorder?.name ?? null,
+    startedByName: starter?.name ?? null,
     formName: version.formName,
     versionNumber: version.versionNumber,
     items: version.items,
@@ -605,6 +910,13 @@ export async function getIntake(db: Db, id: string) {
       ...c,
       revokedAt,
       status: effectiveStatus({ revokedAt, expiresDate: c.expiresDate }),
+    })),
+    signatures: signatureRows.map((s) => ({
+      itemId: s.itemId,
+      kind: s.kind,
+      typedName: s.typedName,
+      image: s.image ? `${PNG_DATA_URL_PREFIX}${s.image.toString("base64")}` : null,
+      signedAt: s.signedAt,
     })),
     documents: docRows,
   };

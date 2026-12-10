@@ -152,7 +152,7 @@ export function AssessmentsSection({
             {a.voidReason && <p className="mt-1 text-xs text-state-alert">Voided: {a.voidReason}</p>}
             {a.link && a.status === "in_progress" && (
               <LinkStatus
-                assessmentId={a.id}
+                path={`/api/assessments/${a.id}`}
                 link={a.link}
                 canManage={writable && record.episodeStatus === "open"}
                 onIssued={(link) => {
@@ -165,7 +165,7 @@ export function AssessmentsSection({
             )}
             {a.mode === "self" && a.status === "in_progress" && (
               <KioskStatusLine
-                assessmentId={a.id}
+                path={`/api/assessments/${a.id}`}
                 kiosk={a.kiosk}
                 hasLink={a.link !== null}
                 canManage={writable && record.episodeStatus === "open"}

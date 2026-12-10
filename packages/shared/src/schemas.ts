@@ -11,7 +11,7 @@ import {
   FEEDBACK_STATUSES,
 } from "./enums.js";
 import { participantDetailsSchema } from "./participant-details.js";
-import { intakeFormSubmissionSchema } from "./intake-forms.js";
+import { intakeFormSubmissionSchema, intakeHandoffSchema, readmissionIntakeSchema } from "./intake-forms.js";
 
 export const participantCreateSchema = z.object({
   firstName: z.string().min(1),
@@ -44,10 +44,13 @@ export const intakeSchema = participantDetailsSchema.extend({
   // admitted and linked in the same transaction as the admission.
   incomingReferralId: z.string().uuid().optional(),
   // The intake form NMBM built in Settings, filled in beside the fields
-  // above: its version, the answers and the files to upload. Left out
-  // when no intake form is in use, and by readmission and the tests'
-  // fixtures, which admit with the fields above alone.
+  // above: its version, the answers, the files to upload and the
+  // signatures. Or, instead, handed to the participant on the kiosk or a
+  // link. One or the other is required whenever an intake form is in
+  // use (the server checks); left out only when none is, as the tests'
+  // fixtures do.
   intakeForm: intakeFormSubmissionSchema.optional(),
+  intakeHandoff: intakeHandoffSchema.optional(),
 });
 export type Intake = z.infer<typeof intakeSchema>;
 
@@ -95,6 +98,9 @@ export const episodeCreateSchema = z.object({
   // settled in the same transaction. Done here rather than afterward,
   // because once the record is active again intake can't see it.
   incomingReferralId: z.string().uuid().optional(),
+  // The new stay's intake form and who fills it in. Required whenever an
+  // intake form is in use, as at admission.
+  intake: readmissionIntakeSchema.optional(),
 });
 export type EpisodeCreate = z.infer<typeof episodeCreateSchema>;
 

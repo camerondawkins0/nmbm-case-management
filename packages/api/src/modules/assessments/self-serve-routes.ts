@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Db } from "@nmbm/db";
-import { saveAnswersSchema, unlockSchema } from "@nmbm/shared";
+import { participantIntakeSubmitSchema, saveAnswersSchema, unlockSchema } from "@nmbm/shared";
+import type { StorageProvider } from "../../lib/storage.js";
 import * as links from "./links.js";
 
 // The participant's own form (M13). No staff session is involved: the
@@ -9,8 +10,8 @@ import * as links from "./links.js";
 // PUBLIC_BY_DESIGN, and each checks both itself.
 const COOKIE = "nmbm_form";
 
-export default async function selfServeRoutes(fastify: FastifyInstance, opts: { db: Db }) {
-  const { db } = opts;
+export default async function selfServeRoutes(fastify: FastifyInstance, opts: { db: Db; storage: StorageProvider }) {
+  const { db, storage } = opts;
   const cookiePath = (token: string) => `/api/self-serve/${token}`;
   const access = (request: { cookies: Record<string, string | undefined> }) => request.cookies[COOKIE];
 
@@ -42,6 +43,20 @@ export default async function selfServeRoutes(fastify: FastifyInstance, opts: { 
 
   fastify.post<{ Params: { token: string } }>("/api/self-serve/:token/submit", async (request, reply) => {
     const result = await links.participantSubmit(db, request.params.token, access(request));
+    reply.clearCookie(COOKIE, { path: cookiePath(request.params.token) });
+    return result;
+  });
+
+  // An intake from a link: submitting files it and hands back upload
+  // links, keeping the cookie; finishing checks the files in and spends
+  // the link.
+  fastify.post<{ Params: { token: string } }>("/api/self-serve/:token/intake/submit", async (request) => {
+    const body = participantIntakeSubmitSchema.parse(request.body);
+    return links.participantSubmitIntake(db, storage, request.params.token, access(request), body);
+  });
+
+  fastify.post<{ Params: { token: string } }>("/api/self-serve/:token/intake/finish", async (request, reply) => {
+    const result = await links.participantFinishIntake(db, storage, request.params.token, access(request));
     reply.clearCookie(COOKIE, { path: cookiePath(request.params.token) });
     return result;
   });

@@ -5,6 +5,8 @@ import {
   CONSENT_ANSWER_OPTIONS,
   CONSENT_TYPES,
   CONSENT_TYPE_LABELS,
+  INTAKE_SIGNATURE_LABELS,
+  INTAKE_SIGNATURE_OPTIONS,
   INTAKE_CORE_FIELD_INFO,
   PAYERS,
   PAYER_LABELS,
@@ -24,7 +26,12 @@ import type { IntakeFormDetail, IntakeItem, IntakeVersion } from "../../lib/type
 import { Breadcrumbs } from "../../components/breadcrumbs.js";
 import { PageLoading } from "../../components/page-loading.js";
 import { Pill } from "../../components/flags.js";
-import { IntakeFormFields, IntakeText, type IntakeFiles } from "../../components/intake-form-fields.js";
+import {
+  IntakeFormFields,
+  IntakeText,
+  type IntakeFiles,
+  type IntakeSignatures,
+} from "../../components/intake-form-fields.js";
 
 const inputClass = "nmbm-control";
 const newValue = () => crypto.randomUUID().slice(0, 8);
@@ -57,6 +64,9 @@ function blank(kind: IntakeItemKind): IntakeItem {
     options: [],
     showIf: null,
     consentType: kind === "consent" ? "general_services" : null,
+    // A new consent asks for a signature, typed or drawn: what a paper
+    // consent did. "No signature" is a choice the builder makes.
+    signature: kind === "consent" ? "either" : "none",
   };
 }
 
@@ -118,6 +128,7 @@ export default function IntakeBuilderPage() {
   // health plan or age can be tried. Nothing in the preview is saved.
   const [previewAnswers, setPreviewAnswers] = useState<Answers>({});
   const [previewFiles, setPreviewFiles] = useState<IntakeFiles>({});
+  const [previewSignatures, setPreviewSignatures] = useState<IntakeSignatures>({});
   const [previewPayer, setPreviewPayer] = useState("");
   const [previewAge, setPreviewAge] = useState("30");
   // On a narrow screen there's no room beside the editor: the preview
@@ -235,6 +246,15 @@ export default function IntakeBuilderPage() {
         }
         files={previewFiles}
         onFiles={(sid, list) => setPreviewFiles((f) => ({ ...f, [sid]: list }))}
+        signatures={previewSignatures}
+        onSignature={(sid, v) =>
+          setPreviewSignatures((all) => {
+            const next = { ...all };
+            if (v === null) delete next[sid];
+            else next[sid] = v;
+            return next;
+          })
+        }
         core={core}
       />
     </div>
@@ -450,7 +470,9 @@ function ItemSummary({ item, targets }: { item: IntakeItem; targets: Target[] })
         </p>
       )}
       {item.kind === "consent" && item.consentType && (
-        <p className="text-xs text-ds-muted">{CONSENT_TYPE_LABELS[item.consentType]}</p>
+        <p className="text-xs text-ds-muted">
+          {CONSENT_TYPE_LABELS[item.consentType]} · {INTAKE_SIGNATURE_LABELS[item.signature]}
+        </p>
       )}
       {(item.kind === "consent" || item.kind === "info") && item.body && (
         <details className="text-xs text-ds-secondary">
@@ -558,6 +580,26 @@ function ItemEditor({
           <span className="text-xs text-ds-muted">
             Agreeing records this consent on the client's record, expiring a year after enrollment. A release of information is
             what lets staff refer them out.
+          </span>
+        </label>
+      )}
+
+      {item.kind === "consent" && (
+        <label className="flex flex-col gap-1 text-sm">
+          Signature
+          <select
+            value={item.signature}
+            onChange={(e) => onChange({ signature: e.target.value as IntakeItem["signature"] })}
+            className={inputClass}
+          >
+            {INTAKE_SIGNATURE_OPTIONS.map((o) => (
+              <option key={o} value={o}>
+                {INTAKE_SIGNATURE_LABELS[o]}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-ds-muted">
+            Asked for once they agree. Typed is their full name; drawn is signed on the screen with a finger, stylus or mouse.
           </span>
         </label>
       )}

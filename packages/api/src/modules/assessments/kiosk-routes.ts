@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Db } from "@nmbm/db";
-import { kioskStartSchema, saveAnswersSchema } from "@nmbm/shared";
+import { kioskStartSchema, participantIntakeSubmitSchema, saveAnswersSchema } from "@nmbm/shared";
+import type { StorageProvider } from "../../lib/storage.js";
 import { writeAudit } from "../../plugins/audit.js";
 import * as kiosk from "./kiosk.js";
 
@@ -10,8 +11,8 @@ import * as kiosk from "./kiosk.js";
 const COOKIE = "nmbm_kiosk";
 const PATH = "/api/kiosk";
 
-export default async function kioskRoutes(fastify: FastifyInstance, opts: { db: Db }) {
-  const { db } = opts;
+export default async function kioskRoutes(fastify: FastifyInstance, opts: { db: Db; storage: StorageProvider }) {
+  const { db, storage } = opts;
   const access = (request: { cookies: Record<string, string | undefined> }) => request.cookies[COOKIE];
   const clear = (reply: FastifyReply) => reply.clearCookie(COOKIE, { path: PATH });
 
@@ -51,6 +52,19 @@ export default async function kioskRoutes(fastify: FastifyInstance, opts: { db: 
 
   fastify.post("/api/kiosk/submit", async (request, reply) => {
     const result = await kiosk.submit(db, access(request));
+    clear(reply);
+    return result;
+  });
+
+  // An intake on the kiosk: submitting files it and hands back upload
+  // links, keeping the cookie; finishing checks the files in and ends it.
+  fastify.post("/api/kiosk/intake/submit", async (request) => {
+    const body = participantIntakeSubmitSchema.parse(request.body);
+    return kiosk.submitIntake(db, storage, access(request), body);
+  });
+
+  fastify.post("/api/kiosk/intake/finish", async (request, reply) => {
+    const result = await kiosk.finishIntake(db, storage, access(request));
     clear(reply);
     return result;
   });

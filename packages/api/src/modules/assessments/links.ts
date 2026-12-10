@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 import type { Db } from "@nmbm/db";
-import { assessmentForms, assessmentFormVersions, assessmentLinks, assessments, episodes } from "@nmbm/db";
+import { assessmentForms, assessmentFormVersions, assessmentLinks, assessments, episodes, intakes } from "@nmbm/db";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   type Answers,
@@ -14,6 +14,8 @@ import { AppError, conflict } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { getSetting } from "../../lib/settings.js";
 import * as service from "./service.js";
+import * as intakeForms from "../intake-forms/service.js";
+import type { StorageProvider } from "../../lib/storage.js";
 
 const scrypt = promisify(crypto.scrypt) as (pw: string, salt: string, len: number) => Promise<Buffer>;
 
@@ -33,7 +35,13 @@ const gone = () => new AppError(404, "link_gone", GONE);
 const needsPasscode = () =>
   new AppError(401, "passcode_required", "Enter your passcode to carry on.");
 
-export type IssuedLink = { assessmentId: string; token: string; passcode: string; expiresAt: Date };
+export type IssuedLink = { token: string; passcode: string; expiresAt: Date };
+// A link opens a form or, since migration 0033, an intake: exactly one.
+type LinkTarget = { assessmentId: string } | { intakeId: string };
+const targetColumn = (target: LinkTarget) =>
+  "assessmentId" in target
+    ? eq(assessmentLinks.assessmentId, target.assessmentId)
+    : eq(assessmentLinks.intakeId, target.intakeId);
 
 /* ------------------------------------------------------------------ *
  * Staff side.
@@ -43,7 +51,7 @@ export type IssuedLink = { assessmentId: string; token: string; passcode: string
 // response. The case manager passes them on; the database keeps hashes,
 // so neither can be read back out of it later — a lost passcode means a
 // new link.
-async function issue(db: Db, assessmentId: string, actorId: string): Promise<IssuedLink> {
+async function issue(db: Db, target: LinkTarget, actorId: string): Promise<IssuedLink & LinkTarget> {
   const token = crypto.randomBytes(32).toString("base64url");
   const passcode = String(crypto.randomInt(0, 10 ** SELF_SERVE_PASSCODE_LENGTH)).padStart(
     SELF_SERVE_PASSCODE_LENGTH,
@@ -56,23 +64,23 @@ async function issue(db: Db, assessmentId: string, actorId: string): Promise<Iss
   await db
     .update(assessmentLinks)
     .set({ revokedAt: new Date(), revokedById: actorId, accessHash: null })
-    .where(and(eq(assessmentLinks.assessmentId, assessmentId), isNull(assessmentLinks.revokedAt)));
+    .where(and(targetColumn(target), isNull(assessmentLinks.revokedAt)));
   await db.insert(assessmentLinks).values({
-    assessmentId,
+    ...target,
     tokenHash: sha256(token),
     passcodeHash: (await scrypt(passcode, salt, 32)).toString("hex"),
     passcodeSalt: salt,
     createdById: actorId,
     expiresAt,
   });
-  return { assessmentId, token, passcode, expiresAt };
+  return { ...target, token, passcode, expiresAt };
 }
 
 export async function sendToParticipant(db: Db, participantId: string, formId: string, actorId: string) {
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
     const row = await service.start(tx, participantId, { formId, mode: "self" }, actorId);
-    const link = await issue(tx, row.id, actorId);
+    const link = await issue(tx, { assessmentId: row.id }, actorId);
     await writeAudit(tx, {
       actorUserId: actorId,
       action: "assessment.link_issued",
@@ -94,7 +102,7 @@ export async function reissue(db: Db, assessmentId: string, actorId: string) {
   if (episode?.status !== "open") throw conflict("The enrollment this form belongs to has closed");
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
-    const link = await issue(tx, assessmentId, actorId);
+    const link = await issue(tx, { assessmentId }, actorId);
     await writeAudit(tx, {
       actorUserId: actorId,
       action: "assessment.link_reissued",
@@ -106,20 +114,18 @@ export async function reissue(db: Db, assessmentId: string, actorId: string) {
   });
 }
 
-export async function revoke(db: Db, assessmentId: string, actorId: string) {
-  const row = await service.find(db, assessmentId);
+async function revokeOpen(db: Db, target: LinkTarget, actorId: string) {
   const revoked = await db
     .update(assessmentLinks)
     .set({ revokedAt: new Date(), revokedById: actorId, accessHash: null })
-    .where(
-      and(
-        eq(assessmentLinks.assessmentId, assessmentId),
-        isNull(assessmentLinks.revokedAt),
-        isNull(assessmentLinks.submittedAt),
-      ),
-    )
+    .where(and(targetColumn(target), isNull(assessmentLinks.revokedAt), isNull(assessmentLinks.submittedAt)))
     .returning({ id: assessmentLinks.id });
-  if (revoked.length === 0) throw conflict("There's no working link for this form");
+  return revoked.length;
+}
+
+export async function revoke(db: Db, assessmentId: string, actorId: string) {
+  const row = await service.find(db, assessmentId);
+  if ((await revokeOpen(db, { assessmentId }, actorId)) === 0) throw conflict("There's no working link for this form");
   await writeAudit(db, {
     actorUserId: actorId,
     action: "assessment.link_revoked",
@@ -135,16 +141,25 @@ export type LinkState = "live" | "locked" | "expired" | "revoked" | "submitted";
 // participant can still get in, and whether they have yet. Only the
 // newest link counts — older ones were replaced.
 export async function linkStates(db: Db, assessmentIds: string[]) {
+  return statesBy(db, "assessmentId", assessmentIds);
+}
+
+export async function intakeLinkStates(db: Db, intakeIds: string[]) {
+  return statesBy(db, "intakeId", intakeIds);
+}
+
+async function statesBy(db: Db, key: "assessmentId" | "intakeId", ids: string[]) {
   const result = new Map<string, { state: LinkState; expiresAt: Date; openedAt: Date | null }>();
-  if (assessmentIds.length === 0) return result;
+  if (ids.length === 0) return result;
   const rows = await db
     .select()
     .from(assessmentLinks)
-    .where(inArray(assessmentLinks.assessmentId, assessmentIds))
+    .where(inArray(assessmentLinks[key], ids))
     .orderBy(desc(assessmentLinks.createdAt));
   const now = Date.now();
   for (const link of rows) {
-    if (result.has(link.assessmentId)) continue;
+    const id = link[key]!;
+    if (result.has(id)) continue;
     const state: LinkState = link.submittedAt
       ? "submitted"
       : link.revokedAt
@@ -154,9 +169,58 @@ export async function linkStates(db: Db, assessmentIds: string[]) {
           : link.expiresAt.getTime() <= now
             ? "expired"
             : "live";
-    result.set(link.assessmentId, { state, expiresAt: link.expiresAt, openedAt: link.firstOpenedAt });
+    result.set(id, { state, expiresAt: link.expiresAt, openedAt: link.firstOpenedAt });
   }
   return result;
+}
+
+/* ------------------------------------------------------------------ *
+ * Staff side, for an intake.
+ * ------------------------------------------------------------------ */
+
+// Inside the admission or readmission that opened the intake.
+export async function issueForIntake(tx: Db, intakeId: string, participantId: string, actorId: string) {
+  const link = await issue(tx, { intakeId }, actorId);
+  await writeAudit(tx, {
+    actorUserId: actorId,
+    action: "intake.link_issued",
+    entityType: "participant",
+    entityId: participantId,
+    detail: `expires ${todayInOrg(link.expiresAt)}`,
+  });
+  return { token: link.token, passcode: link.passcode, expiresAt: link.expiresAt };
+}
+
+// A new link and passcode for an intake under way: lost passcode,
+// expired, locked, or one started on the kiosk they'd rather finish at
+// home. Answers so far stay.
+export async function reissueForIntake(db: Db, intakeId: string, actorId: string) {
+  const intake = await intakeForms.findIntake(db, intakeId);
+  if (intake.completedAt) throw conflict("This intake has already been finished");
+  const [episode] = await db.select().from(episodes).where(eq(episodes.id, intake.episodeId));
+  if (episode?.status !== "open") throw conflict("The enrollment this intake belongs to has closed");
+  return db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    if (intake.mode !== "self") await tx.update(intakes).set({ mode: "self" }).where(eq(intakes.id, intakeId));
+    return issueForIntake(tx, intakeId, intake.participantId, actorId);
+  });
+}
+
+export async function revokeForIntake(db: Db, intakeId: string, actorId: string) {
+  const intake = await intakeForms.findIntake(db, intakeId);
+  if ((await revokeOpen(db, { intakeId }, actorId)) === 0) throw conflict("There's no working link for this intake");
+  await writeAudit(db, {
+    actorUserId: actorId,
+    action: "intake.link_revoked",
+    entityType: "participant",
+    entityId: intake.participantId,
+  });
+  return { revoked: true };
+}
+
+// Staff finishing the intake themselves: the link stops working.
+export async function revokeIntakeQuietly(tx: Db, intakeId: string, actorId: string) {
+  return revokeOpen(tx, { intakeId }, actorId);
 }
 
 /* ------------------------------------------------------------------ *
@@ -167,29 +231,37 @@ export async function linkStates(db: Db, assessmentIds: string[]) {
 
 // A link that can still be used: not replaced, revoked, locked, spent
 // or expired, on a form that's still open in an enrollment that is.
-async function usableLink(db: Db, token: string) {
-  const [row] = await db
-    .select({ link: assessmentLinks, assessment: assessments, episodeStatus: episodes.status })
-    .from(assessmentLinks)
-    .innerJoin(assessments, eq(assessments.id, assessmentLinks.assessmentId))
-    .innerJoin(episodes, eq(episodes.id, assessments.episodeId))
-    .where(eq(assessmentLinks.tokenHash, sha256(token)));
-  if (
-    !row ||
-    row.link.revokedAt ||
-    row.link.lockedAt ||
-    row.link.submittedAt ||
-    row.link.expiresAt.getTime() <= Date.now() ||
-    row.assessment.status !== "in_progress" ||
-    row.episodeStatus !== "open"
-  ) {
+// `uploading`: the intake was just submitted through this link and its
+// files are on their way, the one thing a finished intake's link is
+// still good for.
+async function usableLink(db: Db, token: string, uploading = false) {
+  const [link] = await db.select().from(assessmentLinks).where(eq(assessmentLinks.tokenHash, sha256(token)));
+  if (!link || link.revokedAt || link.lockedAt || link.submittedAt || link.expiresAt.getTime() <= Date.now()) {
     throw gone();
   }
-  return row;
+  // Read through the link's own target column, so a link only ever
+  // reaches the one thing it names.
+  if (link.assessmentId) {
+    const [row] = await db
+      .select({ assessment: assessments, episodeStatus: episodes.status })
+      .from(assessments)
+      .innerJoin(episodes, eq(episodes.id, assessments.episodeId))
+      .where(eq(assessments.id, link.assessmentId));
+    if (!row || uploading || row.assessment.status !== "in_progress" || row.episodeStatus !== "open") throw gone();
+    return { link, assessment: row.assessment, intake: null, participantId: row.assessment.participantId };
+  }
+  const [row] = await db
+    .select({ intake: intakes, episodeStatus: episodes.status })
+    .from(intakes)
+    .innerJoin(episodes, eq(episodes.id, intakes.episodeId))
+    .where(eq(intakes.id, link.intakeId!));
+  const open = uploading ? row?.intake.completedAt != null : row?.intake.completedAt === null;
+  if (!row || !open || row.episodeStatus !== "open") throw gone();
+  return { link, assessment: null, intake: row.intake, participantId: row.intake.participantId };
 }
 
 export async function unlock(db: Db, token: string, passcode: string) {
-  const { link, assessment } = await usableLink(db, token);
+  const { link, participantId, intake } = await usableLink(db, token);
   const given = (await scrypt(passcode, link.passcodeSalt, 32)).toString("hex");
 
   if (!sameHex(given, link.passcodeHash)) {
@@ -206,9 +278,9 @@ export async function unlock(db: Db, token: string, passcode: string) {
     if (after.lockedAt) {
       await writeAudit(db, {
         actorUserId: null,
-        action: "assessment.link_locked",
+        action: intake ? "intake.link_locked" : "assessment.link_locked",
         entityType: "participant",
-        entityId: assessment.participantId,
+        entityId: participantId,
         detail: `${SELF_SERVE_MAX_ATTEMPTS} wrong passcodes`,
       });
       throw new AppError(
@@ -240,9 +312,9 @@ export async function unlock(db: Db, token: string, passcode: string) {
   if (!link.firstOpenedAt) {
     await writeAudit(db, {
       actorUserId: null,
-      action: "assessment.link_opened",
+      action: intake ? "intake.link_opened" : "assessment.link_opened",
       entityType: "participant",
-      entityId: assessment.participantId,
+      entityId: participantId,
     });
   }
   return access;
@@ -250,8 +322,8 @@ export async function unlock(db: Db, token: string, passcode: string) {
 
 // The link and the cookie together. The link alone gets the passcode
 // screen; the cookie alone is for a different path and never sent.
-async function withAccess(db: Db, token: string, access: string | undefined) {
-  const row = await usableLink(db, token);
+async function withAccess(db: Db, token: string, access: string | undefined, uploading = false) {
+  const row = await usableLink(db, token, uploading);
   const { link } = row;
   if (
     !access ||
@@ -273,8 +345,9 @@ async function withAccess(db: Db, token: string, access: string | undefined) {
 // person, the case manager or the record. Whoever has the link and
 // passcode learns only which form it is.
 export async function participantView(db: Db, token: string, access: string | undefined) {
-  const { assessment } = await withAccess(db, token, access);
-  return formForParticipant(db, assessment);
+  const { assessment, intake } = await withAccess(db, token, access);
+  if (intake) return intakeForms.participantForm(db, intake);
+  return { kind: "form" as const, ...(await formForParticipant(db, assessment!)) };
 }
 
 // Shared with the kiosk, so the two ways a participant reaches a form
@@ -309,13 +382,44 @@ export async function participantSave(
   access: string | undefined,
   patch: Record<string, unknown>,
 ) {
-  const { assessment } = await withAccess(db, token, access);
-  const saved = await service.saveAnswers(db, assessment.id, patch, null);
+  const { assessment, intake } = await withAccess(db, token, access);
+  if (intake) return intakeForms.participantSave(db, intake, patch);
+  const saved = await service.saveAnswers(db, assessment!.id, patch, null);
   return { answers: saved.answers };
+}
+
+const notThisKind = () => conflict("This link isn't for that. Ask your case manager for help.");
+
+// An intake is finished in two steps, as on the kiosk: submit files it
+// and hands back upload links, the browser sends the files, then
+// finishIntake checks them in and spends the link.
+export async function participantSubmitIntake(
+  db: Db,
+  storage: StorageProvider,
+  token: string,
+  access: string | undefined,
+  body: Parameters<typeof intakeForms.participantSubmit>[3],
+) {
+  const { intake } = await withAccess(db, token, access);
+  if (!intake) throw notThisKind();
+  return intakeForms.participantSubmit(db, storage, intake, body, "by the participant from a link");
+}
+
+export async function participantFinishIntake(db: Db, storage: StorageProvider, token: string, access: string | undefined) {
+  const { intake, link } = await withAccess(db, token, access, true);
+  // Only an intake just submitted gets this far (withAccess with
+  // `uploading`): a form's session or link is refused there.
+  const result = await intakeForms.participantFinishUploads(db, storage, intake!.id);
+  await db
+    .update(assessmentLinks)
+    .set({ submittedAt: new Date(), accessHash: null })
+    .where(eq(assessmentLinks.id, link.id));
+  return { submitted: true, ...result };
 }
 
 export async function participantSubmit(db: Db, token: string, access: string | undefined) {
   const { assessment, link } = await withAccess(db, token, access);
+  if (!assessment) throw notThisKind();
   await service.complete(db, assessment.id, null);
   // Spent: the link stops working the moment the form is in.
   await db

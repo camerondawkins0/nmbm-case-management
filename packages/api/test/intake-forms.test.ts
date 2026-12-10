@@ -15,7 +15,7 @@ import {
   type IntakeItem,
 } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
-import { staff, admit, unique, isoDaysAgo } from "./support/fixtures.js";
+import { staff, admit, unique, isoDaysAgo, retireIntakeForms } from "./support/fixtures.js";
 
 /* ------------------------------------------------------------------ *
  * The engine, no database.
@@ -43,6 +43,7 @@ const item = (stableId: string, sortOrder: number, extra: Partial<IntakeItem>): 
   title: `item ${sortOrder}`,
   required: false,
   options: [],
+  signature: "none",
   ...extra,
 });
 
@@ -252,7 +253,10 @@ beforeAll(async () => {
   chw = await signIn(app, w.email);
   otherChw = await signIn(app, (await staff(db, "community_health_worker")).email);
 });
-afterAll(async () => app?.close());
+afterAll(async () => {
+  if (db) await retireIntakeForms(db);
+  await app?.close();
+});
 
 // The engine's form, as the builder would save it.
 const asInput = (items: IntakeItem[]) => items.map(({ sortOrder: _s, ...i }) => i);
@@ -496,12 +500,18 @@ describe("admitting with the intake form", () => {
       .from(auditLog)
       .where(and(eq(auditLog.action, "intake.recorded"), eq(auditLog.entityId, res.body.participant.id)));
     expect(entry.actorUserId).toBe(intakeDeskId);
-    expect(entry.detail).toMatch(/v1: 4 answers, 2 consents agreed, 0 declined, 1 files to upload$/);
+    expect(entry.detail).toMatch(/v1 with staff: 4 answers, 2 consents agreed, 0 declined, 0 signatures, 1 files to upload$/);
     expect(entry.detail).not.toMatch(/a car/);
   });
 
-  it("still admits with the fixed fields alone", async () => {
+  it("is required once an intake form is in use, and only then", async () => {
+    await publishedForm();
     const { intakeForm: _f, ...plain } = admission(randomUUID());
+    const refused = await intakeDesk.post("/api/participants/intake", plain);
+    expect(refused.status).toBe(422);
+    expect(refused.body.error).toBe("intake_required");
+    // Before NMBM publish their first one there is nothing to fill in.
+    await retireIntakeForms(db);
     const res = await intakeDesk.post("/api/participants/intake", plain);
     expect(res.status).toBe(201);
     expect(res.body.intake).toBeNull();
@@ -558,7 +568,7 @@ describe("an intake on a record that has none", () => {
   it("is one per stay in the database too", async () => {
     const { versionId } = await publishedForm();
     const { participantId, episodeId } = await admit(db, { workerId: chwId, actorId: chwId });
-    const row = { participantId, episodeId, versionId, answers: {}, recordedById: chwId };
+    const row = { participantId, episodeId, versionId, answers: {}, recordedById: chwId, startedById: chwId, completedAt: new Date() };
     await db.insert(intakes).values(row);
     await expect(db.insert(intakes).values(row)).rejects.toThrow(/intakes_one_per_stay/);
   });
