@@ -281,8 +281,16 @@ table means "the case manager" and expects one open row.
 - `notes.service_date` is the day of the contact; `created_at` is when it
   was written up. Default today, **in Pacific time** (`todayInOrg`) —
   the server runs on UTC, and a 6pm note is still that day's.
-- Not in the future, not before the stay began. Correctable when the
-  note is returned for revision, within the same limits.
+- Never in the future (Pacific "today"), and that is the only limit:
+  any earlier day is accepted, before the stay began too, because NMBM
+  went live with clients part way through their work and admitted them
+  the day they were entered (Cameron, 2026-12-09). The form says so when
+  a date is before the stay, to catch a slip of the year, but doesn't
+  refuse it. Housing service entries keep their own stay floor.
+- Correctable when the note is returned for revision, never to the future.
+- The audit log holds when a note was really entered: `note.created`
+  (detail: the date of service chosen) at creation, and `note.revised`
+  says what a moved date was before.
 - M6's run (`v_no_contact_counts`, migration 0018) is in order of
   service date, then when written: a missed call logged late doesn't
   count if a contact came after it, and a late-logged earlier contact

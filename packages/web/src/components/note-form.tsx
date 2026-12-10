@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { ContactResult } from "@nmbm/shared";
 import { todayInOrg } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { DateText } from "./dates.js";
 import type { CarePlanGoal } from "../lib/types.js";
 import { useConfigLists, useNoteTemplates, type NoteTemplate } from "../lib/config.js";
 import {
@@ -229,13 +230,20 @@ export function NoteForm({
             type="date"
             required
             value={serviceDate}
-            min={stayStarted ?? undefined}
             max={todayInOrg()}
             onChange={(e) => setServiceDate(e.target.value)}
             className="nmbm-control"
           />
         </label>
       </div>
+      {/* Any earlier day is allowed, before the stay too: clients came over
+          part way through their work. Said, not refused, because a slip of
+          the year is the likelier reason for a date that far back. */}
+      {stayStarted && serviceDate && serviceDate < stayStarted && (
+        <p className="text-right text-sm text-ds-muted">
+          That's before this stay began (<DateText value={stayStarted} />).
+        </p>
+      )}
       {services.length > 0 && (
         <label className="ds-field mt-3">
           Service

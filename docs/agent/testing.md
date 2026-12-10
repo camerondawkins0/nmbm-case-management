@@ -1,6 +1,6 @@
 # Testing
 
-612 tests in `packages/api/test/`, run by vitest against a real Postgres.
+614 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -42,7 +42,7 @@ dev-login route, and assert on HTTP responses.
 | `client-details.test.ts` | Intake details tidied and stored, all optional, refused with a reason when malformed; a CIN unique even past "this is somebody else"; changed on the record by who can see the client, audited by field name only, no-op writes nothing; in the export |
 | `housing.test.ts` | Authorization states and unit counting; who records authorizations; what an approval must carry (money for deposits, units for time); denials with a reason; the renewal flag following its setting; work only inside a covering, approved, same-stay time authorization, still logged over the units but flagged; ending early refused past logged work; voiding only when nothing's against it; situation history and its current row; move-in writing the situation, one home at a time; deposits within the authorized amount even when two arrive at once, decided by someone else, paid after approval, never voided once paid; the overview scoped; the CSV by permission, scoped, formula-safe, without notes, audited; housing in the whole-record export |
 | `reports.test.ts` | Who can build, download, name and share; subjects behind their own permission (referrals received); a report holding only the runner's caseload, through joins too, empty for an empty caseload; identifying columns refused as columns, filters and counts unless names are asked for and held, and a look with names audited without filter values; counts with distinct clients; the date range; consent status derived; every column of every subject run as rows and counts; nothing outside the catalog, values checked against their column, filter text never a pattern; the CSV formula-safe, Yes/No, headed when empty, audited; saved reports run as the runner, shared but owner-edited, private a 404, sharing and names needing their permissions, retired not deleted; the bed board's stays, reviews and calls derived as the board does, behind `housing.beds.view` |
-| `service-date.test.ts` | Today in Pacific time; earlier days within the stay; never future or before the stay; corrected on revision; M6 counted in order of service date, ties by when written |
+| `service-date.test.ts` | Today in Pacific time; any earlier day, before the stay too; never future, not even tomorrow; entry time and chosen date both in the audit log; corrected on revision, with the old date in the trail; M6 counted in order of service date, ties by when written |
 | `roles.test.ts` | Custom roles: who can make them, copying, case-insensitive names, working on the next request, built-in roles neither renamed nor retired, retiring only when unheld, a retired role granting and counting for nothing, a deploy leaving them alone; nobody giving a role (or reactivating someone) with more than they have; lockout by permission whichever role carries it, through revoking, deactivating and the grid |
 | `permissions.test.ts` | Who can change the grid; a grant or removal working on the next request; back to default leaving no stored difference; NMBM's choices surviving the real release seed; the lockout guard, and deactivated people not counting toward it; unknown roles and permissions; audit |
 | `program-setup.test.ts` | Who can set programs up; duplicate program names; dates in order; dates, roster and withdrawal keeping attendance; enrollment scoped to who the enroller can see; the cohort status table, closed cohorts refusing people and dates, reopening, canceled final, audit |
@@ -83,6 +83,10 @@ test.
 
 | Rule broken | Caught by |
 |---|---|
+| A note dated in the future accepted | service-date: can't be in the future, not even tomorrow; corrected on revision, never to the future |
+| A note dated before its stay refused again | service-date: any earlier day, before the stay began too |
+| A note's creation not in the audit log | service-date: keeps when it was really entered |
+| A revision moving the date without saying from what | service-date: corrected on revision |
 | A section's rule ignored | intake-forms: section skipped, age and plan, complete one, hidden answers, admission, decline, version change, uploads |
 | A required consent not required to be agreed | intake-forms: everything missing at once; admits nobody when incomplete |
 | Answers to hidden intake items kept | intake-forms: keeps only answers to items that show |

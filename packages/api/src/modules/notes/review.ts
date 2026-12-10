@@ -1,5 +1,5 @@
 import type { Db } from "@nmbm/db";
-import { episodes, notes, participants, users } from "@nmbm/db";
+import { notes, participants, users } from "@nmbm/db";
 import { eq, desc, and, inArray, sql } from "drizzle-orm";
 import type { NoteRevise, Permission } from "@nmbm/shared";
 import { assertServiceDate, noteContent } from "./service.js";
@@ -157,10 +157,7 @@ export async function reviseAndResubmit(db: Db, id: string, authorId: string, in
   const note = await load(db, id);
   if (note.authorId !== authorId) throw conflict("Only the author can revise this note");
   if (note.status === "approved") throw conflict("An approved note can't be edited");
-  if (input.serviceDate) {
-    const [episode] = await db.select({ startDate: episodes.startDate }).from(episodes).where(eq(episodes.id, note.episodeId));
-    assertServiceDate(input.serviceDate, episode.startDate);
-  }
+  if (input.serviceDate) assertServiceDate(input.serviceDate);
   // Left out, the goal stays as it was.
   const goalId = input.goalId === undefined ? undefined : await assertNoteGoal(db, input.goalId, note.episodeId, note.goalId);
   // A clinical note stays the form it was written in, even once its
@@ -186,6 +183,11 @@ export async function reviseAndResubmit(db: Db, id: string, authorId: string, in
     action: "note.revised",
     entityType: "note",
     entityId: id,
+    // A moved date is the one change a reader of the note can't see was
+    // made, so the trail says what it was before.
+    ...(input.serviceDate && input.serviceDate !== note.serviceDate
+      ? { detail: `Date of service ${note.serviceDate} → ${input.serviceDate}` }
+      : {}),
   });
   return row;
 }
