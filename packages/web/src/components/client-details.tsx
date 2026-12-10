@@ -1,8 +1,20 @@
 import { useState } from "react";
-import { formatPhone, PARTICIPANT_DETAIL_FIELDS, type ParticipantDetails } from "@nmbm/shared";
+import {
+  formatPhone,
+  hiddenDetailFields,
+  PARTICIPANT_DETAIL_FIELDS,
+  type ParticipantDetails,
+  type RestrictedDetailField,
+} from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
-import type { ClientDetails } from "../lib/types.js";
+import type { ClientDetails, Me } from "../lib/types.js";
 import { Timestamp } from "./dates.js";
+
+// The restricted details this person may not see: not offered, not sent.
+// The server leaves them out and refuses them regardless.
+export function hiddenDetailsFor(me: Me): RestrictedDetailField[] {
+  return hiddenDetailFields(me.permissions);
+}
 
 export type DetailsForm = Record<keyof ParticipantDetails, string>;
 
@@ -16,7 +28,16 @@ const legend = "ds-section-heading";
 // The same boxes at intake and on the record. The browser checks the
 // shape as people type; the server checks again and tidies (phones to
 // ten digits, the CIN to capitals), so what's typed here can be loose.
-export function DetailsFields({ value, onChange }: { value: DetailsForm; onChange: (v: DetailsForm) => void }) {
+export function DetailsFields({
+  value,
+  onChange,
+  hidden = [],
+}: {
+  value: DetailsForm;
+  onChange: (v: DetailsForm) => void;
+  hidden?: RestrictedDetailField[];
+}) {
+  const shows = (k: RestrictedDetailField) => !hidden.includes(k);
   const input = (key: keyof DetailsForm, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <input value={value[key]} onChange={(e) => onChange({ ...value, [key]: e.target.value })} className={field} {...props} />
   );
@@ -72,18 +93,27 @@ export function DetailsFields({ value, onChange }: { value: DetailsForm; onChang
           Health plan member ID
           {input("planMemberId")}
         </label>
+        {shows("priorAuthorizationNumber") && (
+          <label className={label}>
+            Prior authorization number
+            {input("priorAuthorizationNumber", { autoComplete: "off" })}
+            <span className="text-xs font-normal text-ds-muted">The plan's number, if they've authorized services</span>
+          </label>
+        )}
       </fieldset>
 
-      <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className={`${legend} mb-2`}>Other IDs</legend>
-        <label className={label}>
-          External ID
-          {input("externalId", { autoComplete: "off" })}
-          <span className="text-xs font-normal text-ds-muted">
-            Another agency's or funder's number for this client, if they have one
-          </span>
-        </label>
-      </fieldset>
+      {shows("externalId") && (
+        <fieldset className="grid gap-4 sm:grid-cols-2">
+          <legend className={`${legend} mb-2`}>Other IDs</legend>
+          <label className={label}>
+            External ID
+            {input("externalId", { autoComplete: "off" })}
+            <span className="text-xs font-normal text-ds-muted">
+              Another agency's or funder's number for this client, if they have one
+            </span>
+          </label>
+        </fieldset>
+      )}
 
       <fieldset className="grid gap-4 sm:grid-cols-3">
         <legend className={`${legend} mb-2`}>Emergency contact</legend>
@@ -104,9 +134,15 @@ export function DetailsFields({ value, onChange }: { value: DetailsForm; onChang
   );
 }
 
-// What's sent: blanks as null so a cleared box clears the value.
-export function detailsPayload(form: DetailsForm) {
-  return Object.fromEntries(PARTICIPANT_DETAIL_FIELDS.map((k) => [k, form[k].trim() === "" ? null : form[k]]));
+// What's sent: blanks as null so a cleared box clears the value. A field
+// the person may not see isn't sent at all, so it's left as it is.
+export function detailsPayload(form: DetailsForm, hidden: RestrictedDetailField[] = []) {
+  return Object.fromEntries(
+    PARTICIPANT_DETAIL_FIELDS.filter((k) => !(hidden as string[]).includes(k)).map((k) => [
+      k,
+      form[k].trim() === "" ? null : form[k],
+    ]),
+  );
 }
 
 function toForm(details: ClientDetails): DetailsForm {
@@ -120,11 +156,13 @@ export function ClientDetailsSection({
   participantId,
   details,
   canEdit,
+  hidden,
   onSaved,
 }: {
   participantId: string;
   details: ClientDetails;
   canEdit: boolean;
+  hidden: RestrictedDetailField[];
   onSaved: (message: string) => void;
 }) {
   const [editing, setEditing] = useState<DetailsForm | null>(null);
@@ -149,7 +187,10 @@ export function ClientDetailsSection({
     ["Address", address.length > 0 ? address.map((l, i) => <span key={i} className="block">{l}</span>) : null],
     ["Medi-Cal CIN", details.mediCalCin],
     ["Plan member ID", details.planMemberId],
-    ["External ID", details.externalId],
+    ...(hidden.includes("priorAuthorizationNumber")
+      ? []
+      : ([["Prior authorization number", details.priorAuthorizationNumber]] as [string, React.ReactNode][])),
+    ...(hidden.includes("externalId") ? [] : ([["External ID", details.externalId]] as [string, React.ReactNode][])),
     ["Emergency contact", emergency],
   ];
 
@@ -161,7 +202,7 @@ export function ClientDetailsSection({
     try {
       await api(`/api/participants/${participantId}/details`, {
         method: "PATCH",
-        body: JSON.stringify(detailsPayload(editing)),
+        body: JSON.stringify(detailsPayload(editing, hidden)),
       });
       setEditing(null);
       onSaved("Details saved.");
@@ -184,7 +225,7 @@ export function ClientDetailsSection({
       </div>
       {editing ? (
         <form onSubmit={save} className="mt-3">
-          <DetailsFields value={editing} onChange={setEditing} />
+          <DetailsFields value={editing} onChange={setEditing} hidden={hidden} />
           {error && <p className="mt-3 text-sm text-state-alert">{error}</p>}
           <div className="mt-4 flex gap-2">
             <button

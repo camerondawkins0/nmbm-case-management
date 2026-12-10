@@ -1,0 +1,581 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ECM_EVENT_TYPE_LABELS,
+  ECM_MODALITIES,
+  ECM_MODALITY_LABELS,
+  ECM_EVENT_TYPES,
+  ENCOUNTER_STATE_LABELS,
+  todayInOrg,
+  type EcmEventType,
+  type EcmModality,
+  type EncounterState,
+} from "@nmbm/shared";
+import { api, ApiError } from "../../lib/api.js";
+import { can } from "../../lib/use-me.js";
+import type { Me } from "../../lib/types.js";
+import { DateText } from "../dates.js";
+import { Pill } from "../flags.js";
+import { money } from "../housing-section.js";
+import { useShowMore } from "../show-more.js";
+import type { BillingContract, EcmEncounter, NoteBilling, ParticipantBilling } from "./types.js";
+
+const field = "nmbm-control";
+const label = "ds-field";
+const h3 = "text-xs font-semibold uppercase tracking-wide text-ds-muted";
+const small = "nmbm-btn nmbm-btn--secondary nmbm-btn--sm";
+const primary = "nmbm-btn nmbm-btn--dark nmbm-btn--sm";
+
+export const STATE_TONE: Record<EncounterState, "ok" | "warn" | "alert" | "muted" | "gold"> = {
+  ready: "ok",
+  awaiting_note_approval: "warn",
+  not_covered: "alert",
+  invoiced: "gold",
+  voided: "muted",
+};
+
+export function codeOf(e: Pick<EcmEncounter, "hcpcsCode" | "modifier">) {
+  return `${e.hcpcsCode}${e.modifier ? `-${e.modifier.replace(/,/g, "-")}` : ""}`;
+}
+
+// The common CMS places of service; anything else is typed.
+const PLACES: [string, string][] = [
+  ["12", "12 · Home"],
+  ["11", "11 · Office"],
+  ["02", "02 · Telehealth, not at home"],
+  ["10", "10 · Telehealth, at home"],
+  ["04", "04 · Homeless shelter"],
+  ["16", "16 · Temporary lodging"],
+  ["27", "27 · Outreach site or street"],
+  ["99", "99 · Other place"],
+];
+
+// Health plan billing on a client's record: which contract they're
+// enrolled under for ECM, and what their notes billed. Every button is
+// checked again on the server.
+export function BillingSection({
+  participantId,
+  canWrite,
+  me,
+  onChanged,
+  onError,
+}: {
+  participantId: string;
+  canWrite: boolean;
+  me: Me;
+  onChanged: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const [data, setData] = useState<ParticipantBilling | null>(null);
+  const [contracts, setContracts] = useState<BillingContract[]>([]);
+  const [open, setOpen] = useState<"enroll" | { end: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const enrolls = can(me, "billing.enroll") && canWrite;
+  const voids = can(me, "billing.encounters.void") && canWrite;
+
+  const load = useCallback(() => {
+    api<ParticipantBilling>(`/api/participants/${participantId}/billing`)
+      .then(setData)
+      .catch(() => setData(null));
+  }, [participantId]);
+  useEffect(load, [load]);
+  useEffect(() => {
+    if (enrolls) api<BillingContract[]>("/api/billing/contracts").then(setContracts).catch(() => setContracts([]));
+  }, [enrolls]);
+  const encounters = useShowMore(data?.encounters ?? []);
+
+  if (!data) return null;
+
+  async function send(url: string, body: unknown, message: string) {
+    setBusy(true);
+    try {
+      await api(url, { method: "POST", body: JSON.stringify(body) });
+      setOpen(null);
+      onChanged(message);
+      load();
+    } catch (e) {
+      onError(e instanceof ApiError ? e.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+  function voidEncounter(e: EcmEncounter) {
+    const reason = window.prompt(
+      e.invoiceNumber
+        ? `This is on invoice ${e.invoiceNumber}. Why is it being withdrawn? It stays on the record, marked void.`
+        : "Why is this billing being voided? It stays on the record, marked void.",
+    );
+    if (reason?.trim()) void send(`/api/ecm-encounters/${e.id}/void`, { reason }, "Billing voided.");
+  }
+
+  const current = data.enrollments.find((e) => !e.disenrollmentDate || e.disenrollmentDate >= todayInOrg());
+  const live = data.encounters.filter((e) => e.state !== "voided");
+  const owed = live.filter((e) => e.state === "ready" || e.state === "awaiting_note_approval");
+
+  return (
+    <section aria-labelledby="billing-heading" className="nmbm-card nmbm-card--dense mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="billing-heading" className="ds-section-heading">
+          Health plan billing
+        </h2>
+        <span className="text-sm text-ds-ink">
+          {current ? (
+            <>
+              ECM under {current.contractName}
+              <span className="text-ds-muted"> · since <DateText value={current.enrollmentDate} /></span>
+            </>
+          ) : (
+            <span className="text-ds-muted">Not enrolled in ECM</span>
+          )}
+        </span>
+      </div>
+
+      <div className="mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className={h3}>ECM enrollments</h3>
+          {enrolls && open !== "enroll" && (
+            <button className={small} onClick={() => setOpen("enroll")}>
+              Enroll
+            </button>
+          )}
+        </div>
+        {open === "enroll" && (
+          <EnrollForm
+            contracts={contracts.filter((c) => c.active)}
+            busy={busy}
+            onCancel={() => setOpen(null)}
+            onSubmit={(body) => send(`/api/participants/${participantId}/ecm-enrollments`, body, "Enrolled in ECM.")}
+          />
+        )}
+        {data.enrollments.length === 0 ? (
+          <p className="mt-2 text-sm text-ds-muted">
+            None recorded. A note can be billed once the plan has authorized ECM and the enrollment is recorded here.
+          </p>
+        ) : (
+          <ul className="ds-list mt-2">
+            {data.enrollments.map((e) => (
+              <li key={e.id} className="px-3 py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-ds-ink">{e.contractName}</span>
+                  {e.disenrollmentDate ? <Pill tone="muted">ended</Pill> : <Pill tone="ok">current</Pill>}
+                </div>
+                <p className="mt-0.5 text-xs text-ds-muted">
+                  <DateText value={e.enrollmentDate} />
+                  {e.disenrollmentDate ? (
+                    <>
+                      {" "}to <DateText value={e.disenrollmentDate} /> · {e.disenrollmentReason}
+                    </>
+                  ) : (
+                    " onward"
+                  )}
+                  {e.populationOfFocus && <> · {e.populationOfFocus}</>}
+                  {e.recordedByName && <> · recorded by {e.recordedByName}</>}
+                </p>
+                {enrolls && !e.disenrollmentDate && (
+                  typeof open === "object" && open?.end === e.id ? (
+                    <EndForm
+                      busy={busy}
+                      onCancel={() => setOpen(null)}
+                      onSubmit={(body) => send(`/api/ecm-enrollments/${e.id}/disenroll`, body, "Enrollment ended.")}
+                    />
+                  ) : (
+                    <button className="mt-1 text-xs underline" onClick={() => setOpen({ end: e.id })}>
+                      End enrollment
+                    </button>
+                  )
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="mt-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className={h3}>Billed notes</h3>
+          {owed.length > 0 && (
+            <span className="text-xs text-ds-muted">
+              {owed.length} not yet invoiced · {money(sumOf(owed))}
+            </span>
+          )}
+        </div>
+        {data.encounters.length === 0 ? (
+          <p className="mt-2 text-sm text-ds-muted">
+            None. Billing is added from a contact note's page, under Health plan billing.
+          </p>
+        ) : (
+          <>
+            <ul className="ds-list mt-2">
+              {encounters.shown.map((e) => (
+                <li key={e.id} className="px-3 py-2 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={e.state === "voided" ? "text-ds-muted line-through" : "font-medium text-ds-ink"}>
+                      <Link to={`/notes/${e.noteId}`} className="underline-offset-2 hover:underline">
+                        <DateText value={e.serviceDate} />
+                      </Link>{" "}
+                      · {codeOf(e)} · {money(e.chargeAmount)}
+                    </span>
+                    <Pill tone={STATE_TONE[e.state]}>
+                      {e.state === "invoiced" ? `Invoice ${e.invoiceNumber}` : ENCOUNTER_STATE_LABELS[e.state]}
+                    </Pill>
+                  </div>
+                  <p className="mt-0.5 text-xs text-ds-muted">
+                    {ECM_EVENT_TYPE_LABELS[e.eventType]}, {ECM_MODALITY_LABELS[e.modality].toLowerCase()} · {e.renderedByName}
+                    {e.contractName && <> · {e.contractName}</>}
+                    {e.voidedAt && <> · void: {e.voidReason}</>}
+                  </p>
+                  {voids && !e.voidedAt && (
+                    <button className="mt-1 text-xs underline" onClick={() => voidEncounter(e)}>
+                      Void billing
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {encounters.toggle}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function sumOf(rows: { chargeAmount: string }[]) {
+  const cents = rows.reduce((sum, r) => {
+    const [whole, frac = ""] = r.chargeAmount.split(".");
+    return sum + Number(whole) * 100 + Number((frac + "00").slice(0, 2));
+  }, 0);
+  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+}
+
+function EnrollForm({
+  contracts,
+  busy,
+  onCancel,
+  onSubmit,
+}: {
+  contracts: BillingContract[];
+  busy: boolean;
+  onCancel: () => void;
+  onSubmit: (body: unknown) => void;
+}) {
+  const [contractId, setContractId] = useState(contracts[0]?.id ?? "");
+  const [enrollmentDate, setDate] = useState(todayInOrg());
+  const [populationOfFocus, setPopulation] = useState("");
+  if (contracts.length === 0) {
+    return (
+      <p className="mt-2 text-sm text-ds-muted">
+        No health plan contracts are set up yet. They're added on the Billing page, under Setup.
+      </p>
+    );
+  }
+  return (
+    <form
+      className="mt-2 grid gap-3 rounded-md border border-ds-line p-3 sm:grid-cols-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit({ contractId, enrollmentDate, populationOfFocus });
+      }}
+    >
+      <label className={label}>
+        Contract
+        <select className={field} value={contractId} onChange={(e) => setContractId(e.target.value)} required>
+          {contracts.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={label}>
+        Authorized from
+        <input type="date" className={field} value={enrollmentDate} onChange={(e) => setDate(e.target.value)} required />
+      </label>
+      <label className={label}>
+        Population of focus (optional)
+        <input className={field} value={populationOfFocus} onChange={(e) => setPopulation(e.target.value)} maxLength={200} />
+      </label>
+      <div className="flex gap-2 sm:col-span-3">
+        <button className={primary} disabled={busy}>
+          {busy ? "Saving…" : "Record enrollment"}
+        </button>
+        <button type="button" className={small} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function EndForm({ busy, onCancel, onSubmit }: { busy: boolean; onCancel: () => void; onSubmit: (body: unknown) => void }) {
+  const [disenrollmentDate, setDate] = useState(todayInOrg());
+  const [disenrollmentReason, setReason] = useState("");
+  return (
+    <form
+      className="mt-2 grid gap-3 rounded-md border border-ds-line p-3 sm:grid-cols-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit({ disenrollmentDate, disenrollmentReason });
+      }}
+    >
+      <label className={label}>
+        Last day covered
+        <input type="date" className={field} value={disenrollmentDate} onChange={(e) => setDate(e.target.value)} required />
+      </label>
+      <label className={`${label} sm:col-span-2`}>
+        Why it ended
+        <input className={field} value={disenrollmentReason} onChange={(e) => setReason(e.target.value)} required maxLength={500} />
+      </label>
+      <div className="flex gap-2 sm:col-span-3">
+        <button className={primary} disabled={busy}>
+          {busy ? "Saving…" : "End enrollment"}
+        </button>
+        <button type="button" className={small} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// On a note's own page: what the note billed, or the form to bill it.
+// The code isn't chosen here; it's shown after saving, as the server
+// worked it out.
+export function NoteBillingSection({
+  noteId,
+  contactResult,
+  canWrite,
+  me,
+}: {
+  noteId: string;
+  contactResult: string;
+  canWrite: boolean;
+  me: Me;
+}) {
+  const [data, setData] = useState<NoteBilling | null>(null);
+  const [editing, setEditing] = useState<EcmEncounter | "new" | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const records = can(me, "billing.encounters.record") && canWrite;
+
+  const load = useCallback(() => {
+    api<NoteBilling>(`/api/notes/${noteId}/billing`)
+      .then(setData)
+      .catch(() => setData(null));
+  }, [noteId]);
+  useEffect(load, [load]);
+  if (!data) return null;
+
+  const live = data.encounters.find((e) => !e.voidedAt) ?? null;
+  const voided = data.encounters.filter((e) => e.voidedAt);
+
+  async function save(body: unknown) {
+    setError(null);
+    try {
+      if (editing === "new") await api(`/api/notes/${noteId}/billing`, { method: "POST", body: JSON.stringify(body) });
+      else if (editing) await api(`/api/ecm-encounters/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      setEditing(null);
+      setNotice("Billing saved.");
+      load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not save");
+    }
+  }
+
+  return (
+    <section aria-labelledby="note-billing-heading" className="nmbm-card nmbm-card--dense mt-6">
+      <h2 id="note-billing-heading" className="ds-section-heading">
+        Health plan billing
+      </h2>
+      {notice && <p className="mt-2 text-sm text-state-ok">{notice}</p>}
+      {error && <p className="mt-2 text-sm text-state-alert">{error}</p>}
+      {editing ? (
+        <EncounterForm
+          initial={editing === "new" ? null : editing}
+          contactResult={contactResult}
+          rate={data.covering?.unitRate ?? null}
+          onCancel={() => setEditing(null)}
+          onSubmit={save}
+        />
+      ) : live ? (
+        <EncounterSummary
+          encounter={live}
+          onEdit={records && !live.invoiceId ? () => setEditing(live) : null}
+        />
+      ) : data.covering ? (
+        <div className="mt-2 text-sm">
+          <p className="text-ds-secondary">
+            Not billed. The client was enrolled in ECM under {data.covering.contractName} on this day.
+          </p>
+          {records && (
+            <button className={`${small} mt-2`} onClick={() => setEditing("new")}>
+              Add billing
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-ds-muted">
+          The client had no ECM enrollment on this day, so this note can't be billed. Enrollments are recorded on the
+          client's Case tab.
+        </p>
+      )}
+      {voided.length > 0 && (
+        <details className="mt-3 text-xs text-ds-secondary">
+          <summary className="cursor-pointer">Voided billing ({voided.length})</summary>
+          <ul className="mt-1 flex flex-col gap-1">
+            {voided.map((e) => (
+              <li key={e.id} className="text-ds-muted">
+                <span className="line-through">
+                  {codeOf(e)} · {money(e.chargeAmount)}
+                </span>{" "}
+                · void: {e.voidReason}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function EncounterSummary({ encounter: e, onEdit }: { encounter: EcmEncounter; onEdit: (() => void) | null }) {
+  return (
+    <div className="mt-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium text-ds-ink">
+          {codeOf(e)} · {e.unitCount} × {money(e.unitCost)} = {money(e.chargeAmount)}
+        </span>
+        <Pill tone={STATE_TONE[e.state]}>
+          {e.state === "invoiced" ? `Invoice ${e.invoiceNumber}` : ENCOUNTER_STATE_LABELS[e.state]}
+        </Pill>
+      </div>
+      <p className="mt-1 text-xs text-ds-muted">
+        {e.codeDescription} · place of service {e.placeOfService}
+        {e.homelessnessIndicator && " · homeless"}
+        {e.diagnosisCodes.length > 0 && <> · {e.diagnosisCodes.join(", ")}</>}
+        {e.contractName && <> · {e.contractName}</>}
+      </p>
+      {e.state === "awaiting_note_approval" && (
+        <p className="mt-1 text-xs text-ds-muted">It goes on an invoice once this note is approved.</p>
+      )}
+      {onEdit && (
+        <button className={`${small} mt-2`} onClick={onEdit}>
+          Correct billing
+        </button>
+      )}
+    </div>
+  );
+}
+
+function EncounterForm({
+  initial,
+  contactResult,
+  rate,
+  onCancel,
+  onSubmit,
+}: {
+  initial: EcmEncounter | null;
+  contactResult: string;
+  rate: string | null;
+  onCancel: () => void;
+  onSubmit: (body: unknown) => void;
+}) {
+  const missed = contactResult === "no_contact";
+  const [eventType, setEventType] = useState<EcmEventType>(initial?.eventType ?? (missed ? "outreach" : "core_service"));
+  const [modality, setModality] = useState<EcmModality>(initial?.modality ?? "in_person");
+  const [placeOfService, setPlace] = useState(initial?.placeOfService ?? "12");
+  const [unitCount, setUnits] = useState(initial?.unitCount.replace(/\.00$/, "") ?? "1");
+  const [unitCost, setCost] = useState(initial?.unitCost ?? rate ?? "");
+  const [homelessnessIndicator, setHomeless] = useState(initial?.homelessnessIndicator ?? false);
+  const [diagnoses, setDiagnoses] = useState(initial?.diagnosisCodes.join(", ") ?? "");
+  const [busy, setBusy] = useState(false);
+  const types = missed ? (["outreach"] as const) : ECM_EVENT_TYPES;
+
+  return (
+    <form
+      className="mt-3 grid gap-3 sm:grid-cols-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        await onSubmit({
+          eventType,
+          modality,
+          placeOfService: placeOfService.trim(),
+          unitCount: unitCount.trim(),
+          unitCost: unitCost.trim() === "" ? null : unitCost.trim(),
+          homelessnessIndicator,
+          diagnosisCodes: diagnoses
+            .split(/[,;\s]+/)
+            .map((c) => c.trim())
+            .filter(Boolean),
+        });
+        setBusy(false);
+      }}
+    >
+      <label className={label}>
+        Kind
+        <select className={field} value={eventType} onChange={(e) => setEventType(e.target.value as EcmEventType)}>
+          {types.map((t) => (
+            <option key={t} value={t}>
+              {ECM_EVENT_TYPE_LABELS[t]}
+            </option>
+          ))}
+        </select>
+        {missed && <span className="text-xs font-normal text-ds-muted">A missed contact bills only as outreach.</span>}
+      </label>
+      <label className={label}>
+        Delivered
+        <select className={field} value={modality} onChange={(e) => setModality(e.target.value as EcmModality)}>
+          {ECM_MODALITIES.map((m) => (
+            <option key={m} value={m}>
+              {ECM_MODALITY_LABELS[m]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={label}>
+        Place of service
+        <select className={field} value={PLACES.some(([v]) => v === placeOfService) ? placeOfService : "other"} onChange={(e) => setPlace(e.target.value === "other" ? "" : e.target.value)}>
+          {PLACES.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+          <option value="other">Another code…</option>
+        </select>
+        {!PLACES.some(([v]) => v === placeOfService) && (
+          <input className={field} value={placeOfService} onChange={(e) => setPlace(e.target.value)} placeholder="Two digits" maxLength={2} required />
+        )}
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className={label}>
+          Units
+          <input className={field} inputMode="decimal" value={unitCount} onChange={(e) => setUnits(e.target.value)} required />
+        </label>
+        <label className={label}>
+          Cost per unit
+          <input className={field} inputMode="decimal" value={unitCost} onChange={(e) => setCost(e.target.value)} placeholder={rate ? undefined : "e.g. 127.50"} required={!rate} />
+        </label>
+      </div>
+      <label className={`${label} sm:col-span-2`}>
+        Diagnosis codes (ICD-10, up to ten, in order)
+        <input className={field} value={diagnoses} onChange={(e) => setDiagnoses(e.target.value)} placeholder="e.g. Z59.0, F32.9" />
+      </label>
+      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <input type="checkbox" checked={homelessnessIndicator} onChange={(e) => setHomeless(e.target.checked)} />
+        Experiencing homelessness (the invoice says HOMELESS in place of their address)
+      </label>
+      <p className="text-xs text-ds-muted sm:col-span-2">
+        The billing code is worked out from the kind, how it was delivered and whether clinical staff wrote the note.
+      </p>
+      <div className="flex gap-2 sm:col-span-2">
+        <button className={primary} disabled={busy}>
+          {busy ? "Saving…" : initial ? "Save correction" : "Save billing"}
+        </button>
+        <button type="button" className={small} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -246,6 +246,20 @@
       "when": 1765929600000,
       "tag": "0035_client_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1766016000000,
+      "tag": "0036_prior_authorization_number",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1766102400000,
+      "tag": "0037_health_plan_billing",
+      "breakpoints": true
     }
   ]
 }

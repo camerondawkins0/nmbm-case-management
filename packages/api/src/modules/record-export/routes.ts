@@ -18,7 +18,7 @@ export default async function recordExportRoutes(fastify: FastifyInstance, opts:
       const input = recordExportSchema.parse(request.body);
       const caller = await resolveScope(db, request.currentUser!.id);
       if (!(await canSeeParticipant(db, caller, request.params.id))) throw notFound("Participant not found");
-      return service.buildExport(db, request.params.id, input, request.currentUser!.id);
+      return service.buildExport(db, request.params.id, input, request.currentUser!.id, caller.hiddenDetails);
     },
   );
 }

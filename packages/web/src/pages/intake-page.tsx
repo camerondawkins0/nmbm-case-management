@@ -9,6 +9,7 @@ import type {
   IntakeKioskCode,
   IntakeLink,
   IntakeUpload,
+  Me,
 } from "../lib/types.js";
 import {
   PARTICIPANT_LABEL,
@@ -32,7 +33,7 @@ import { KioskHandover } from "../components/kiosk-handover.js";
 import { LinkHandover } from "../components/participant-link.js";
 import { SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { PAYER_OPTIONS } from "../lib/labels.js";
-import { DetailsFields, detailsPayload, emptyDetails } from "../components/client-details.js";
+import { DetailsFields, detailsPayload, emptyDetails, hiddenDetailsFor } from "../components/client-details.js";
 import { DateText } from "../components/dates.js";
 
 const PAYERS = PAYER_OPTIONS;
@@ -41,7 +42,7 @@ const PAYERS = PAYER_OPTIONS;
 // care plan clock, and the named worker. M3 — what a funder
 // additionally requires at intake — is still unanswered, so contact,
 // address, insurance and emergency contact are asked for but optional.
-export default function IntakePage() {
+export default function IntakePage({ me }: { me: Me }) {
   const navigate = useNavigate();
   // Admitting somebody from the referrals queue. The id travels in the
   // URL, never their name or birthday — those are fetched, so they don't
@@ -67,6 +68,7 @@ export default function IntakePage() {
     startDate: todayInOrg(),
   });
   const [details, setDetails] = useState(emptyDetails);
+  const hiddenDetails = hiddenDetailsFor(me);
 
   // The intake form NMBM built in Settings, if there is one: the default
   // first. Answers and files are kept by item, so switching forms or
@@ -187,7 +189,7 @@ export default function IntakePage() {
         method: "POST",
         body: JSON.stringify({
           ...form,
-          ...detailsPayload(details),
+          ...detailsPayload(details, hiddenDetails),
           payer: form.payer === "" ? undefined : form.payer,
           secondaryWorkerId: form.secondaryWorkerId || undefined,
           confirmNotDuplicate: confirmedDifferent || undefined,
@@ -409,7 +411,7 @@ export default function IntakePage() {
         </div>
 
         <div className="nmbm-card">
-          <DetailsFields value={details} onChange={setDetails} />
+          <DetailsFields value={details} onChange={setDetails} hidden={hiddenDetails} />
         </div>
         </div>
 

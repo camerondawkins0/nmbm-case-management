@@ -631,7 +631,16 @@ const EXPORT_COLUMNS = [
 // formats are known (M23), billing. Only the people the caller can see;
 // what was done, not the free-text note (minimum necessary). A
 // disclosure, so it's audited with the period and the count.
-export async function exportServices(db: Db, range: { from: string; to: string }, visible: Set<string> | "all", actorId: string) {
+// External ID is blanked for someone who may not see it, rather than the
+// column dropped: a file whose columns move depending on who took it
+// out breaks whatever reads it.
+export async function exportServices(
+  db: Db,
+  range: { from: string; to: string },
+  visible: Set<string> | "all",
+  actorId: string,
+  showExternalId = true,
+) {
   const rows = keepVisible(
     await db
       .select({
@@ -666,7 +675,7 @@ export async function exportServices(db: Db, range: { from: string; to: string }
       "First name": r.firstName,
       "Date of birth": r.dateOfBirth,
       "Medi-Cal CIN": r.mediCalCin ?? "",
-      "External ID": r.externalId ?? "",
+      "External ID": showExternalId ? (r.externalId ?? "") : "",
       Plan: r.plan ? PAYER_LABELS[r.plan] : "",
       "Authorization number": r.authorizationNumber ?? "",
       Service: CS_SERVICE_LABELS[r.service],

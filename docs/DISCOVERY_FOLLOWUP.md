@@ -96,8 +96,9 @@ and the audit log.
   security/data clauses ("Ok") — **not yet received**.
 - **M23** — Still open. NMBM named Dayna Moore as the person who can
   answer the payer file-layout/rejection-handling question. This is
-  still the single biggest scope driver — nothing beyond the schema
-  placeholder should be built until it lands.
+  still the single biggest scope driver. ECM invoices to a health plan
+  (DHCS layout) were built in December 2026 at Cameron's request; the
+  other channels shouldn't be built until it lands.
 
 ## M22 — funding picture is more complex than first described
 

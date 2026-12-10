@@ -45,6 +45,11 @@ import {
   type ReportResult,
   type ReportSubjectInfo,
   GOAL_OUTCOME_LABELS,
+  ECM_EVENT_TYPE_LABELS,
+  ECM_MODALITY_LABELS,
+  ECM_STAFF_TYPE_LABELS,
+  ECM_INVOICE_STATUS_LABELS,
+  ENCOUNTER_STATE_LABELS,
 } from "@nmbm/shared";
 import { badRequest, forbidden } from "../plugins/errors.js";
 
@@ -79,6 +84,10 @@ type Column = {
   sql: string;
   type: ReportColumnType;
   identified?: boolean;
+  // A column only some people may see at all (External ID, the prior
+  // authorization number): left out of the catalog for anyone else, and
+  // refused, as a column, a filter or a count, if a saved report asks.
+  requires?: Permission;
   // For choice columns: the labels the expression can produce, so the
   // page can offer them in a filter.
   options?: string[];
@@ -164,7 +173,20 @@ const CLIENT: Record<string, Column> = {
   date_of_birth: { label: "Date of birth", sql: "p.date_of_birth", type: "date", identified: true },
   medi_cal_cin: { label: "Medi-Cal CIN", sql: "p.medi_cal_cin", type: "text", identified: true },
   plan_member_id: { label: "Plan member ID", sql: "p.plan_member_id", type: "text", identified: true },
-  external_id: { label: "External ID", sql: "p.external_id", type: "text", identified: true },
+  external_id: {
+    label: "External ID",
+    sql: "p.external_id",
+    type: "text",
+    identified: true,
+    requires: "participants.external_id.view",
+  },
+  prior_authorization_number: {
+    label: "Prior authorization number",
+    sql: "p.prior_authorization_number",
+    type: "text",
+    identified: true,
+    requires: "participants.prior_auth.view",
+  },
   phone: { label: "Phone", sql: "p.phone", type: "text", identified: true },
   email: { label: "Email", sql: "p.email", type: "text", identified: true },
   address: {
@@ -600,6 +622,88 @@ const SUBJECTS: Record<string, Subject> = {
     defaultColumns: ["client_id", "service", "status", "plan", "start_date", "end_date", "units_authorized"],
   },
 
+  // Health plan billing (CalAIM ECM). Each encounter's day, staff member
+  // and state are its note's and its enrollments', worked out as the
+  // record works them out. Voided billing is left out like every voided
+  // record.
+  ecm_encounters: {
+    label: "ECM billing",
+    group: "Billing",
+    description: "One row per note billed to a health plan for ECM: the code, units and charge, and whether it's been invoiced.",
+    from: `ecm_encounters x JOIN participants p ON p.id = x.participant_id
+           JOIN notes n ON n.id = x.note_id
+           JOIN ecm_hcpcs_codes hc ON hc.id = x.hcpcs_code_id
+           LEFT JOIN ecm_invoices inv ON inv.id = x.invoice_id
+           LEFT JOIN LATERAL (
+             SELECT f.name, f.payer FROM ecm_enrollments en JOIN funding_sources f ON f.id = en.contract_id
+             WHERE en.participant_id = x.participant_id AND en.enrollment_date <= n.service_date
+               AND (en.disenrollment_date IS NULL OR en.disenrollment_date >= n.service_date)
+             LIMIT 1
+           ) cov ON true`,
+    where: "x.voided_at IS NULL",
+    date: { sql: "n.service_date", label: "Date of service" },
+    scopedToClients: true,
+    requires: ["billing.view"],
+    columns: {
+      ...CLIENT,
+      service_date: { label: "Date of service", sql: "n.service_date", type: "date" },
+      contract: { label: "Contract", sql: "cov.name", type: "text" },
+      health_plan: { label: "Contract's health plan", ...labelled("cov.payer", PAYER_LABELS) },
+      event_type: { label: "Kind", ...labelled("x.event_type", ECM_EVENT_TYPE_LABELS) },
+      modality: { label: "Delivered", ...labelled("x.modality", ECM_MODALITY_LABELS) },
+      staff_type: {
+        label: "Staff type",
+        ...labelled("(CASE WHEN n.author_clinical THEN 'clinical' ELSE 'non_clinical' END)", ECM_STAFF_TYPE_LABELS),
+      },
+      procedure_code: { label: "Procedure code", sql: "hc.hcpcs_code", type: "text" },
+      modifier: { label: "Modifier", sql: "hc.modifier", type: "text" },
+      units: { label: "Units", sql: "x.unit_count", type: "number" },
+      unit_cost: { label: "Unit cost", sql: "x.unit_cost", type: "number" },
+      charge: { label: "Charge", sql: "x.charge_amount", type: "number" },
+      place_of_service: { label: "Place of service", sql: "x.place_of_service", type: "text" },
+      homeless: { label: "Homeless", sql: yes("x.homelessness_indicator"), type: "boolean" },
+      state: {
+        label: "State",
+        ...labelled(
+          `(CASE WHEN x.invoice_id IS NOT NULL THEN 'invoiced' WHEN cov.name IS NULL THEN 'not_covered'
+                 WHEN n.status <> 'approved' THEN 'awaiting_note_approval' ELSE 'ready' END)`,
+          ENCOUNTER_STATE_LABELS,
+        ),
+      },
+      invoice_number: { label: "Invoice number", sql: "inv.invoice_number", type: "text" },
+      invoice_status: { label: "Invoice status", ...labelled("inv.status", ECM_INVOICE_STATUS_LABELS) },
+      staff: { label: "Staff", sql: staffName("n.author_id"), type: "text" },
+      diagnosis_codes: { label: "Diagnosis codes", sql: "array_to_string(x.diagnosis_codes, '; ')", type: "text", identified: true },
+    },
+    defaultColumns: ["service_date", "client_id", "contract", "procedure_code", "modifier", "units", "charge", "state"],
+  },
+
+  ecm_enrollments: {
+    label: "ECM enrollments",
+    group: "Billing",
+    description: "One row per client enrollment in ECM under a health plan contract, with its dates.",
+    from: `ecm_enrollments en JOIN participants p ON p.id = en.participant_id
+           JOIN funding_sources f ON f.id = en.contract_id`,
+    date: { sql: "en.enrollment_date", label: "Enrolled" },
+    scopedToClients: true,
+    requires: ["billing.view"],
+    columns: {
+      ...CLIENT,
+      contract: { label: "Contract", sql: "f.name", type: "text" },
+      health_plan: { label: "Contract's health plan", ...labelled("f.payer", PAYER_LABELS) },
+      population_of_focus: { label: "Population of focus", sql: "en.population_of_focus", type: "text" },
+      enrolled: { label: "Enrolled", sql: "en.enrollment_date", type: "date" },
+      disenrolled: { label: "Disenrolled", sql: "en.disenrollment_date", type: "date" },
+      current: {
+        label: "Current",
+        sql: yes("en.enrollment_date <= :today AND (en.disenrollment_date IS NULL OR en.disenrollment_date >= :today)"),
+        type: "boolean",
+      },
+      disenrollment_reason: { label: "Why it ended", sql: "en.disenrollment_reason", type: "text", identified: true },
+    },
+    defaultColumns: ["client_id", "contract", "enrolled", "disenrolled", "current"],
+  },
+
   housing_services: {
     label: "Housing services",
     group: "Housing",
@@ -877,15 +981,17 @@ export function subjectsFor(held: Set<Permission>): ReportSubjectInfo[] {
       group: s.group,
       dateLabel: s.date?.label ?? null,
       defaultColumns: s.defaultColumns,
-      columns: Object.entries(s.columns).map(
-        ([ck, c]): ReportColumnInfo => ({
-          key: ck,
-          label: c.label,
-          type: c.type,
-          identified: c.identified ?? false,
-          ...(c.options ? { options: c.options } : {}),
-        }),
-      ),
+      columns: Object.entries(s.columns)
+        .filter(([, c]) => !c.requires || held.has(c.requires))
+        .map(
+          ([ck, c]): ReportColumnInfo => ({
+            key: ck,
+            label: c.label,
+            type: c.type,
+            identified: c.identified ?? false,
+            ...(c.options ? { options: c.options } : {}),
+          }),
+        ),
     }));
 }
 
@@ -932,6 +1038,9 @@ export function buildReport(
   const column = (key: string) => {
     const c = subject.columns[key];
     if (!c) throw badRequest(`${subject.label} has no column "${key}"`);
+    if (c.requires && !opts.held.has(c.requires)) {
+      throw forbidden(`${c.label} needs its own permission to see`);
+    }
     if (c.identified && !request.identified) {
       throw badRequest(`${c.label} identifies the client. Turn on names in this report to use it.`);
     }

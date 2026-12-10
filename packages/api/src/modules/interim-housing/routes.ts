@@ -191,7 +191,14 @@ export default async function interimHousingRoutes(fastify: FastifyInstance, opt
   fastify.post("/api/housing/placements-export", { preHandler: authorize("housing.export") }, async (request, reply) => {
     const range = housingStaysExportSchema.parse(request.body);
     const userId = request.currentUser!.id;
-    const { csv } = await service.exportPlacements(db, range, await visibleTo(userId), userId);
+    const caller = await scope(userId);
+    const { csv } = await service.exportPlacements(
+      db,
+      range,
+      await visibleTo(userId),
+      userId,
+      !caller.hiddenDetails.includes("externalId"),
+    );
     reply
       .header("content-type", "text/csv; charset=utf-8")
       .header("content-disposition", `attachment; filename="housing-placements-${range.from}-to-${range.to}.csv"`);

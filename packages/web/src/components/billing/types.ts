@@ -1,0 +1,120 @@
+import type {
+  EcmEventType,
+  EcmInvoiceStatus,
+  EcmModality,
+  EcmOutreachOutcome,
+  EcmStaffType,
+  EncounterState,
+  Payer,
+} from "@nmbm/shared";
+
+// Health plan billing (CalAIM ECM), as the API sends it. Money is a
+// string throughout (CLAUDE.md rule 5).
+
+export type BillingContract = {
+  id: string;
+  name: string;
+  payer: Payer | null;
+  invoicePayerName: string | null;
+  invoicePayerId: string | null;
+  unitRate: string | null;
+  active: boolean;
+};
+
+export type EcmEnrollment = {
+  id: string;
+  contractId: string;
+  contractName: string;
+  payer: Payer | null;
+  populationOfFocus: string | null;
+  enrollmentDate: string;
+  disenrollmentDate: string | null;
+  disenrollmentReason: string | null;
+  recordedByName: string | null;
+};
+
+export type EcmEncounter = {
+  id: string;
+  noteId: string;
+  participantId: string;
+  serviceDate: string;
+  noteStatus: string;
+  contactResult: string;
+  renderedByName: string | null;
+  staffType: EcmStaffType;
+  eventType: EcmEventType;
+  modality: EcmModality;
+  outreachOutcome: EcmOutreachOutcome | null;
+  hcpcsCode: string;
+  modifier: string | null;
+  codeDescription: string;
+  placeOfService: string;
+  homelessnessIndicator: boolean;
+  unitCount: string;
+  unitCost: string;
+  chargeAmount: string;
+  diagnosisCodes: string[];
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  invoiceStatus: EcmInvoiceStatus | null;
+  contractName: string | null;
+  createdAt: string;
+  recordedByName: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  state: EncounterState;
+};
+
+export type ParticipantBilling = { enrollments: EcmEnrollment[]; encounters: EcmEncounter[] };
+
+export type NoteBilling = {
+  encounters: EcmEncounter[];
+  covering: { id: string; contractId: string; unitRate: string | null; contractName: string } | null;
+};
+
+export type EcmInvoice = {
+  id: string;
+  contractId: string;
+  contractName: string;
+  periodStart: string;
+  periodEnd: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  status: EcmInvoiceStatus;
+  totalAmount: string;
+  encounterCount: number;
+  generatedByName: string | null;
+  generatedAt: string;
+  statusChangedAt: string | null;
+};
+
+export type BillingProfile = {
+  id: string;
+  legalName: string;
+  npi: string;
+  tin: string;
+  phone: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+};
+
+export type HcpcsCode = {
+  id: string;
+  hcpcsCode: string;
+  modifier: string | null;
+  staffType: EcmStaffType | null;
+  modality: EcmModality | null;
+  eventType: EcmEventType;
+  description: string;
+  dhcsGuidanceVersion: string;
+  active: boolean;
+};
+
+export type BillingSetup = {
+  profile: BillingProfile | null;
+  contracts: BillingContract[];
+  codes: HcpcsCode[];
+  staff: { id: string; displayName: string; email: string; npi: string | null; active: boolean }[];
+};

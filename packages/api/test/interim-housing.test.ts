@@ -434,6 +434,20 @@ describe("the placements spreadsheet", () => {
     expect(line.detail).toMatch(/1 rows$/);
   });
 
+  it("blanks the External ID for an exporter who may not see it, keeping the column", async () => {
+    const h = await house();
+    const p = await client();
+    expect((await director.patch(`/api/participants/${p.participantId}/details`, { externalId: "EXT-BED" })).status).toBe(200);
+    await place(p, h.beds["1A"]);
+    const range = { siteId: h.siteId, from: isoDaysAgo(60), to: isoDaysAgo(0) };
+    expect(String((await director.post("/api/housing/placements-export", range)).body)).toContain(",EXT-BED,");
+    const blind = await staffWith(db, ["participants.read.all", "housing.export", "housing.beds.view"]);
+    const [header, row] = String((await (await signIn(app, blind.email)).post("/api/housing/placements-export", range)).body).trim().split("\n");
+    expect(header).toContain(",External ID,");
+    expect(row).not.toContain("EXT-BED");
+    expect(row!.split(",")).toHaveLength(header!.split(",").length);
+  });
+
   it("keeps a typed formula from running in the spreadsheet", async () => {
     const h = await house();
     const label = `=HYPERLINK("x")${unique("")}`;
