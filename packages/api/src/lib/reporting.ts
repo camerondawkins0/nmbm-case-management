@@ -124,11 +124,15 @@ const yes = (expr: string): Column["sql"] => `(${expr})`;
 const localDate = (expr: string) => `((${expr}) AT TIME ZONE 'America/Los_Angeles')::date`;
 const staffName = (idExpr: string) => `(SELECT u.display_name FROM users u WHERE u.id = ${idExpr})`;
 
-// About the client, on every subject that's about a client. The
-// reference is the first eight characters of the record's random id:
-// enough to count people and to tell rows apart without naming anyone,
-// and it means nothing outside this system.
+// About the client, on every subject that's about a client. The client
+// ID (NMBM-0001) tells rows apart without naming anyone and means
+// nothing outside NMBM, so like the older reference — the first eight
+// characters of the record's random id, kept for saved reports that use
+// it — it needs no permission to see names. The external ID is another
+// agency's number for the person, which does lead back to them outside
+// this system, so it's identifying.
 const CLIENT: Record<string, Column> = {
+  client_id: { label: "Client ID", sql: "p.client_id", type: "text" },
   client_ref: { label: "Client reference", sql: "upper(left(p.id::text, 8))", type: "text" },
   age: { label: "Age", sql: "date_part('year', age(:today, p.date_of_birth))::int", type: "number" },
   payer: { label: "Health plan", ...labelled("p.payer", PAYER_LABELS) },
@@ -160,6 +164,7 @@ const CLIENT: Record<string, Column> = {
   date_of_birth: { label: "Date of birth", sql: "p.date_of_birth", type: "date", identified: true },
   medi_cal_cin: { label: "Medi-Cal CIN", sql: "p.medi_cal_cin", type: "text", identified: true },
   plan_member_id: { label: "Plan member ID", sql: "p.plan_member_id", type: "text", identified: true },
+  external_id: { label: "External ID", sql: "p.external_id", type: "text", identified: true },
   phone: { label: "Phone", sql: "p.phone", type: "text", identified: true },
   email: { label: "Email", sql: "p.email", type: "text", identified: true },
   address: {
@@ -212,7 +217,7 @@ const SUBJECTS: Record<string, Subject> = {
       },
       added_on: { label: "Added", sql: localDate("p.created_at"), type: "date" },
     },
-    defaultColumns: ["client_ref", "status", "case_manager", "payer", "admitted_on"],
+    defaultColumns: ["client_id", "status", "case_manager", "payer", "admitted_on"],
   },
 
   stays: {
@@ -233,7 +238,7 @@ const SUBJECTS: Record<string, Subject> = {
       care_plan_due: { label: "Care plan due", sql: "e.care_plan_due_date", type: "date" },
       letter_sent: { label: "Disenrollment letter sent", sql: yes("e.disenrollment_letter_sent_at IS NOT NULL"), type: "boolean" },
     },
-    defaultColumns: ["client_ref", "status", "start_date", "end_date", "days", "closure_reason"],
+    defaultColumns: ["client_id", "status", "start_date", "end_date", "days", "closure_reason"],
   },
 
   contacts: {
@@ -274,7 +279,7 @@ const SUBJECTS: Record<string, Subject> = {
       approved_by: { label: "Approved by", sql: staffName("n.approved_by_id"), type: "text" },
       approved_on: { label: "Approved", sql: localDate("n.approved_at"), type: "date" },
     },
-    defaultColumns: ["service_date", "client_ref", "contact_result", "service", "author", "review_status"],
+    defaultColumns: ["service_date", "client_id", "contact_result", "service", "author", "review_status"],
   },
 
   care_plans: {
@@ -299,7 +304,7 @@ const SUBJECTS: Record<string, Subject> = {
         type: "number",
       },
     },
-    defaultColumns: ["client_ref", "status", "started_on", "approved_on", "next_review_due"],
+    defaultColumns: ["client_id", "status", "started_on", "approved_on", "next_review_due"],
   },
 
   care_plan_goals: {
@@ -329,7 +334,7 @@ const SUBJECTS: Record<string, Subject> = {
       notes: { label: "Notes for it", sql: "(SELECT count(*)::int FROM notes n WHERE n.goal_id = g.id)", type: "number" },
       added_by: { label: "Added by", sql: staffName("g.created_by_id"), type: "text" },
     },
-    defaultColumns: ["client_ref", "category", "status", "added_on", "target_date", "notes"],
+    defaultColumns: ["client_id", "category", "status", "added_on", "target_date", "notes"],
   },
 
   client_tags: {
@@ -366,7 +371,7 @@ const SUBJECTS: Record<string, Subject> = {
       added_on: { label: "Tagged on", sql: localDate("t.added_at"), type: "date" },
       added_by: { label: "Tagged by", sql: staffName("t.added_by_id"), type: "text" },
     },
-    defaultColumns: ["client_ref", "tag", "state", "starts_on", "ends_on", "client_status"],
+    defaultColumns: ["client_id", "tag", "state", "starts_on", "ends_on", "client_status"],
   },
 
   referrals_out: {
@@ -391,7 +396,7 @@ const SUBJECTS: Record<string, Subject> = {
       referred_by: { label: "Referred by", sql: staffName("r.referred_by_id"), type: "text" },
       reason: { label: "Reason", sql: "r.reason", type: "text", identified: true },
     },
-    defaultColumns: ["referred_on", "client_ref", "partner", "service_type", "status"],
+    defaultColumns: ["referred_on", "client_id", "partner", "service_type", "status"],
   },
 
   consents: {
@@ -416,7 +421,7 @@ const SUBJECTS: Record<string, Subject> = {
       },
       revoked_on: { label: "Revoked", sql: localDate("c.revoked_at"), type: "date" },
     },
-    defaultColumns: ["client_ref", "type", "form", "signed", "expires", "status"],
+    defaultColumns: ["client_id", "type", "form", "signed", "expires", "status"],
   },
 
   follow_ups: {
@@ -434,7 +439,7 @@ const SUBJECTS: Record<string, Subject> = {
       called_by: { label: "Called by", sql: staffName("f.called_by_id"), type: "text" },
       services_feedback: { label: "What they said about services", sql: "f.services_feedback", type: "text", identified: true },
     },
-    defaultColumns: ["called_on", "client_ref", "milestone", "outcome", "called_by"],
+    defaultColumns: ["called_on", "client_id", "milestone", "outcome", "called_by"],
   },
 
   assessments: {
@@ -459,7 +464,7 @@ const SUBJECTS: Record<string, Subject> = {
       completed_on: { label: "Completed", sql: localDate("asm.completed_at"), type: "date" },
       started_by: { label: "Started by", sql: staffName("asm.started_by_id"), type: "text" },
     },
-    defaultColumns: ["started_on", "client_ref", "form", "status", "completed_on"],
+    defaultColumns: ["started_on", "client_id", "form", "status", "completed_on"],
   },
 
   enrollments: {
@@ -495,7 +500,7 @@ const SUBJECTS: Record<string, Subject> = {
         type: "number",
       },
     },
-    defaultColumns: ["client_ref", "program", "cohort", "status", "sessions_present", "sessions_held"],
+    defaultColumns: ["client_id", "program", "cohort", "status", "sessions_present", "sessions_held"],
   },
 
   attendance: {
@@ -518,7 +523,7 @@ const SUBJECTS: Record<string, Subject> = {
       status: { label: "Attendance", ...labelled("sa.status", sentenceCase(ATTENDANCE_STATUSES)) },
       recorded_by: { label: "Marked by", sql: staffName("sa.recorded_by_id"), type: "text" },
     },
-    defaultColumns: ["session_date", "program", "cohort", "client_ref", "status"],
+    defaultColumns: ["session_date", "program", "cohort", "client_id", "status"],
   },
 
   incoming_referrals: {
@@ -592,7 +597,7 @@ const SUBJECTS: Record<string, Subject> = {
       amount_authorized: { label: "Amount authorized", sql: "ca.amount_authorized", type: "number" },
       authorization_number: { label: "Authorization number", sql: "ca.authorization_number", type: "text", identified: true },
     },
-    defaultColumns: ["client_ref", "service", "status", "plan", "start_date", "end_date", "units_authorized"],
+    defaultColumns: ["client_id", "service", "status", "plan", "start_date", "end_date", "units_authorized"],
   },
 
   housing_services: {
@@ -615,7 +620,7 @@ const SUBJECTS: Record<string, Subject> = {
       staff: { label: "Staff", sql: staffName("hsv.author_id"), type: "text" },
       authorization_number: { label: "Authorization number", sql: "ca.authorization_number", type: "text", identified: true },
     },
-    defaultColumns: ["service_date", "client_ref", "service", "activity", "minutes", "staff"],
+    defaultColumns: ["service_date", "client_id", "service", "activity", "minutes", "staff"],
   },
 
   tenancies: {
@@ -646,7 +651,7 @@ const SUBJECTS: Record<string, Subject> = {
       },
       landlord: { label: "Landlord", sql: "t.landlord_name", type: "text", identified: true },
     },
-    defaultColumns: ["client_ref", "move_in", "move_out", "days_housed", "subsidy", "monthly_rent"],
+    defaultColumns: ["client_id", "move_in", "move_out", "days_housed", "subsidy", "monthly_rent"],
   },
 
   housing_deposits: {
@@ -670,7 +675,7 @@ const SUBJECTS: Record<string, Subject> = {
       payee: { label: "Paid to", sql: "hd.payee", type: "text", identified: true },
       payment_reference: { label: "Check or payment number", sql: "hd.payment_reference", type: "text", identified: true },
     },
-    defaultColumns: ["client_ref", "purpose", "amount", "status", "requested_on", "paid_on"],
+    defaultColumns: ["client_id", "purpose", "amount", "status", "requested_on", "paid_on"],
   },
 
   housing_situations: {
@@ -700,7 +705,7 @@ const SUBJECTS: Record<string, Subject> = {
       },
       recorded_by: { label: "Recorded by", sql: staffName("hs.recorded_by_id"), type: "text" },
     },
-    defaultColumns: ["client_ref", "situation", "effective", "housed", "current"],
+    defaultColumns: ["client_id", "situation", "effective", "housed", "current"],
   },
 
   // The interim housing bed board (migration 0022): who was in which bed,
@@ -769,7 +774,7 @@ const SUBJECTS: Record<string, Subject> = {
       vacancy_reason: { label: "Why the bed came free", sql: "hst.vacancy_reason", type: "text", identified: true },
       notes: { label: "Notes", sql: "hst.notes", type: "text", identified: true },
     },
-    defaultColumns: ["client_ref", "house", "bed", "bed_type", "entry_date", "exit_date", "nights", "exit_outcome"],
+    defaultColumns: ["client_id", "house", "bed", "bed_type", "entry_date", "exit_date", "nights", "exit_outcome"],
   },
 
   // Reviews as they fall due, done or not. The schedule is derived from
@@ -812,7 +817,7 @@ const SUBJECTS: Record<string, Subject> = {
       },
       done_by: { label: "Done by", sql: staffName("rv.recorded_by_id"), type: "text" },
     },
-    defaultColumns: ["client_ref", "house", "review", "due_on", "status", "done_on"],
+    defaultColumns: ["client_id", "house", "review", "due_on", "status", "done_on"],
   },
 
   // The 30/60/90-day calls after somebody leaves, derived from the exit
@@ -851,7 +856,7 @@ const SUBJECTS: Record<string, Subject> = {
       made_by: { label: "Made by", sql: staffName("fu.recorded_by_id"), type: "text" },
       call_note: { label: "Call note", sql: "fu.note", type: "text", identified: true },
     },
-    defaultColumns: ["client_ref", "left_on", "call", "due_on", "status", "still_housed"],
+    defaultColumns: ["client_id", "left_on", "call", "due_on", "status", "still_housed"],
   },
 };
 

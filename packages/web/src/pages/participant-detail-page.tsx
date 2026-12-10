@@ -139,7 +139,15 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
             {record.firstName} {record.lastName}
           </h1>
           <p className="mt-1 text-sm text-ds-muted">
-            Born <DateText value={record.dateOfBirth} />
+            <span className="font-mono text-ds-ink" title="Client ID">{record.clientId}</span>
+            {record.externalId && (
+              <>
+                {" "}
+                · External ID <span className="font-mono">{record.externalId}</span>
+              </>
+            )}
+            {" "}
+            · born <DateText value={record.dateOfBirth} />
             {record.workerName && ` · ${record.workerName}`}
             {record.secondaryWorkerName && `, ${record.secondaryWorkerName} (secondary)`}
             {record.startDate && (

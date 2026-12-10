@@ -8,7 +8,7 @@ import { PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
 import { ParticipantLink } from "../components/flags.js";
 import { StatusSummary } from "../components/status-summary.js";
 import { CLOSURE_REASON_LABELS, PAYER_LABELS } from "../lib/labels.js";
-import { parseSearch, SearchResults, useParticipantSearch } from "../components/participant-search.js";
+import { ClientIds, parseSearch, SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { DateText } from "../components/dates.js";
 import { TagChips } from "../components/client-tags.js";
 import type { TagChip } from "../lib/types.js";
@@ -108,8 +108,8 @@ export default function ParticipantsPage({
         type="search"
         value={searchText}
         onChange={(e) => setSearchText(e.target.value)}
-        placeholder="Find by name or date of birth (4/3/1981)"
-        aria-label="Find a client by name or date of birth"
+        placeholder="Find by name, client ID, external ID or birth date"
+        aria-label="Find a client by name, client ID, external ID or date of birth"
         className="nmbm-control w-full max-w-md"
       />
       {/* The filter sits with the search it narrows, not beside New intake. */}
@@ -162,6 +162,7 @@ export default function ParticipantsPage({
             <thead>
               <tr>
                 <th>Name</th>
+                <th>ID</th>
                 <th>Plan</th>
                 <th>Enrolled</th>
                 <th>Tags</th>
@@ -183,6 +184,7 @@ export default function ParticipantsPage({
                       </span>
                     )}
                   </td>
+                  <td><ClientIds clientId={row.clientId} externalId={row.externalId} /></td>
                   <td className="text-ds-secondary">
                     {row.payer ? (PAYER_LABELS[row.payer] ?? row.payer) : "—"}
                   </td>
@@ -223,6 +225,7 @@ function ClosedTable({ rows, seesAll }: { rows: ClosedParticipantRow[] | null; s
         <thead>
           <tr>
             <th>Name</th>
+            <th>ID</th>
             <th>Born</th>
             <th>Enrolled</th>
             <th>Closed</th>
@@ -237,6 +240,7 @@ function ClosedTable({ rows, seesAll }: { rows: ClosedParticipantRow[] | null; s
               <td>
                 <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
               </td>
+              <td><ClientIds clientId={row.clientId} externalId={row.externalId} /></td>
               <td className="text-ds-secondary"><DateText value={row.dateOfBirth} /></td>
               <td className="text-ds-secondary"><DateText value={row.startDate} /></td>
               <td className="text-ds-secondary">{row.endDate ? <DateText value={row.endDate} /> : "—"}</td>

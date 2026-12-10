@@ -1,4 +1,5 @@
-import { pgTable, uuid, text, date, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, date, timestamp, bigint } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { users } from "./users.js";
 import { payerEnum } from "./enums.js";
 import { configListItems } from "./config-lists.js";
@@ -8,6 +9,15 @@ import { configListItems } from "./config-lists.js";
 // @nmbm/shared/labels.ts.
 export const participants = pgTable("participants", {
   id: uuid("id").primaryKey().defaultRandom(),
+  // The client ID (migration 0035): drawn from a sequence when the record
+  // is made, never written by the app. `clientId` is the same number as
+  // people read it, NMBM-0001, written by the database from it.
+  clientNumber: bigint("client_number", { mode: "number" })
+    .notNull()
+    .default(sql`nextval('"participants_client_number_seq"')`),
+  clientId: text("client_id")
+    .notNull()
+    .generatedAlwaysAs(sql`'NMBM-' || lpad("client_number"::text, greatest(4, length("client_number"::text)), '0')`),
   firstName: text("first_name").notNull(),
   lastName: text("last_name").notNull(),
   dateOfBirth: date("date_of_birth").notNull(),
@@ -23,6 +33,8 @@ export const participants = pgTable("participants", {
   postalCode: text("postal_code"),
   mediCalCin: text("medi_cal_cin"),
   planMemberId: text("plan_member_id"),
+  // Another agency's or funder's number for the person, typed by staff.
+  externalId: text("external_id"),
   emergencyContactName: text("emergency_contact_name"),
   emergencyContactPhone: text("emergency_contact_phone"),
   emergencyContactRelationship: text("emergency_contact_relationship"),

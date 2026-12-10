@@ -202,6 +202,7 @@ export async function buildExport(
     purposeNote: purpose.note ?? null,
     participant: {
       id: person.id,
+      clientId: person.clientId,
       firstName: person.firstName,
       lastName: person.lastName,
       dateOfBirth: person.dateOfBirth,

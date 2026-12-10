@@ -74,6 +74,17 @@ export function DetailsFields({ value, onChange }: { value: DetailsForm; onChang
         </label>
       </fieldset>
 
+      <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className={`${legend} mb-2`}>Other IDs</legend>
+        <label className={label}>
+          External ID
+          {input("externalId", { autoComplete: "off" })}
+          <span className="text-xs font-normal text-ds-muted">
+            Another agency's or funder's number for this client, if they have one
+          </span>
+        </label>
+      </fieldset>
+
       <fieldset className="grid gap-4 sm:grid-cols-3">
         <legend className={`${legend} mb-2`}>Emergency contact</legend>
         <label className={label}>
@@ -138,6 +149,7 @@ export function ClientDetailsSection({
     ["Address", address.length > 0 ? address.map((l, i) => <span key={i} className="block">{l}</span>) : null],
     ["Medi-Cal CIN", details.mediCalCin],
     ["Plan member ID", details.planMemberId],
+    ["External ID", details.externalId],
     ["Emergency contact", emergency],
   ];
 
