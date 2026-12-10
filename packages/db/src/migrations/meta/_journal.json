@@ -232,6 +232,13 @@
       "when": 1765756800000,
       "tag": "0033_intake_handoff_signatures",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1765843200000,
+      "tag": "0034_client_tags",
+      "breakpoints": true
     }
   ]
 }

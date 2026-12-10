@@ -14,10 +14,21 @@ export default async function configRoutes(fastify: FastifyInstance, opts: { db:
   const { db } = opts;
 
   // What the forms offer. Readable by anyone who fills in one of the forms
-  // the lists feed, and by whoever keeps them.
+  // the lists feed (client tags are chosen on the record), and by whoever
+  // keeps them.
   fastify.get(
     "/api/config/lists",
-    { preHandler: authorizeAny(["notes.write", "care_plans.write", "referrals.write", "consents.write", "housing.beds.manage", "admin.settings.manage"]) },
+    {
+      preHandler: authorizeAny([
+        "notes.write",
+        "care_plans.write",
+        "referrals.write",
+        "consents.write",
+        "housing.beds.manage",
+        "participants.tag",
+        "admin.settings.manage",
+      ]),
+    },
     async () => service.activeLists(db),
   );
 

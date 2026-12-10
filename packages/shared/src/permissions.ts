@@ -20,6 +20,11 @@ export const PERMISSIONS = [
   // U3/M4: "Supervisors can assign a client to a CHW. Clinical Director
   // can assign a mental health client to an MSW intern, APCC, or ACSW."
   "participants.assign",
+  // Tag a client with the contract or funded program they're served
+  // under. Its own permission rather than part of updating details: a
+  // contract decides what a client counts toward, so NMBM may want it
+  // with fewer people than keep a phone number current.
+  "participants.tag",
   "episodes.write",
   "notes.write",
   "notes.approve", // CHW supervisor / Program Manager (U6)
@@ -136,6 +141,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "care_plans.write",
     "care_plans.approve",
     "participants.update",
+    "participants.tag",
     "housing.write",
     "housing.authorizations",
     "housing.deposits.approve",
@@ -188,6 +194,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "referrals.write",
     "participants.read.own",
     "participants.update",
+    "participants.tag",
     "notes.write",
     "care_plans.write",
     "housing.write",
@@ -205,6 +212,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "referrals.write",
     "participants.read.all",
     "participants.assign",
+    "participants.tag",
     "notes.approve",
     "housing.authorizations",
     "housing.beds.view",
@@ -262,6 +270,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "participants.write": { group: "Clients", label: "Admit clients", description: "Complete intake for a new client." },
   "participants.update": { group: "Clients", label: "Update client details", description: "Change a client's phone, address, emergency contact and insurance IDs." },
   "participants.assign": { group: "Clients", label: "Assign case managers", description: "Hand a client to a different case manager, or add a secondary one." },
+  "participants.tag": { group: "Clients", label: "Tag clients", description: "Add, date and remove the tags that say which contract or funded program a client is served under." },
   "episodes.write": { group: "Clients", label: "Close and readmit", description: "Close an enrollment (disenroll) and readmit a former client." },
   "records.export": { group: "Clients", label: "Export whole records", description: "Export a client's complete record. Logged with a reason, as a disclosure." },
   "notes.write": { group: "Notes and care plans", label: "Write notes", description: "Record contact notes on clients they can see." },
@@ -292,7 +301,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "housing.beds.configure": { group: "Housing", label: "Set up the house", description: "Add and change houses, rooms, beds and their rates, take a bed out of service, and write each month's notes." },
   "admin.users.manage": { group: "Administration", label: "Manage staff", description: "Give staff their roles, and deactivate or reactivate accounts." },
   "admin.roles.manage": { group: "Administration", label: "Change permissions", description: "Change what each role can do, on this screen." },
-  "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, referral services and partners, consent forms, and the housing placement lists and exit outcomes." },
+  "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, goal categories, client tags, referral services and partners, consent forms, and the housing placement lists and exit outcomes." },
   "reports.run": { group: "Reports", label: "Build reports", description: "Build, save and run reports over the clients they can see, on screen." },
   "reports.export": { group: "Reports", label: "Download reports", description: "Download a report as a spreadsheet. Logged." },
   "reports.identified": { group: "Reports", label: "Names in reports", description: "Include names, dates of birth, Medi-Cal CINs, contact details and typed reasons in a report. Logged." },
@@ -344,6 +353,7 @@ export const PERMISSION_NEEDS: Partial<Record<Permission, { anyOf: Permission[];
   "episodes.write": { anyOf: [...SEES_CLIENTS, "participants.read.closed"], why: "closing and readmitting happen on a client's record" },
   "records.export": { anyOf: SEES_CLIENTS, why: "only records they can see can be exported" },
   "participants.update": { anyOf: SEES_CLIENTS, why: "details are changed on a client's record" },
+  "participants.tag": { anyOf: SEES_CLIENTS, why: "tags are added on a client's record" },
   "housing.write": { anyOf: SEES_CLIENTS, why: "housing work is recorded on a client's record" },
   "housing.authorizations": { anyOf: SEES_CLIENTS, why: "authorizations are recorded on a client's record" },
   "housing.deposits.approve": { anyOf: SEES_CLIENTS, why: "only deposits on records they can see reach them" },

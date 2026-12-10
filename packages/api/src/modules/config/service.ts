@@ -65,6 +65,8 @@ export async function adminView(db: Db) {
       // Interim housing lists: how many stays name the item.
       // Goal categories: how many goals carry the item, voided ones aside.
       goalsUsing: sql<number>`(select count(*)::int from "care_plan_goals" g where g.category_id = "config_list_items"."id" and g.voided_at is null)`,
+      // Client tags: how many clients carry the item now or did, removed ones aside.
+      clientsUsing: sql<number>`(select count(distinct t.participant_id)::int from "participant_tags" t where t.tag_id = "config_list_items"."id" and t.removed_at is null)`,
       staysUsing: sql<number>`(select count(*)::int from "housing_stays" s where s.voided_at is null and "config_list_items"."id" in (s.agreement_id, s.referral_source_id, s.target_population_id, s.exit_outcome_id))`,
     })
     .from(configListItems)

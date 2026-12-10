@@ -974,6 +974,31 @@ transaction. So:
   shareable with `reports.share`, retired rather than deleted, and
   re-validated against the catalog every time they run.
 
+## A client tag says what a client is served under, and for when
+
+Cameron (2026-12-10): tag clients with the contract or funded program
+they're under — not the classes on the Programs page, which are cohorts
+people attend. The tags are a Settings list (`client_tags`); a row in
+`participant_tags` puts one on one client.
+
+- **Current is derived.** A tag has optional start and end days, both
+  inclusive, and whether it is current, upcoming or ended is worked out
+  from them and today (`clientTagState` in `@nmbm/shared`, the same in
+  SQL for the list's chips and reports). Nothing is stored, so a
+  contract ends on its end date without anyone touching it.
+- **One period at a time per tag.** Two live periods of the same tag on
+  one client can't overlap, or a report would count the client twice.
+  The service checks under a row lock on the client; the database holds
+  the part it can without an extension, one open-ended period per tag.
+- **Removed, never deleted.** Removing stamps who and when; the row
+  stays. For a contract that ended, an end date is the better answer:
+  then the record and reports still say the client was under it.
+- **Its own permission**, `participants.tag`, separate from updating
+  details. Writes need the client to be the caller's (`assertCanWrite`),
+  and another worker's tag answers as a missing one. Retired tags stay
+  on the clients who have them and can still be dated, but go on no one
+  new.
+
 ## Money is a string end to end
 
 `numeric` Postgres columns, string in Zod schemas, string across the API

@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "@nmbm/db";
 import {
+  CLIENT_TAG_STATE_LABELS,
   CLINICAL_NOTE_FORMS,
   CLINICAL_NOTE_FORM_DEFS,
   ASSESSMENT_MODES,
@@ -142,6 +143,16 @@ const CLIENT: Record<string, Column> = {
     label: "Secondary case manager",
     sql: `(SELECT u.display_name FROM secondary_assignments s JOIN users u ON u.id = s.worker_id
            WHERE s.participant_id = p.id AND s.ended_at IS NULL)`,
+    type: "text",
+  },
+  // The contracts and funded programs the client is under today, current
+  // worked out from the tag's days as the record does. Text, so "Tags now
+  // contains CalAIM" filters any client subject by contract.
+  tags: {
+    label: "Tags now",
+    sql: `(SELECT string_agg(DISTINCT c.label, ', ' ORDER BY c.label) FROM participant_tags t JOIN config_list_items c ON c.id = t.tag_id
+           WHERE t.participant_id = p.id AND t.removed_at IS NULL
+             AND (t.starts_on IS NULL OR t.starts_on <= :today) AND (t.ends_on IS NULL OR t.ends_on >= :today))`,
     type: "text",
   },
   first_name: { label: "First name", sql: "p.first_name", type: "text", identified: true },
@@ -319,6 +330,43 @@ const SUBJECTS: Record<string, Subject> = {
       added_by: { label: "Added by", sql: staffName("g.created_by_id"), type: "text" },
     },
     defaultColumns: ["client_ref", "category", "status", "added_on", "target_date", "notes"],
+  },
+
+  client_tags: {
+    label: "Client tags",
+    group: "Clients",
+    description:
+      "One row per tag on a client: which contract or funded program, from when to when, and whether it's current. Removed tags are left out.",
+    from: `participant_tags t JOIN participants p ON p.id = t.participant_id
+           JOIN config_list_items tag ON tag.id = t.tag_id`,
+    where: "t.removed_at IS NULL",
+    // A tag with no start date started when it was put on the record.
+    date: { sql: `COALESCE(t.starts_on, ${localDate("t.added_at")})`, label: "Started" },
+    scopedToClients: true,
+    columns: {
+      ...CLIENT,
+      tag: { label: "Tag", sql: "tag.label", type: "text" },
+      starts_on: { label: "Starts", sql: "t.starts_on", type: "date" },
+      ends_on: { label: "Ends", sql: "t.ends_on", type: "date" },
+      // Derived from today, like the record: never a stored flag.
+      state: {
+        label: "Tag status",
+        sql: `(CASE WHEN t.starts_on > :today THEN 'Upcoming' WHEN t.ends_on < :today THEN 'Ended' ELSE 'Current' END)`,
+        type: "choice",
+        options: Object.values(CLIENT_TAG_STATE_LABELS),
+      },
+      client_status: {
+        label: "Client status",
+        sql: `(CASE WHEN EXISTS (SELECT 1 FROM episodes e WHERE e.participant_id = p.id AND e.status = 'open') THEN 'Active'
+                    WHEN EXISTS (SELECT 1 FROM episodes e WHERE e.participant_id = p.id) THEN 'Closed'
+                    ELSE 'Never admitted' END)`,
+        type: "choice",
+        options: ["Active", "Closed", "Never admitted"],
+      },
+      added_on: { label: "Tagged on", sql: localDate("t.added_at"), type: "date" },
+      added_by: { label: "Tagged by", sql: staffName("t.added_by_id"), type: "text" },
+    },
+    defaultColumns: ["client_ref", "tag", "state", "starts_on", "ends_on", "client_status"],
   },
 
   referrals_out: {

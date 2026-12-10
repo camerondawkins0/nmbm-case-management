@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
-import { consents } from "@nmbm/db";
+import { configListItems, consents } from "@nmbm/db";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { startApp, signIn, client, type Client } from "./support/app.js";
@@ -38,6 +38,8 @@ const x = {} as {
   housingServiceId: string;
   tenancyId: string;
   depositId: string;
+  tagItemId: string;
+  participantTagId: string;
 };
 
 beforeAll(async () => {
@@ -97,6 +99,12 @@ beforeAll(async () => {
       authorizationId: x.depositAuthorizationId, purpose: "security_deposit", payee: "Landlord", amount: "500",
     })
   ).body.id;
+  // A client tag from Settings, put on the client by their own worker.
+  [{ id: x.tagItemId }] = await db
+    .insert(configListItems)
+    .values({ listKey: "client_tags", label: unique("Contract "), createdById: directorId })
+    .returning({ id: configListItems.id });
+  x.participantTagId = (await owner.post(`/api/participants/${x.participantId}/tags`, { tagId: x.tagItemId })).body.id;
   for (const id of Object.values(x)) expect(id).toBeTruthy();
 });
 afterAll(async () => app?.close());
@@ -344,6 +352,9 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
       as: narrow(["follow_ups.record"]), method: "post", id: () => x.episodeId, url: () => "/api/follow-ups",
       body: (id) => ({ episodeId: id, milestoneMonths: 3, outcome: "no_answer" }),
     },
+    "tag a client": { as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/tags`, body: () => ({ tagId: x.tagItemId }) },
+    "change a tag's dates": { as: asOutsider, method: "patch", id: () => x.participantTagId, url: (id) => `/api/participant-tags/${id}`, body: () => ({ endsOn: isoDaysAgo(0) }) },
+    "remove a tag": { as: asOutsider, method: "post", id: () => x.participantTagId, url: (id) => `/api/participant-tags/${id}/remove` },
     "read housing": { as: asOutsider, method: "get", id: () => x.participantId, url: (id) => `/api/participants/${id}/housing` },
     "record a housing situation": {
       as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/housing-statuses`,

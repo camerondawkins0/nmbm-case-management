@@ -24,6 +24,7 @@ const CONFIG_TABS = [
   { id: "note-services", label: "Note services" },
   { id: "note-templates", label: "Note templates" },
   { id: "goals", label: "Care plan goals" },
+  { id: "client-tags", label: "Client tags" },
   { id: "referrals", label: "Referrals" },
   { id: "consent-forms", label: "Consent forms" },
   { id: "intake", label: "Intake" },
@@ -33,7 +34,7 @@ const CONFIG_TABS = [
 
 // Where NMBM's administrator configures the rest of the system: the limits
 // below, and the lists the other pages offer (note services and templates,
-// care plan goal categories, referral services and partners, consent forms, the housing lists), with the lists the
+// care plan goal categories, client tags, referral services and partners, consent forms, the housing lists), with the lists the
 // system's rules fix shown alongside, read-only.
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
@@ -97,6 +98,9 @@ export default function SettingsPage() {
       </TabPanel>
       <TabPanel id="goals" active={tab} idPrefix="config">
         <ListEditor listKey="care_plan_goal_categories" list={config.lists.care_plan_goal_categories} onChanged={loadConfig} />
+      </TabPanel>
+      <TabPanel id="client-tags" active={tab} idPrefix="config">
+        <ListEditor listKey="client_tags" list={config.lists.client_tags} onChanged={loadConfig} />
       </TabPanel>
       <TabPanel id="referrals" active={tab} idPrefix="config">
         <div className="ds-record-grid ds-record-grid--even">

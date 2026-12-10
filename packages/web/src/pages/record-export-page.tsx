@@ -14,6 +14,7 @@ import {
   type RecordExportPurpose,
   GOAL_OUTCOME_LABELS,
   PARTICIPANT_LABEL_PLURAL,
+  CLIENT_TAG_STATE_LABELS,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
@@ -204,6 +205,27 @@ export default function RecordExportPage() {
           {doc.secondaryCaseManagers.map((c, i) => (
             <li key={i}>
               {c.name}, {day(c.startedAt)} to {c.endedAt ? day(c.endedAt) : "now"}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Contracts and programs (tags)" empty={doc.tags.length === 0}>
+        <ul className="text-sm">
+          {doc.tags.map((t, i) => (
+            <li key={i}>
+              {t.label}
+              {t.startsOn && (
+                <>
+                  , from <DateText value={t.startsOn} />
+                </>
+              )}
+              {t.endsOn && (
+                <>
+                  {t.startsOn ? " " : ", "}to <DateText value={t.endsOn} />
+                </>
+              )}
+              {t.state !== "current" && ` (${CLIENT_TAG_STATE_LABELS[t.state].toLowerCase()})`}
             </li>
           ))}
         </ul>

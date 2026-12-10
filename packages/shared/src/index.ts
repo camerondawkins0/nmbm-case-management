@@ -18,3 +18,4 @@ export * from "./reports.js";
 export * from "./care-plan-goals.js";
 export * from "./clinical-notes.js";
 export * from "./intake-forms.js";
+export * from "./client-tags.js";
