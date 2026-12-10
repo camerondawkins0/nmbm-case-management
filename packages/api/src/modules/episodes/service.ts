@@ -15,7 +15,14 @@ import { assertCaseloadWorker } from "../../lib/caseload.js";
 // named worker — the same one act as intake, for somebody already on
 // file. The new episode starts its own M6 run and M9 clock; nothing
 // from the previous stay carries over except the history.
-export async function openEpisode(db: Db, input: EpisodeCreate, actorId: string) {
+// `during` runs inside the same transaction once the episode exists:
+// the new stay's intake (routes.ts), so a stay never opens without one.
+export async function openEpisode<T = null>(
+  db: Db,
+  input: EpisodeCreate,
+  actorId: string,
+  during?: (tx: Db, opened: { participantId: string; episodeId: string; episodeStartDate: string }) => Promise<T>,
+) {
   const worker = await assertCaseloadWorker(db, input.assignedWorkerId);
 
   const history = await db
@@ -57,7 +64,14 @@ export async function openEpisode(db: Db, input: EpisodeCreate, actorId: string)
         actorId,
       );
     }
-    return episode;
+    const extra = during
+      ? await during(tx as unknown as Db, {
+          participantId: input.participantId,
+          episodeId: episode.id,
+          episodeStartDate: episode.startDate,
+        })
+      : null;
+    return { ...episode, extra };
   });
 }
 

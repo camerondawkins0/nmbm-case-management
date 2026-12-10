@@ -184,7 +184,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
           Their answers so far are below and appear here as they save them.
           {assessment.link && (
             <LinkStatus
-              assessmentId={assessment.id}
+              path={`/api/assessments/${assessment.id}`}
               link={assessment.link}
               canManage={can(me, "assessments.write")}
               onIssued={(link) => {
@@ -196,7 +196,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
             />
           )}
           <KioskStatusLine
-            assessmentId={assessment.id}
+            path={`/api/assessments/${assessment.id}`}
             kiosk={assessment.kiosk}
             hasLink={assessment.link !== null}
             canManage={can(me, "assessments.write")}

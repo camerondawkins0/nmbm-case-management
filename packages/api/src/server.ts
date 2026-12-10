@@ -84,10 +84,10 @@ export async function buildServer(options: { logger?: boolean } = {}) {
   await fastify.register(configRoutes, { db });
   await fastify.register(clientTagRoutes, { db });
   await fastify.register(reportRoutes, { db });
-  await fastify.register(selfServeRoutes, { db });
+  await fastify.register(selfServeRoutes, { db, storage });
   await fastify.register(partnerLinkRoutes, { db });
   await fastify.register(partnerReferralRoutes, { db });
-  await fastify.register(kioskRoutes, { db });
+  await fastify.register(kioskRoutes, { db, storage });
   // Only the development stand-in has routes of its own; production
   // signs URLs straight to Cloud Storage.
   if (storage instanceof LocalStorageProvider) await registerLocalStorageRoutes(fastify, storage);

@@ -470,7 +470,7 @@ export default function RecordExportPage() {
         <ul className="text-sm">
           {doc.documents.map((d, i) => (
             <li key={i}>
-              {d.description} ({d.originalFilename}) · uploaded {day(d.uploadedAt)} by {d.uploadedByName}
+              {d.description} ({d.originalFilename}) · uploaded {day(d.uploadedAt)} by {d.uploadedByName ?? "the participant"}
               {d.status === "voided" && ` · voided${d.voidReason ? `: ${d.voidReason}` : ""}`}
             </li>
           ))}

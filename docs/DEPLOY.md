@@ -11,6 +11,7 @@ triggers below exist.
 | `Dockerfile` | One image for both the service and the release job |
 | `cloudbuild.yaml` | Test → build image → push → migrate and seed grants → deploy |
 | `deploy/setup-gcp.sh` | One-time: registry, Cloud SQL, documents bucket, secrets, service accounts |
+| `deploy/staging.sh` | Turns staging on for feature work and off the rest of the time |
 | `packages/db/src/release.ts` | The release job: migrations, then roles and grants (defaults plus NMBM's own changes from the Permissions page, which a deploy never undoes) |
 | `packages/db/src/grant-role.ts` | Gives the first administrator their role |
 
@@ -203,6 +204,44 @@ Two consequences to work with:
   reaches staging's database first, which is the rehearsal for
   production's.
 
+## Turning staging on and off
+
+Staging is only on while a new feature is being built and checked.
+Small fixes are verified locally and go to `main` by pull request
+without it. Off, staging keeps all its data; its database stops billing
+by the hour and pushes to `dev` stop deploying it. GitHub's CI still
+tests every push either way.
+
+From Cloud Shell, in a clone of this repository:
+
+```bash
+./deploy/staging.sh off      # pause the trigger, stop the database
+./deploy/staging.sh on       # start the database, resume the trigger, deploy the latest dev
+./deploy/staging.sh status   # what's on and what's off
+```
+
+The script names `nmbm-dev-cms` in every command and never changes
+gcloud's default project, so it can't reach production.
+
+The same by hand, in the console with `nmbm-dev-cms` selected:
+
+| | Off | On |
+|---|---|---|
+| 1 | Cloud Build → Triggers (region `us-west2`) → `nmbm-staging` → ⋮ → **Disable** | SQL → `nmbm-db` → **Start**, and wait for the green tick |
+| 2 | SQL → `nmbm-db` → **Stop** | Cloud Build → Triggers → `nmbm-staging` → ⋮ → **Enable** |
+| 3 | | On the same trigger, **Run** → branch `dev`, to deploy what was pushed while it was off |
+
+Order matters: off pauses the trigger before the database stops, and on
+starts the database before anything builds, because a build's release
+step migrates the database and fails if it's stopped. A build that does
+fail that way changes nothing; the running version stays.
+
+While off, staging still costs a few dollars a month: the database's
+disk, its backups and its IP address are billed when it's stopped. The
+staging URL shows an error until it's turned on again. This is for
+staging only: production's database is the system of record and stays
+on.
+
 ## When something goes wrong
 
 - **Bad code, fine data:** send traffic back to the previous revision.
@@ -261,7 +300,8 @@ Set up by `setup-gcp.sh`, and deliberately narrow:
 
 Cloud SQL is almost all of it — production's dedicated 1 vCPU instance
 is in the region of $50–60 a month, plus storage and backups, and
-staging's shared-core one roughly $25. Cloud Run at this
+staging's shared-core one roughly $25 while it's running (only a few
+dollars while it's off; see "Turning staging on and off"). Cloud Run at this
 traffic, Artifact Registry, Secret Manager and a few gigabytes of scans in
 Cloud Storage come to a few dollars.
 Check Google's pricing calculator before quoting a figure to NMBM.

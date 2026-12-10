@@ -66,7 +66,10 @@ export const assessments = pgTable("assessments", {
 
 export const assessmentLinks = pgTable("assessment_links", {
   id: uuid("id").primaryKey().defaultRandom(),
-  assessmentId: uuid("assessment_id").notNull().references(() => assessments.id),
+  // Exactly one of the two (migration 0033). No foreign key to
+  // intakes in Drizzle, to keep the schema files free of a cycle.
+  assessmentId: uuid("assessment_id").references(() => assessments.id),
+  intakeId: uuid("intake_id"),
   tokenHash: text("token_hash").notNull().unique(),
   passcodeHash: text("passcode_hash").notNull(),
   passcodeSalt: text("passcode_salt").notNull(),
@@ -88,7 +91,9 @@ export const assessmentLinks = pgTable("assessment_links", {
 // these timestamps — see modules/assessments/kiosk.ts.
 export const assessmentKioskSessions = pgTable("assessment_kiosk_sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
-  assessmentId: uuid("assessment_id").notNull().references(() => assessments.id),
+  // Exactly one of the two (migration 0033).
+  assessmentId: uuid("assessment_id").references(() => assessments.id),
+  intakeId: uuid("intake_id"),
   codeHash: text("code_hash").notNull(),
   createdById: uuid("created_by_id").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -60,8 +60,18 @@ export default function IntakeViewPage() {
         <div>
           <h1 className="ds-display">{intake.formName}</h1>
           <p className="mt-1 text-sm text-ds-muted">
-            {name && `${name} · `}version {intake.versionNumber} · recorded <Timestamp at={intake.recordedAt} withTime />
-            {intake.recordedByName && ` by ${intake.recordedByName}`}
+            {name && `${name} · `}version {intake.versionNumber} ·{" "}
+            {intake.completedAt ? (
+              <>
+                finished <Timestamp at={intake.completedAt} withTime /> by{" "}
+                {intake.recordedByName ?? "the participant, on the kiosk or their link"}
+              </>
+            ) : (
+              <>
+                opened <Timestamp at={intake.recordedAt} withTime />
+                {intake.startedByName && ` by ${intake.startedByName}`} · not finished yet
+              </>
+            )}
           </p>
         </div>
         <button onClick={() => window.print()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md print:hidden">
@@ -115,6 +125,7 @@ function ConsentRecorded({ item, intake }: { item: IntakeItem; intake: IntakeRec
         )}
       </p>
       {consent?.revokedReason && <p className="text-xs text-state-alert">Revoked: {consent.revokedReason}</p>}
+      <SignatureRecorded intake={intake} itemId={item.stableId} />
       <details className="rounded-md border border-ds-border p-2 print:border-0 print:p-0" open={false}>
         <summary className="cursor-pointer text-xs text-ds-muted print:hidden">
           The text {agreed ? "agreed to" : "declined"}
@@ -138,5 +149,27 @@ function FilesRecorded({ item, intake }: { item: IntakeItem; intake: IntakeRecor
         </li>
       ))}
     </ul>
+  );
+}
+
+// The signature as given: the typed name in a hand, or the drawing.
+function SignatureRecorded({ intake, itemId }: { intake: IntakeRecord; itemId: string }) {
+  const sig = intake.signatures.find((s) => s.itemId === itemId);
+  if (!sig) return null;
+  return (
+    <figure className="flex flex-col gap-1">
+      {sig.kind === "typed" ? (
+        <p className="max-w-sm border-b border-ds-border pb-1 font-serif text-2xl italic text-ds-ink">{sig.typedName}</p>
+      ) : (
+        <img
+          src={sig.image ?? ""}
+          alt="Drawn signature"
+          className="h-24 max-w-sm rounded border border-ds-border bg-white object-contain"
+        />
+      )}
+      <figcaption className="text-xs text-ds-muted">
+        {sig.kind === "typed" ? "Typed signature" : "Drawn signature"} · <Timestamp at={sig.signedAt} withTime />
+      </figcaption>
+    </figure>
   );
 }
