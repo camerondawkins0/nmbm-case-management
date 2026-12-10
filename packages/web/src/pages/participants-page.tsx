@@ -1,15 +1,25 @@
 import { PageLoading } from "../components/page-loading.js";
 import { SlidingIndicator } from "../components/sliding-indicator.js";
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api.js";
 import type { ClosedParticipantRow, ParticipantRow } from "../lib/types.js";
 import { PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
 import { ParticipantLink } from "../components/flags.js";
 import { StatusSummary } from "../components/status-summary.js";
 import { CLOSURE_REASON_LABELS, PAYER_LABELS } from "../lib/labels.js";
-import { parseSearch, SearchResults, useParticipantSearch } from "../components/participant-search.js";
+import { ClientIds, parseSearch, SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { DateText } from "../components/dates.js";
+import { TagChips } from "../components/client-tags.js";
+import type { TagChip } from "../lib/types.js";
+
+// The tags on these rows, once each, in the order they first appear (which
+// is the administrator's order, as the server sends each row's chips).
+function tagsIn(rows: { tags: TagChip[] }[]) {
+  const seen = new Map<string, string>();
+  for (const r of rows) for (const t of r.tags) if (!seen.has(t.id)) seen.set(t.id, t.label);
+  return [...seen].map(([id, label]) => ({ id, label }));
+}
 
 type View = "active" | "closed";
 
@@ -37,6 +47,16 @@ export default function ParticipantsPage({
   const [rows, setRows] = useState<ParticipantRow[] | null>(null);
   const [closed, setClosed] = useState<ClosedParticipantRow[] | null>(null);
   const [onlyAttention, setOnlyAttention] = useState(false);
+  // In the address, so "everyone under this contract" can be bookmarked
+  // or sent to a colleague.
+  const [params, setParams] = useSearchParams();
+  const tagFilter = params.get("tag") ?? "";
+  function chooseTag(id: string) {
+    const p = new URLSearchParams(params);
+    if (id) p.set("tag", id);
+    else p.delete("tag");
+    setParams(p, { replace: true });
+  }
   const [searchText, setSearchText] = useState("");
   const searchQuery = parseSearch(searchText);
   const searchResults = useParticipantSearch(searchQuery);
@@ -54,7 +74,12 @@ export default function ParticipantsPage({
 
   if (!rows) return <PageLoading />;
 
-  const visible = onlyAttention ? rows.filter((r) => r.needsAttention) : rows;
+  const byTag = <T extends { tags: TagChip[] }>(list: T[]) => (tagFilter ? list.filter((r) => r.tags.some((t) => t.id === tagFilter)) : list);
+  const visible = byTag(onlyAttention ? rows.filter((r) => r.needsAttention) : rows);
+  // Offered from the tags on the clients in this view: a list of tags with
+  // nobody under them would only lead to empty tables.
+  const tagOptions = tagsIn(view === "active" ? rows : (closed ?? []));
+  const tagName = tagOptions.find((t) => t.id === tagFilter)?.label;
 
   return (
     <div>
@@ -83,8 +108,8 @@ export default function ParticipantsPage({
         type="search"
         value={searchText}
         onChange={(e) => setSearchText(e.target.value)}
-        placeholder="Find by name or date of birth (4/3/1981)"
-        aria-label="Find a client by name or date of birth"
+        placeholder="Find by name, client ID, external ID or birth date"
+        aria-label="Find a client by name, client ID, external ID or date of birth"
         className="nmbm-control w-full max-w-md"
       />
       {/* The filter sits with the search it narrows, not beside New intake. */}
@@ -92,6 +117,20 @@ export default function ParticipantsPage({
         <label className="ds-check">
           <input type="checkbox" checked={onlyAttention} onChange={(e) => setOnlyAttention(e.target.checked)} />
           Needs attention only
+        </label>
+      )}
+      {!searchQuery && (tagOptions.length > 0 || tagFilter) && (
+        <label className="flex items-center gap-2 text-sm">
+          Tag
+          <select value={tagFilter} onChange={(e) => chooseTag(e.target.value)} className="nmbm-control w-auto" aria-label="Show only clients with this tag">
+            <option value="">Any tag</option>
+            {tagFilter && !tagName && <option value={tagFilter}>A tag nobody here has</option>}
+            {tagOptions.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       </div>
@@ -123,8 +162,10 @@ export default function ParticipantsPage({
             <thead>
               <tr>
                 <th>Name</th>
+                <th>ID</th>
                 <th>Plan</th>
                 <th>Enrolled</th>
+                <th>Tags</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -143,10 +184,12 @@ export default function ParticipantsPage({
                       </span>
                     )}
                   </td>
+                  <td><ClientIds clientId={row.clientId} externalId={row.externalId} /></td>
                   <td className="text-ds-secondary">
                     {row.payer ? (PAYER_LABELS[row.payer] ?? row.payer) : "—"}
                   </td>
                   <td className="text-ds-secondary">{row.startDate ? <DateText value={row.startDate} /> : "—"}</td>
+                  <td>{row.tags.length > 0 ? <TagChips tags={row.tags} /> : <span className="text-ds-muted">—</span>}</td>
                   <td>
                     <StatusSummary noContact={row.flags.noContact} carePlan={row.flags.carePlan} />
                   </td>
@@ -155,10 +198,12 @@ export default function ParticipantsPage({
             </tbody>
           </table>
           </div>
-          {visible.length === 0 && <p className="ds-panel__empty">Nothing to show.</p>}
+          {visible.length === 0 && (
+            <p className="ds-panel__empty">{tagName ? `Nobody on this list is tagged ${tagName} right now.` : "Nothing to show."}</p>
+          )}
         </div>
       ) : (
-        <ClosedTable rows={closed} seesAll={seesAllClosed} />
+        <ClosedTable rows={closed && byTag(closed)} seesAll={seesAllClosed} />
       )}
       </>
       )}
@@ -180,10 +225,12 @@ function ClosedTable({ rows, seesAll }: { rows: ClosedParticipantRow[] | null; s
         <thead>
           <tr>
             <th>Name</th>
+            <th>ID</th>
             <th>Born</th>
             <th>Enrolled</th>
             <th>Closed</th>
             <th>Reason</th>
+            <th>Tags</th>
             {!seesAll && <th>Visible until</th>}
           </tr>
         </thead>
@@ -193,12 +240,14 @@ function ClosedTable({ rows, seesAll }: { rows: ClosedParticipantRow[] | null; s
               <td>
                 <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
               </td>
+              <td><ClientIds clientId={row.clientId} externalId={row.externalId} /></td>
               <td className="text-ds-secondary"><DateText value={row.dateOfBirth} /></td>
               <td className="text-ds-secondary"><DateText value={row.startDate} /></td>
               <td className="text-ds-secondary">{row.endDate ? <DateText value={row.endDate} /> : "—"}</td>
               <td className="text-ds-secondary">
                 {row.closureReason ? CLOSURE_REASON_LABELS[row.closureReason] : "—"}
               </td>
+              <td>{row.tags.length > 0 ? <TagChips tags={row.tags} /> : <span className="text-ds-muted">—</span>}</td>
               {!seesAll && <td className="text-ds-secondary"><DateText value={row.accessUntil} /></td>}
             </tr>
           ))}

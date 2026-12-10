@@ -14,8 +14,18 @@ type NavSection = { label: string | null; links: NavLink[] };
 
 // A page and the pages under it: a client's record keeps Clients lit, a form
 // being built keeps Forms lit.
+// Some pages sit under an area without sitting under its address: a note
+// and a filled-in form are part of a client's record, a cohort and a
+// participation record part of Programs. They keep that area lit, the
+// same area their breadcrumbs start from.
+const UNDER: Record<string, (pathname: string) => boolean> = {
+  "/participants": (p) => (p.startsWith("/notes/") && !p.startsWith("/notes/review")) || p.startsWith("/assessments/"),
+  "/programs": (p) => p.startsWith("/cohorts/") || p.startsWith("/enrollments/"),
+};
 const isActive = (pathname: string, to: string) =>
-  to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
+  to === "/"
+    ? pathname === "/"
+    : pathname === to || pathname.startsWith(`${to}/`) || (UNDER[to]?.(pathname) ?? false);
 
 // Collapsed or not is a choice for whoever uses this browser, like the theme.
 const COLLAPSED_KEY = "nmbm-nav-collapsed";
@@ -67,6 +77,7 @@ function sections(me: Me): NavSection[] {
       label: "Admin",
       links: [
         ...only(can(me, "assessments.manage"), { to: "/admin/forms", label: "Forms", icon: "forms" }),
+        ...only(can(me, "intake.manage"), { to: "/admin/intake", label: "Intake forms", icon: "forms" }),
         ...only(can(me, "admin.users.manage"), { to: "/admin/users", label: "Staff", icon: "staff" }),
         ...only(can(me, "feedback.manage"), { to: "/admin/feedback", label: "Feedback", icon: "feedback" }),
         ...only(can(me, "admin.roles.manage"), { to: "/admin/permissions", label: "Permissions", icon: "permissions" }),

@@ -6,8 +6,17 @@ import {
   ParticipantFormFields,
   SaveIndicator,
   useAutosavedAnswers,
-  type ParticipantFormView as View,
+  type ParticipantFormView,
 } from "../components/participant-form.js";
+import {
+  ParticipantIntakeFields,
+  sendParticipantIntake,
+  useParticipantIntake,
+  type ParticipantIntakeView,
+} from "../components/participant-intake.js";
+
+// A form, or since 2026-12-09 an intake: a link opens either.
+type View = (ParticipantFormView & { kind: "form" }) | ParticipantIntakeView;
 type Screen = "loading" | "passcode" | "form" | "gone" | "done" | "offline";
 
 class Refused extends Error {
@@ -51,6 +60,9 @@ export default function SelfServePage() {
   const [passcode, setPasscode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const intake = useParticipantIntake();
+  const [uploading, setUploading] = useState<{ done: number; of: number } | null>(null);
+  const [missing, setMissing] = useState(0);
 
   // Anything that isn't a passcode problem ends the same way for the
   // participant: ask the case manager.
@@ -122,12 +134,26 @@ export default function SelfServePage() {
     setMessage(null);
     try {
       if (!(await flush())) return;
+      if (view?.kind === "intake") {
+        const sent = await sendParticipantIntake(
+          view,
+          answers,
+          intake,
+          (path, body) => call(token, path, { method: "POST", body: JSON.stringify(body ?? {}) }),
+          (done, of) => setUploading({ done, of }),
+        );
+        if (!sent) return;
+        setMissing(sent.missing);
+        setScreen("done");
+        return;
+      }
       await call(token, "/submit", { method: "POST" });
       setScreen("done");
     } catch (err) {
       handle(err);
     } finally {
       setBusy(false);
+      setUploading(null);
     }
   }
 
@@ -203,6 +229,12 @@ export default function SelfServePage() {
             <p className="mt-2 text-sm text-ds-secondary">
               Your answers have been sent to your case manager. You can close this page now.
             </p>
+            {missing > 0 && (
+              <p className="mt-2 text-sm text-state-warn">
+                {missing === 1 ? "One file" : `${missing} files`} didn't come through. Your case manager will help you add{" "}
+                {missing === 1 ? "it" : "them"}.
+              </p>
+            )}
           </div>
         )}
 
@@ -214,7 +246,11 @@ export default function SelfServePage() {
               passcode. Questions marked <span className="text-state-alert">*</span> need an
               answer.
             </p>
-            <ParticipantFormFields questions={view.questions} answers={answers} onChange={change} />
+            {view.kind === "intake" ? (
+              <ParticipantIntakeFields view={view} answers={answers} onAnswer={change} state={intake} disabled={busy} />
+            ) : (
+              <ParticipantFormFields questions={view.questions} answers={answers} onChange={change} />
+            )}
             {message && (
               <p className="nmbm-alert nmbm-alert--alert mt-4">
                 {message}
@@ -226,7 +262,7 @@ export default function SelfServePage() {
                 disabled={busy}
                 className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
               >
-                Send my answers
+                {uploading ? `Sending your files (${uploading.done} of ${uploading.of})…` : "Send my answers"}
               </button>
               <SaveIndicator saving={saving} />
             </div>

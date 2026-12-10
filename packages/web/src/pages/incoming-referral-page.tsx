@@ -1,4 +1,5 @@
 import { PageLoading } from "../components/page-loading.js";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { INCOMING_REFERRAL_CLOSE_REASONS, formatPhone, type IncomingReferralCloseReason } from "@nmbm/shared";
@@ -64,10 +65,8 @@ export default function IncomingReferralPage() {
 
   return (
     <div>
-      <Link to="/referrals-in" className="text-sm text-ds-muted underline-offset-2 hover:underline">
-        ← Referrals in
-      </Link>
-      <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+      <Breadcrumbs trail={[{ label: "Referrals in", to: "/referrals-in" }, { label: `${r.firstName} ${r.lastName}` }]} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">
             {r.firstName} {r.lastName}

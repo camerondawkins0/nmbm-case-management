@@ -1,6 +1,7 @@
 import { PageLoading } from "../../components/page-loading.js";
+import { Breadcrumbs } from "../../components/breadcrumbs.js";
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
   CHOICE_TYPES,
   QUESTION_TYPES,
@@ -172,10 +173,8 @@ export default function FormBuilderPage() {
 
   return (
     <div>
-      <Link to="/admin/forms" className="text-sm text-ds-muted underline-offset-2 hover:underline">
-        ← Forms
-      </Link>
-      <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+      <Breadcrumbs trail={[{ label: "Forms", to: "/admin/forms" }, { label: form.name }]} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">{form.name}</h1>
           <p className="mt-1 text-sm text-ds-muted">

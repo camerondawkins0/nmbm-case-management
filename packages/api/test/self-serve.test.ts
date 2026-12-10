@@ -128,7 +128,7 @@ describe("the participant's side", () => {
 
     const view = await p.view();
     expect(view.status).toBe(200);
-    expect(Object.keys(view.body).sort()).toEqual(["answers", "formName", "questions"]);
+    expect(Object.keys(view.body).sort()).toEqual(["answers", "formName", "kind", "questions"]);
     expect(JSON.stringify(view.body)).not.toContain(s.participantId);
     expect(JSON.stringify(view.body)).not.toContain(s.episodeId);
   });

@@ -14,7 +14,16 @@ import { assertCaseloadWorker } from "../../lib/caseload.js";
 // starts the M9 clock, and the named worker (M4) all land together, so
 // a participant can never exist in the half-state of being enrolled
 // with nobody responsible for them.
-export async function admitParticipant(db: Db, input: Intake, actorId: string) {
+//
+// `during` runs inside the same transaction, after the episode exists:
+// the intake form's answers, consents and files (modules/intake-forms)
+// land with the admission or not at all.
+export async function admitParticipant<T = undefined>(
+  db: Db,
+  input: Intake,
+  actorId: string,
+  during?: (tx: Db, admitted: { participantId: string; episodeId: string; episodeStartDate: string }) => Promise<T>,
+) {
   const worker = await assertCaseloadWorker(db, input.assignedWorkerId);
   if (input.secondaryWorkerId === input.assignedWorkerId) throw badRequest(SAME_PERSON);
   const secondary = input.secondaryWorkerId ? await assertCaseloadWorker(db, input.secondaryWorkerId) : null;
@@ -95,7 +104,15 @@ export async function admitParticipant(db: Db, input: Intake, actorId: string) {
         );
       }
 
-      return { participant, episode };
+      const extra = during
+        ? await during(tx as unknown as Db, {
+            participantId: participant.id,
+            episodeId: episode.id,
+            episodeStartDate: episode.startDate,
+          })
+        : undefined;
+
+      return { participant, episode, extra };
     });
   } catch (e) {
     // Stronger than a name match, and not something confirmNotDuplicate

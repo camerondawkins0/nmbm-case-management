@@ -150,7 +150,7 @@ describe("the tablet", () => {
 
     const view = await t.view();
     expect(view.status).toBe(200);
-    expect(Object.keys(view.body).sort()).toEqual(["answers", "formName", "idleMinutes", "questions"]);
+    expect(Object.keys(view.body).sort()).toEqual(["answers", "formName", "idleMinutes", "kind", "questions"]);
     expect(JSON.stringify(view.body)).not.toContain(k.participantId);
     expect(JSON.stringify(view.body)).not.toContain(k.episodeId);
     expect((await chw.get(`/api/assessments/${k.assessmentId}`)).body.kiosk.state).toBe("in_use");

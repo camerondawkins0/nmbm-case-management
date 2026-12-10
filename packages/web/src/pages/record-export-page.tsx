@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 import {
   ATTENDANCE_STATUSES,
   formatPhone,
@@ -13,8 +13,11 @@ import {
   RECORD_EXPORT_PURPOSES,
   type RecordExportPurpose,
   GOAL_OUTCOME_LABELS,
+  PARTICIPANT_LABEL_PLURAL,
+  CLIENT_TAG_STATE_LABELS,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 import {
   ASSESSMENT_MODE_LABELS,
   CLOSURE_REASON_LABELS,
@@ -25,7 +28,7 @@ import {
 import type { RecordExport } from "../lib/types.js";
 import { money } from "../components/housing-section.js";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
-import { ClinicalNoteView } from "../components/clinical-note.js";
+import { ClinicalNoteView, staffKind } from "../components/clinical-note.js";
 
 const words = (code: string) => code.replace(/_/g, " ");
 // The Long Beach day, not the UTC one slicing the timestamp gave: an evening
@@ -52,6 +55,14 @@ export default function RecordExportPage() {
   const [doc, setDoc] = useState<RecordExport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Only for the breadcrumb, before the export (which has the name) is made.
+  const [clientName, setClientName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    api<{ firstName: string; lastName: string }>(`/api/participants/${id}`)
+      .then((r) => setClientName(`${r.firstName} ${r.lastName}`))
+      .catch(() => setClientName(null));
+  }, [id]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -82,13 +93,17 @@ export default function RecordExportPage() {
     URL.revokeObjectURL(url);
   }
 
+  const trail = [
+    { label: PARTICIPANT_LABEL_PLURAL, to: "/participants" },
+    { label: doc ? `${doc.participant.firstName} ${doc.participant.lastName}` : clientName ?? "Record", to: `/participants/${id}` },
+    { label: "Export" },
+  ];
+
   if (!doc) {
     return (
       <div className="max-w-xl">
-        <Link to={`/participants/${id}`} className="text-sm text-ds-muted underline-offset-2 hover:underline">
-          ← Back to the record
-        </Link>
-        <h1 className="ds-display mt-2">Export the full record</h1>
+        <Breadcrumbs trail={trail} />
+        <h1 className="ds-display">Export the full record</h1>
         <p className="mt-1 text-sm text-ds-muted">
           Everything on this person's record, as one document to print, save as a PDF or send on.
           Sending a whole record outside NMBM is a disclosure: the export is logged with your name
@@ -136,9 +151,7 @@ export default function RecordExportPage() {
   return (
     <div className="max-w-3xl text-ds-ink">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link to={`/participants/${id}`} className="text-sm text-ds-muted underline-offset-2 hover:underline">
-          ← Back to the record
-        </Link>
+        <Breadcrumbs trail={trail} />
         <div className="flex gap-2">
           <button onClick={() => window.print()} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">
             Print or save as PDF
@@ -155,7 +168,7 @@ export default function RecordExportPage() {
           {p.firstName} {p.lastName}
         </h1>
         <p className="text-sm">
-          Born <DateText value={p.dateOfBirth} /> · payer {payer} · on file since {day(p.recordCreatedAt)}
+          {p.clientId} · born <DateText value={p.dateOfBirth} /> · payer {payer} · on file since {day(p.recordCreatedAt)}
         </p>
         <ExportDetails details={p.details} />
         <p className="mt-2 text-xs text-ds-muted">
@@ -197,6 +210,27 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
+      <Section title="Contracts and programs (tags)" empty={doc.tags.length === 0}>
+        <ul className="text-sm">
+          {doc.tags.map((t, i) => (
+            <li key={i}>
+              {t.label}
+              {t.startsOn && (
+                <>
+                  , from <DateText value={t.startsOn} />
+                </>
+              )}
+              {t.endsOn && (
+                <>
+                  {t.startsOn ? " " : ", "}to <DateText value={t.endsOn} />
+                </>
+              )}
+              {t.state !== "current" && ` (${CLIENT_TAG_STATE_LABELS[t.state].toLowerCase()})`}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
       <Section title="Referred to NMBM by" empty={doc.referralsIn.length === 0}>
         <ul className="flex flex-col gap-1 text-sm">
           {doc.referralsIn.map((r) => (
@@ -212,7 +246,8 @@ export default function RecordExportPage() {
           {[...doc.notes].reverse().map((n) => (
             <li key={n.id} className="break-inside-avoid">
               <p className="text-xs text-ds-muted">
-                <DateText value={n.serviceDate} /> (written <Timestamp at={n.createdAt} withTime />) · {n.authorName} ·{" "}
+                <DateText value={n.serviceDate} /> (written <Timestamp at={n.createdAt} withTime />) · {n.authorName}
+                {staffKind(n.authorClinical) && ` (${staffKind(n.authorClinical)!.toLowerCase()})`} ·{" "}
                 {n.contactResult === "contacted" ? "reached" : "no contact"}
                 {n.serviceName && ` · ${n.serviceName}`} · {words(n.status)}
                 {n.goalTitle && ` · for goal: ${n.goalCategoryName ? `${n.goalCategoryName}, ` : ""}${n.goalTitle}`}
@@ -435,7 +470,7 @@ export default function RecordExportPage() {
         <ul className="text-sm">
           {doc.documents.map((d, i) => (
             <li key={i}>
-              {d.description} ({d.originalFilename}) · uploaded {day(d.uploadedAt)} by {d.uploadedByName}
+              {d.description} ({d.originalFilename}) · uploaded {day(d.uploadedAt)} by {d.uploadedByName ?? "the participant"}
               {d.status === "voided" && ` · voided${d.voidReason ? `: ${d.voidReason}` : ""}`}
             </li>
           ))}

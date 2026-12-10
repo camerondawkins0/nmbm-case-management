@@ -623,7 +623,7 @@ export async function overview(db: Db, visible: Set<string> | "all") {
 }
 
 const EXPORT_COLUMNS = [
-  "Date of service", "Last name", "First name", "Date of birth", "Medi-Cal CIN", "Plan",
+  "Date of service", "Client ID", "Last name", "First name", "Date of birth", "Medi-Cal CIN", "External ID", "Plan",
   "Authorization number", "Service", "Activity", "Contact method", "Minutes", "Staff",
 ];
 
@@ -637,6 +637,8 @@ export async function exportServices(db: Db, range: { from: string; to: string }
       .select({
         participantId: participants.id,
         serviceDate: housingServices.serviceDate,
+        clientId: participants.clientId,
+        externalId: participants.externalId,
         lastName: participants.lastName,
         firstName: participants.firstName,
         dateOfBirth: participants.dateOfBirth,
@@ -659,10 +661,12 @@ export async function exportServices(db: Db, range: { from: string; to: string }
   );
   const mapped = rows.map((r) => ({
       "Date of service": r.serviceDate,
+      "Client ID": r.clientId,
       "Last name": r.lastName,
       "First name": r.firstName,
       "Date of birth": r.dateOfBirth,
       "Medi-Cal CIN": r.mediCalCin ?? "",
+      "External ID": r.externalId ?? "",
       Plan: r.plan ? PAYER_LABELS[r.plan] : "",
       "Authorization number": r.authorizationNumber ?? "",
       Service: CS_SERVICE_LABELS[r.service],

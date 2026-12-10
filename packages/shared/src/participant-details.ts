@@ -75,6 +75,9 @@ export const participantDetailsSchema = z.object({
   ),
   // Each plan formats its own, so it's only trimmed.
   planMemberId: text(40),
+  // Another agency's or funder's number for the same person. Their
+  // format, so only trimmed; not unique, since two agencies can collide.
+  externalId: text(100),
   emergencyContactName: text(200),
   emergencyContactPhone: phone,
   emergencyContactRelationship: text(100),
@@ -99,7 +102,20 @@ export const PARTICIPANT_DETAIL_LABELS: Record<keyof ParticipantDetails, string>
   postalCode: "ZIP code",
   mediCalCin: "Medi-Cal CIN",
   planMemberId: "Health plan member ID",
+  externalId: "External ID",
   emergencyContactName: "Emergency contact",
   emergencyContactPhone: "Emergency contact phone",
   emergencyContactRelationship: "Emergency contact relationship",
 };
+
+// The client ID: NMBM-0001, NMBM-0002 and so on, assigned by the
+// database when the record is made (migration 0035). Searching for one
+// accepts it however it's likely to be typed: "NMBM-0012", "nmbm 12",
+// "0012" or "12". The number it names, or null when the text isn't one.
+
+export function clientNumberFromSearch(text: string): number | null {
+  const m = text.trim().match(/^(?:nmbm[\s-]*)?0*(\d{1,15})$/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}

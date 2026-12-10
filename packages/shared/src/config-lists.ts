@@ -46,6 +46,16 @@ export const CONFIG_LISTS = {
     description: "The tag on each care plan goal: what the goal is about, at a glance. Chosen when a goal is added to a care plan.",
     usedOn: "Add a goal to a care plan",
   },
+  // What a client is served under: a funding contract or a funded program
+  // (client-tags.ts). Not the classes on the Programs page, which are
+  // cohorts people attend.
+  client_tags: {
+    label: "Client tags",
+    item: "tag",
+    description:
+      "The contracts and funded programs a client is served under. Added on a client's record, shown on the Clients list and filtered by there, and in reports. Not the classes on the Programs page.",
+    usedOn: "A client's record (Case tab)",
+  },
   // Interim housing: the placement dropdowns, and how a stay ended.
   housing_agreements: {
     label: "Housing agreements",

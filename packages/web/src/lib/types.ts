@@ -1,4 +1,5 @@
 import type {
+  ClientTagState,
   ClinicalNoteContent,
   ClinicalNoteForm,
   GoalOutcome,
@@ -29,6 +30,8 @@ import type {
   ContactResult,
   NoteStatus,
   ConsentType,
+  IntakeItemKind,
+  IntakeSignatureOption,
   ReferralStatus,
   AttendanceStatus,
   CohortStatus,
@@ -63,6 +66,10 @@ export type CarePlanFlags = {
 
 export type ParticipantRow = {
   id: string;
+  // NMBM-0001: assigned by the system when the record is made, never changed.
+  clientId: string;
+  // Another agency's or funder's number, typed by staff; also in `details`.
+  externalId: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -79,10 +86,29 @@ export type ParticipantRow = {
   carePlanReviewNote: string | null;
   flags: { noContact: NoContactFlags; carePlan: CarePlanFlags };
   needsAttention: boolean;
+  // The contracts and funded programs the client is under today.
+  tags: TagChip[];
+};
+
+export type TagChip = { id: string; label: string };
+
+// A tag on the record, ended and upcoming ones too; removed ones aren't sent.
+export type ClientTag = {
+  id: string;
+  tagId: string;
+  label: string;
+  description: string | null;
+  tagRetired: boolean;
+  startsOn: string | null;
+  endsOn: string | null;
+  addedAt: string;
+  addedByName: string | null;
+  state: ClientTagState;
 };
 
 export type ParticipantNote = {
   id: string;
+  participantId: string;
   contactResult: ContactResult;
   serviceDate: string;
   // The note service it was for, by its current name; null before services were listed.
@@ -98,12 +124,30 @@ export type ParticipantNote = {
   templateName: string | null;
   createdAt: string;
   clinicalReview: boolean;
+  // Written by clinical staff or not, as it was when written; null before
+  // that was recorded.
+  authorClinical: boolean | null;
   authorName: string;
   authorId: string;
   episodeId: string;
   status: NoteStatus;
   reviewNote: string | null;
   approvedAt: string | null;
+};
+
+// One note on its own page: the note, who it's about (for the heading and
+// the way back), and the current stay's goals (for its author's revision).
+export type NoteDetail = ParticipantNote & {
+  participant: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    dateOfBirth: string | null;
+    episodeId: string | null;
+    episodeStatus: string | null;
+    canWrite: boolean;
+  };
+  goals: CarePlanGoal[];
 };
 
 // A goal under the care plan. Closed with an outcome, or voided with a
@@ -174,6 +218,7 @@ export type PendingNote = {
   serviceDate: string;
   serviceName: string | null;
   clinicalReview: boolean;
+  authorClinical: boolean | null;
   createdAt: string;
   authorName: string;
   participantId: string;
@@ -286,6 +331,7 @@ export type ParticipationRecord = {
     lastName: string;
     dateOfBirth: string;
     participantId: string;
+    cohortId: string;
     cohortName: string;
     programName: string;
     requiredSessions: number | null;
@@ -320,6 +366,8 @@ export type ParticipantProgram = {
 // participant will recognize.
 export type ClosedParticipantRow = {
   id: string;
+  clientId: string;
+  externalId: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -330,6 +378,7 @@ export type ClosedParticipantRow = {
   closureReason: EpisodeClosureReason | null;
   // Set only for a former worker's view: the last day they can open it.
   accessUntil: string | null;
+  tags: TagChip[];
 };
 
 export type AppSetting = {
@@ -414,6 +463,8 @@ export type ReEnrollmentRequest = {
 
 export type SearchResult = {
   id: string;
+  clientId: string;
+  externalId: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -522,6 +573,7 @@ export type RecordExport = {
   purposeNote: string | null;
   participant: {
     id: string;
+    clientId: string;
     firstName: string;
     lastName: string;
     dateOfBirth: string;
@@ -540,6 +592,7 @@ export type RecordExport = {
   }[];
   caseManagers: { name: string; startedAt: string; endedAt: string | null }[];
   secondaryCaseManagers: { name: string; startedAt: string; endedAt: string | null }[];
+  tags: { label: string; startsOn: string | null; endsOn: string | null; state: ClientTagState }[];
   referralsIn: ReferralIn[];
   notes: {
     id: string;
@@ -553,6 +606,7 @@ export type RecordExport = {
     clinicalContent: ClinicalNoteContent | null;
     createdAt: string;
     authorName: string;
+    authorClinical: boolean | null;
     status: NoteStatus;
     reviewNote: string | null;
     approvedAt: string | null;
@@ -598,7 +652,7 @@ export type RecordExport = {
     originalFilename: string;
     status: string;
     uploadedAt: string | null;
-    uploadedByName: string;
+    uploadedByName: string | null;
     consentFormName: string | null;
     voidReason: string | null;
   }[];
@@ -607,7 +661,7 @@ export type RecordExport = {
 
 export type ClientDetails = Record<keyof ParticipantDetails, string | null> & { updatedAt: string | null };
 
-export type ParticipantDetail = ParticipantRow & {
+export type ParticipantDetail = Omit<ParticipantRow, "tags"> & {
   // Whether the caller may change this record — false in the former
   // worker's read-only window, or for intake on a closed record.
   canWrite: boolean;
@@ -621,6 +675,8 @@ export type ParticipantDetail = ParticipantRow & {
   referrals: ParticipantReferral[];
   programs: ParticipantProgram[];
   referralsIn: ReferralIn[];
+  // Shadows the list's chips: on the record, every tag with its dates.
+  tags: ClientTag[];
 };
 
 export type Me = {
@@ -682,7 +738,7 @@ export type ParticipantDocument = {
   sizeBytes: number;
   status: "uploaded" | "voided";
   uploadedAt: string | null;
-  uploadedByName: string;
+  uploadedByName: string | null;
   voidedAt: string | null;
   voidReason: string | null;
 };
@@ -755,13 +811,13 @@ export type AssessmentLinkState = {
 };
 
 // Shown to the case manager once, when the link is made.
-export type IssuedLink = { assessmentId: string; token: string; passcode: string; expiresAt: string };
+export type IssuedLink = { token: string; passcode: string; expiresAt: string };
 
 // A form's kiosk session, as the record sees it. Derived on the server.
 export type KioskStatus = { state: KioskState; codeExpiresAt: string; startedAt: string | null };
 
 // Shown to the worker once, when the code is made.
-export type IssuedKioskCode = { assessmentId: string; code: string; codeExpiresAt: string };
+export type IssuedKioskCode = { code: string; codeExpiresAt: string };
 
 export type AssessmentDetail = {
   id: string;
@@ -878,4 +934,126 @@ export type HousingOverview = {
   noSituation: Who[];
   movedIn: (Who & { id: string; moveInDate: string })[];
   warningDays: number;
+};
+
+// The intake form (modules/intake-forms in the API).
+export type IntakeItem = {
+  stableId: string;
+  sortOrder: number;
+  kind: IntakeItemKind;
+  questionType: QuestionType | null;
+  title: string;
+  body: string | null;
+  required: boolean;
+  options: QuestionOption[];
+  showIf: ShowIf | null;
+  consentType: ConsentType | null;
+  signature: IntakeSignatureOption;
+};
+
+export type IntakeFormSummary = {
+  id: string;
+  name: string;
+  description: string | null;
+  active: boolean;
+  isDefault: boolean;
+  currentVersionId: string | null;
+  currentVersionNumber: number | null;
+  publishedAt: string | null;
+  draftVersionId: string | null;
+  intakesRecorded: number;
+};
+
+export type IntakeFormDetail = AssessmentFormDetail & { isDefault: boolean };
+
+export type IntakeVersion = {
+  id: string;
+  formId: string;
+  formName: string;
+  versionNumber: number;
+  status: FormVersionStatus;
+  publishedAt: string | null;
+  items: IntakeItem[];
+};
+
+// What the intake page offers: active forms with a published version.
+export type IntakeFormInUse = {
+  id: string;
+  name: string;
+  description: string | null;
+  isDefault: boolean;
+  version: { id: string; versionNumber: number; items: IntakeItem[] };
+};
+
+export type IntakeUpload = {
+  documentId: string;
+  itemId: string;
+  filename: string;
+  upload: { url: string; method: "PUT"; headers: Record<string, string> };
+};
+
+// A kiosk code or link handed out for an intake, shown once.
+export type IntakeKioskCode = IssuedKioskCode;
+export type IntakeLink = IssuedLink;
+
+export type ParticipantIntake = {
+  id: string;
+  episodeId: string;
+  formName: string;
+  versionNumber: number;
+  mode: "staff" | "self";
+  // Opened; finished is completedAt (null while under way).
+  recordedAt: string;
+  completedAt: string | null;
+  // Who finished it: null while under way, or when the participant did.
+  recordedByName: string | null;
+  startedByName: string;
+  kiosk: KioskStatus | null;
+  link: AssessmentLinkState | null;
+};
+
+export type IntakeSignatureRecord = {
+  itemId: string;
+  kind: "typed" | "drawn";
+  typedName: string | null;
+  image: string | null;
+  signedAt: string;
+};
+
+export type IntakeRecord = {
+  id: string;
+  participantId: string;
+  episodeId: string;
+  versionId: string;
+  mode: "staff" | "self";
+  recordedAt: string;
+  completedAt: string | null;
+  recordedByName: string | null;
+  startedByName: string | null;
+  formName: string;
+  versionNumber: number;
+  items: IntakeItem[];
+  answers: Answers;
+  signatures: IntakeSignatureRecord[];
+  consents: {
+    id: string;
+    itemId: string;
+    formName: string;
+    type: ConsentType;
+    signedDate: string;
+    expiresDate: string;
+    revokedAt: string | null;
+    revokedReason: string | null;
+    status: "active" | "expired" | "revoked";
+  }[];
+  documents: {
+    id: string;
+    itemId: string;
+    originalFilename: string;
+    contentType: string;
+    sizeBytes: number;
+    status: "pending" | "uploaded" | "voided";
+    uploadedAt: string | null;
+    voidReason: string | null;
+  }[];
 };

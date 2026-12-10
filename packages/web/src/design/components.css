@@ -647,8 +647,9 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
    than pushing the whole page wider than the screen. overflow-y is
    spelled out: a tab sits 1px over the strip's border, and with only
    overflow-x set that pixel counted as vertical overflow, so Windows drew
-   a scroll arrow at the end of every tab strip. */
-.ds-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+   a scroll arrow at the end of every tab strip. Its scrollbar is the
+   app-wide one at the end of this file. */
+.ds-tabs { overflow-x: auto; overflow-y: hidden; }
 .ds-tabs > .ds-tab { flex-shrink: 0; white-space: nowrap; }
 
 /* The Clients list's status: one pill and a quiet count of the rest.
@@ -668,3 +669,94 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 .ds-tag--none { border-style: dashed; border-color: var(--border-control); background: none; color: var(--ink-muted); font-weight: 500; }
 .ds-tag__count { font-weight: 500; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
 [data-theme="high-contrast"] .ds-tag { border-color: currentColor; }
+
+/* Breadcrumbs (components/breadcrumbs.tsx): small, muted, above the page
+   heading. The last crumb is the page itself, so it isn't a link, and it
+   gives way first when the line runs out of room. Not printed: on paper
+   the trail leads nowhere. */
+.ds-crumbs { margin-bottom: var(--space-2); font-size: 0.8125rem; color: var(--ink-muted); }
+.ds-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) 0; margin: 0; padding: 0; list-style: none; }
+.ds-crumbs li { display: inline-flex; align-items: center; min-width: 0; }
+.ds-crumbs li + li::before { content: "/"; margin: 0 var(--space-2); color: var(--border-control); }
+.ds-crumbs a { color: var(--ink-secondary); text-decoration: none; border-radius: var(--radius-sm); }
+.ds-crumbs a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.ds-crumbs a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ds-crumbs [aria-current="page"] { max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); }
+@media print { .ds-crumbs { display: none; } }
+
+/* A note in the record's contact history: a row that opens the note's own
+   page. Two lines at most of a plain note; a clinical note shows its
+   summary line. The whole row is the link, so it is one Tab stop. */
+.ds-contact-row { display: block; padding: var(--space-3) var(--space-4); color: inherit; text-decoration: none; font-size: 0.875rem; }
+.ds-contact-row:hover { background: var(--surface-subtle); }
+.ds-contact-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; border-radius: var(--radius-lg); }
+.ds-contact-row__top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.ds-contact-row__text { flex: 1 1 16rem; min-width: 0; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* A note on its own page: the note in a readable measure, its particulars
+   beside it where there is room and above it where there isn't. */
+.ds-note-page { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
+@media (min-width: 1024px) { .ds-note-page { grid-template-columns: minmax(0, 46rem) minmax(15rem, 20rem); align-items: start; } }
+.ds-note-page__facts { display: grid; gap: var(--space-3); margin: 0; font-size: 0.875rem; }
+.ds-note-page__facts dt { font-size: 0.75rem; color: var(--ink-muted); }
+.ds-note-page__facts dd { margin: 2px 0 0; color: var(--ink); }
+@media print {
+  .ds-note-page { display: block; }
+  .ds-note-page__actions { display: none; }
+}
+
+/* A page that is one form: a single column in the middle of the space,
+   at the width a form reads well at (the new-note page). */
+.ds-centered { width: 100%; max-width: 48rem; margin-inline: auto; }
+
+/* The note just written, where it landed in the contact history: a gold
+   rule that fades, so the eye finds it once and then it's an ordinary row. */
+.ds-contact-new { box-shadow: inset 3px 0 0 var(--gold); animation: ds-contact-new 4s var(--ease-out) 1.5s forwards; }
+@keyframes ds-contact-new { to { box-shadow: inset 3px 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .ds-contact-new { animation: none; } }
+
+/* Scrollbars, everywhere: a slim rounded thumb on no track, the arrow
+   buttons gone. Windows otherwise draws its grey 17px bar with arrows
+   inside the side rail, the builder's preview and every text area, which
+   was the heaviest thing on a dark page.
+   Chromium and Safari take ::-webkit-scrollbar; Firefox only knows
+   scrollbar-width and scrollbar-color. The standard pair sits behind
+   @supports because Chromium (121+) drops the ::-webkit-scrollbar styles
+   on any element where either is set, and scrollbar-color inherits, so one
+   declaration on :root would hand every scroller in Chrome back its stock
+   bar, arrows included. */
+:root {
+  --app-scroll-thumb: color-mix(in srgb, var(--ink-muted) 40%, transparent);
+  --app-scroll-thumb-hover: color-mix(in srgb, var(--ink-muted) 75%, transparent);
+  /* Gold while dragging: the one place the bar says it is in hand. */
+  --app-scroll-thumb-active: var(--gold);
+}
+[data-theme="high-contrast"] {
+  --app-scroll-thumb: var(--ink-secondary);
+  --app-scroll-thumb-hover: var(--ink);
+  --app-scroll-thumb-active: var(--ink);
+}
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+/* The transparent border is the gap between thumb and edge: a 6px pill in
+   a 10px lane, which fattens to 8px under the pointer so it is easier to
+   grab without taking more room when it isn't. */
+::-webkit-scrollbar-thumb { background: var(--app-scroll-thumb); background-clip: padding-box; border: 2px solid transparent; border-radius: var(--radius-full); min-height: 32px; min-width: 32px; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--app-scroll-thumb-hover); border-width: 1px; }
+::-webkit-scrollbar-thumb:active { background-color: var(--app-scroll-thumb-active); border-width: 1px; }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; }
+  :root { scrollbar-color: var(--app-scroll-thumb) transparent; }
+}
+
+/* The side rail's own scroller. Collapsed, the rail is 64px, and a
+   vertical bar took its width out of the links, which then overflowed
+   sideways: a horizontal bar with arrows appeared under the icons. Now the
+   lane is always reserved (so nothing shifts when the list gets long
+   enough to scroll) and comes out of the right padding: 4px + a 6px lane
+   is the 10px the head and foot keep, so the icons still line up. */
+.ds-side__nav { overflow-x: hidden; scrollbar-gutter: stable; padding-right: 4px; }
+.ds-side__nav::-webkit-scrollbar { width: 6px; }
+.ds-side__nav::-webkit-scrollbar-thumb { border-width: 1px; }
+.ds-side__nav::-webkit-scrollbar-thumb:hover, .ds-side__nav::-webkit-scrollbar-thumb:active { border-width: 0; }

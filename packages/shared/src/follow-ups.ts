@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clientNumberFromSearch } from "./participant-details.js";
 
 // M12: "3, 5, 9, 12 months after disenrollment ... someone do follow up
 // calls to reach out to participants to see how they are doing. This may
@@ -58,13 +59,15 @@ export const followUpCallSchema = z
   });
 export type FollowUpCall = z.infer<typeof followUpCallSchema>;
 
-// Readmission search. A name fragment, a date of birth, or both.
+// Readmission search. A name fragment, a client ID or external ID, a
+// date of birth, or a name and a date of birth. A client ID can be one
+// digit ("7" is NMBM-0007); anything else needs two characters.
 export const participantSearchSchema = z
   .object({
     q: z.string().trim().max(100).optional(),
     dob: z.string().date().optional(),
   })
-  .refine((v) => (v.q && v.q.length >= 2) || v.dob, {
-    message: "Search by at least two letters of a name, or a date of birth",
+  .refine((v) => (v.q && (v.q.length >= 2 || clientNumberFromSearch(v.q) !== null)) || v.dob, {
+    message: "Search by at least two letters of a name, a client ID, or a date of birth",
   });
 export type ParticipantSearch = z.infer<typeof participantSearchSchema>;

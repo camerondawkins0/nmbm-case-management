@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
-import { notes } from "@nmbm/db";
+import { notes, roles, userRoles } from "@nmbm/db";
 import { eq, sql } from "drizzle-orm";
 import { parseClinicalContent, renderClinicalNote } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
-import { staff, admit, unique } from "./support/fixtures.js";
+import { staff, staffWith, admit, unique } from "./support/fixtures.js";
 
 // SOAP, DAP and GIRP: clinical session notes, offered through note
 // templates the administrator keeps, written section by section.
@@ -315,6 +315,60 @@ describe("a clinical note elsewhere", () => {
     const res = await director.post("/api/reports/run", { subject: "contacts", columns: ["client_ref", "note_form", "template"] });
     expect(res.status).toBe(200);
     expect(res.body.rows).toContainEqual(expect.objectContaining({ note_form: "GIRP", template: t.name }));
+  });
+});
+
+describe("clinical or non-clinical staff (Cameron, 2026-12-07)", () => {
+  it("marks each note by who wrote it, whatever the form, on the record and in review", async () => {
+    const t = await formTemplate("soap");
+    const chwClient = await client();
+    const internClient = await client(internId);
+    await chw.post("/api/notes", { ...chwClient, contactResult: "contacted", body: "Visit." });
+    await clinicalNote(chwClient, t.id, soap);
+    const internNote = await clinicalNote(internClient, t.id, soap, {}, intern);
+    expect(internNote.body.note.authorClinical).toBe(true);
+
+    const chwNotes = (await contactsOf(chwClient.participantId)) as { authorClinical: boolean | null }[];
+    expect(chwNotes.map((n) => n.authorClinical)).toEqual([false, false]);
+    expect((await contactsOf(internClient.participantId, intern))[0].authorClinical).toBe(true);
+
+    const queue = (await director.get("/api/notes/awaiting-review")).body as { id: string; authorClinical: boolean }[];
+    expect(queue.find((n) => n.id === internNote.body.note.id)?.authorClinical).toBe(true);
+
+    // The Clinical Director's own notes too: they hold it by default.
+    const directorClient = await client(directorId);
+    expect((await clinicalNote(directorClient, t.id, soap, {}, director)).body.note.authorClinical).toBe(true);
+  });
+
+  it("is fixed when the note is written: a later change to the author's roles leaves it, and so does a revision", async () => {
+    const worker = await staffWith(db, ["notes.write", "participants.read.own"]);
+    const as = await signIn(app, worker.email);
+    const ids = await admit(db, { workerId: worker.id, actorId: directorId });
+    const before = await as.post("/api/notes", { ...ids, contactResult: "contacted", body: "Before." });
+    expect(before.body.note.authorClinical).toBe(false);
+
+    const [{ code }] = await db.select({ code: roles.code }).from(userRoles).innerJoin(roles, eq(roles.id, userRoles.roleId)).where(eq(userRoles.userId, worker.id));
+    expect((await admin.put(`/api/admin/roles/${code}/permissions/notes.clinical_staff`, { granted: true })).status).toBe(200);
+
+    const after = await as.post("/api/notes", { ...ids, contactResult: "contacted", body: "After." });
+    expect(after.body.note.authorClinical).toBe(true);
+    const [first] = (await contactsOf(ids.participantId, as)).filter((n: { id: string }) => n.id === before.body.note.id);
+    expect(first.authorClinical).toBe(false);
+
+    const manager = await signIn(app, (await staff(db, "program_manager")).email);
+    await manager.post(`/api/notes/${before.body.note.id}/return`, { reviewNote: "More." });
+    const revised = await as.patch(`/api/notes/${before.body.note.id}`, { body: "Before, with more." });
+    expect(revised.body.authorClinical).toBe(false);
+  });
+
+  it("is in the contacts report as clinical or non-clinical staff", async () => {
+    const internClient = await client(internId);
+    await intern.post("/api/notes", { ...internClient, contactResult: "contacted", body: unique("Session ") });
+    const res = await director.post("/api/reports/run", { subject: "contacts", columns: ["client_ref", "author_staff"] });
+    expect(res.status).toBe(200);
+    const values = new Set(res.body.rows.map((r: { author_staff: string | null }) => r.author_staff));
+    expect(values).toContain("Clinical staff");
+    expect(values).toContain("Non-clinical staff");
   });
 });
 

@@ -55,10 +55,15 @@ export const reportFilterSchema = z
   .strict();
 export type ReportFilter = z.infer<typeof reportFilterSchema>;
 
+// Enough to pick every column of the widest subject (the bed board's
+// stays, with the client columns every subject carries). Was 40, until
+// the client ID, External ID and tag columns took the widest past it.
+export const REPORT_MAX_COLUMNS = 60;
+
 export const reportRequestSchema = z
   .object({
     subject: z.string().min(1).max(60),
-    columns: z.array(z.string().min(1).max(60)).max(40).default([]),
+    columns: z.array(z.string().min(1).max(60)).max(REPORT_MAX_COLUMNS).default([]),
     filters: z.array(reportFilterSchema).max(20).default([]),
     from: isoDate.optional(),
     to: isoDate.optional(),

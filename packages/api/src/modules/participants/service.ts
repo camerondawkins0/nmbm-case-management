@@ -25,6 +25,7 @@ import * as programService from "../programs/service.js";
 import * as followUpService from "../follow-ups/service.js";
 import * as incomingReferralService from "../incoming-referrals/service.js";
 import * as goalService from "../care-plans/goals.js";
+import * as tagService from "../client-tags/service.js";
 
 function decorate(row: Awaited<ReturnType<typeof repository.findById>>) {
   const flags = participantFlags(row);
@@ -36,7 +37,14 @@ export async function listVisibleParticipants(db: Db, caller: CallerScope) {
   const rows = caller.canReadAll
     ? await repository.listAll(db)
     : await repository.listForParticipantIds(db, await caseloadParticipantIds(db, caller.id));
-  return rows.map(decorate);
+  return withTags(db, rows.map(decorate));
+}
+
+// The tags current today, as chips on a list. Looked up for the rows
+// already chosen, so they can't widen what the list shows.
+async function withTags<T extends { id: string }>(db: Db, rows: T[]) {
+  const tags = await tagService.currentFor(db, rows.map((r) => r.id));
+  return rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
 }
 
 // R10: closed records are reached by asking for them. Intake (and
@@ -46,14 +54,17 @@ export async function listVisibleParticipants(db: Db, caller: CallerScope) {
 // access ends, so it doesn't just vanish.
 export async function listClosedParticipants(db: Db, caller: CallerScope) {
   const rows = await repository.listClosed(db);
-  if (caller.canReadClosed) return rows.map((r) => ({ ...r, accessUntil: null }));
+  if (caller.canReadClosed) return withTags(db, rows.map((r) => ({ ...r, accessUntil: null as string | null })));
   const former = await formerCaseload(db, caller.id);
   const until = new Map(former.map((f) => [f.participantId, f.accessUntil]));
-  return rows
-    .filter((r) => until.has(r.id))
-    // The Long Beach day access ends, not the UTC one, which ran a day late
-    // for a window ending after 4pm there.
-    .map((r) => ({ ...r, accessUntil: todayInOrg(until.get(r.id)!) }));
+  return withTags(
+    db,
+    rows
+      .filter((r) => until.has(r.id))
+      // The Long Beach day access ends, not the UTC one, which ran a day late
+      // for a window ending after 4pm there.
+      .map((r) => ({ ...r, accessUntil: todayInOrg(until.get(r.id)!) as string | null })),
+  );
 }
 
 export async function listParticipants(db: Db, caller: CallerScope, query: ParticipantListQuery) {
@@ -70,7 +81,7 @@ export async function getParticipant(db: Db, caller: CallerScope, id: string) {
   }
   const row = await repository.findById(db, id);
   if (!row) throw notFound("Participant not found");
-  const [canWrite, details, episodes, notes, consents, referrals, programs, followUps, referralsIn] = await Promise.all([
+  const [canWrite, details, episodes, notes, consents, referrals, programs, followUps, referralsIn, tags] = await Promise.all([
     canWriteParticipant(db, caller, id),
     repository.findDetails(db, id),
     repository.listEpisodes(db, id),
@@ -80,12 +91,13 @@ export async function getParticipant(db: Db, caller: CallerScope, id: string) {
     programService.listEnrollmentsForParticipant(db, id),
     followUpService.scheduleForParticipant(db, id),
     incomingReferralService.listForParticipant(db, id),
+    tagService.listForParticipant(db, id),
   ]);
   // The current stay's plan's goals; a closed record has no current plan.
   const goals = row.carePlanId ? await goalService.listForPlan(db, row.carePlanId) : [];
   // canWrite tells the page which buttons to show; the server checks
   // again on every write, so it's a convenience, not the control.
-  return { ...decorate(row), canWrite, details, episodes, notes, goals, consents, referrals, programs, followUps, referralsIn };
+  return { ...decorate(row), canWrite, details, episodes, notes, goals, consents, referrals, programs, followUps, referralsIn, tags };
 }
 
 export const CIN_IN_USE =
@@ -180,4 +192,34 @@ export async function searchParticipants(db: Db, caller: CallerScope, input: Par
   return candidates
     .filter((c) => visible.has(c.id) || (caller.canReadClosed && !c.active && c.lastEndDate !== null))
     .map((c) => (visible.has(c.id) ? c : { ...c, workerName: null }));
+}
+
+// One note on its own page. A note on a record the caller can't see
+// answers exactly as a note that doesn't exist, for the same reason the
+// record does. Who the note is about comes with it, for the page's
+// heading and its way back; the current stay's goals come with it so its
+// author can revise it there.
+export async function getNote(db: Db, caller: CallerScope, noteId: string) {
+  const note = await repository.findNote(db, noteId);
+  if (!note || !(await canSeeParticipant(db, caller, note.participantId))) throw notFound("Note not found");
+  const participantId = note.participantId;
+  const row = await repository.findById(db, participantId);
+  if (!row) throw notFound("Note not found");
+  const [canWrite, goals] = await Promise.all([
+    canWriteParticipant(db, caller, participantId),
+    row.carePlanId ? goalService.listForPlan(db, row.carePlanId) : Promise.resolve([]),
+  ]);
+  return {
+    ...note,
+    participant: {
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      dateOfBirth: row.dateOfBirth,
+      episodeId: row.episodeId,
+      episodeStatus: row.episodeStatus,
+      canWrite,
+    },
+    goals,
+  };
 }

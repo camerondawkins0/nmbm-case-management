@@ -20,7 +20,7 @@ function formatSize(bytes: number) {
 // Some browsers report no type for an iPhone photo, which would turn
 // away the most common upload there is. Only HEIC gets the fallback;
 // anything else without a type is refused as before.
-function contentTypeOf(file: File) {
+export function contentTypeOf(file: File) {
   if (!file.type && /\.hei[cf]$/i.test(file.name)) return "image/heic";
   return file.type;
 }
@@ -198,7 +198,7 @@ export function DocumentsSection({
                 </>
               )}{" "}
               by{" "}
-              {doc.uploadedByName}
+              {doc.uploadedByName ?? "the participant"}
               {doc.consentFormName && ` · scan of “${doc.consentFormName}”`}
             </p>
             {doc.voidReason && (

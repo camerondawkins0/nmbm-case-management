@@ -293,6 +293,11 @@ the same thing when M23 work starts.
   for phone, email, address, Medi-Cal CIN, plan member ID and an
   emergency contact, all optional; once M3 is answered, the ones a funder
   requires can be made required.
+  Since 2026-12-08 NMBM can answer most of this themselves: the intake
+  form (Settings → Intake) holds their own questions, required ones
+  included, the documents to collect and the consent wording. The
+  example it starts from has placeholder consent text that says so;
+  NMBM's approved wording has to replace it before it's published.
 - **Who can be assigned a case?** Built as anyone who can both write
   notes and see clients, so not the system administrator, QA, billing
   or intake. A role NMBM add qualifies once it has both.

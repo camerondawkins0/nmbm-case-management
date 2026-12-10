@@ -20,6 +20,11 @@ export const PERMISSIONS = [
   // U3/M4: "Supervisors can assign a client to a CHW. Clinical Director
   // can assign a mental health client to an MSW intern, APCC, or ACSW."
   "participants.assign",
+  // Tag a client with the contract or funded program they're served
+  // under. Its own permission rather than part of updating details: a
+  // contract decides what a client counts toward, so NMBM may want it
+  // with fewer people than keep a phone number current.
+  "participants.tag",
   "episodes.write",
   "notes.write",
   "notes.approve", // CHW supervisor / Program Manager (U6)
@@ -30,6 +35,11 @@ export const PERMISSIONS = [
   // second is who reviews them.
   "notes.reviewed_clinically",
   "notes.approve.clinical",
+  // Marks the holder as clinical staff: each note they write says it was
+  // written by clinical staff, everyone else's by non-clinical staff.
+  // Grants nothing (Cameron, 2026-12-07: anyone may use the clinical
+  // forms; the note just says which kind of staff wrote it).
+  "notes.clinical_staff",
   "care_plans.write",
   "care_plans.approve", // Clinical Director (U6)
   "consents.write", // record and revoke consent forms (M15/M16)
@@ -55,6 +65,12 @@ export const PERMISSIONS = [
   "assessments.manage",
   // Fill one in on a participant's record, with them or from paper.
   "assessments.write",
+  // Build and publish the intake form: what everyone admitted is asked,
+  // which IDs are collected, and the consent wording they agree to.
+  // Separate from the record's forms because the consent text is a
+  // legal document, which not everyone who edits a needs assessment
+  // should change.
+  "intake.manage",
   "programs.manage", // set up programs, cohorts and class dates (M14)
   "attendance.record", // mark a roster — the evidence a PO relies on (M14)
   // M12: "it would be nice for our QA to be able to make the calls".
@@ -107,6 +123,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "incoming_referrals.manage",
     "assessments.write",
     "assessments.manage",
+    "intake.manage",
     "documents.write",
     "follow_ups.record",
     "programs.manage",
@@ -120,9 +137,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "notes.write",
     "notes.approve",
     "notes.approve.clinical",
+    "notes.clinical_staff",
     "care_plans.write",
     "care_plans.approve",
     "participants.update",
+    "participants.tag",
     "housing.write",
     "housing.authorizations",
     "housing.deposits.approve",
@@ -175,6 +194,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "referrals.write",
     "participants.read.own",
     "participants.update",
+    "participants.tag",
     "notes.write",
     "care_plans.write",
     "housing.write",
@@ -186,11 +206,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   program_manager: [
     "incoming_referrals.manage",
     "assessments.manage",
+    "intake.manage",
     "programs.manage",
     "attendance.record",
     "referrals.write",
     "participants.read.all",
     "participants.assign",
+    "participants.tag",
     "notes.approve",
     "housing.authorizations",
     "housing.beds.view",
@@ -210,6 +232,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "participants.update",
     "notes.write",
     "notes.reviewed_clinically",
+    "notes.clinical_staff",
     "referrals.write",
     "feedback.submit",
   ],
@@ -225,6 +248,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "partner_links.manage",
     "admin.roles.manage",
     "assessments.manage",
+    "intake.manage",
     "programs.manage",
     "admin.users.manage",
     "admin.settings.manage",
@@ -246,10 +270,12 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "participants.write": { group: "Clients", label: "Admit clients", description: "Complete intake for a new client." },
   "participants.update": { group: "Clients", label: "Update client details", description: "Change a client's phone, address, emergency contact and insurance IDs." },
   "participants.assign": { group: "Clients", label: "Assign case managers", description: "Hand a client to a different case manager, or add a secondary one." },
+  "participants.tag": { group: "Clients", label: "Tag clients", description: "Add, date and remove the tags that say which contract or funded program a client is served under." },
   "episodes.write": { group: "Clients", label: "Close and readmit", description: "Close an enrollment (disenroll) and readmit a former client." },
   "records.export": { group: "Clients", label: "Export whole records", description: "Export a client's complete record. Logged with a reason, as a disclosure." },
   "notes.write": { group: "Notes and care plans", label: "Write notes", description: "Record contact notes on clients they can see." },
   "notes.approve": { group: "Notes and care plans", label: "Review notes", description: "Approve other people's notes or return them for revision." },
+  "notes.clinical_staff": { group: "Notes and care plans", label: "Clinical staff", description: "Notes they write are marked as written by clinical staff; everyone else's say non-clinical staff. Grants nothing on its own." },
   "notes.reviewed_clinically": { group: "Notes and care plans", label: "Notes go to clinical review", description: "Their notes are signed off by a clinical reviewer, not a CHW supervisor. For interns and associates." },
   "notes.approve.clinical": { group: "Notes and care plans", label: "Review clinical notes", description: "Approve or return notes from people whose notes go to clinical review." },
   "care_plans.write": { group: "Notes and care plans", label: "Write care plans", description: "Write and submit care plans." },
@@ -261,6 +287,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "documents.write": { group: "Consents, referrals and documents", label: "Upload documents", description: "Upload scans to a record and void ones filed in error." },
   "assessments.write": { group: "Forms", label: "Fill in forms", description: "Fill in forms on a record and send forms to participants." },
   "assessments.manage": { group: "Forms", label: "Build forms", description: "Create, edit and publish NMBM's forms." },
+  "intake.manage": { group: "Forms", label: "Build intake forms", description: "Create, edit and publish the intake form: its questions, the documents it asks for, and the consent wording clients agree to." },
   "programs.manage": { group: "Programs", label: "Set up programs", description: "Create programs and cohorts, set what completing one takes, add class dates, enroll and withdraw." },
   "attendance.record": { group: "Programs", label: "Take attendance", description: "Mark attendance for a class." },
   "follow_ups.record": { group: "Programs", label: "Make follow-up calls", description: "See the 3/5/9/12-month call queue and record calls." },
@@ -274,10 +301,10 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "housing.beds.configure": { group: "Housing", label: "Set up the house", description: "Add and change houses, rooms, beds and their rates, take a bed out of service, and write each month's notes." },
   "admin.users.manage": { group: "Administration", label: "Manage staff", description: "Give staff their roles, and deactivate or reactivate accounts." },
   "admin.roles.manage": { group: "Administration", label: "Change permissions", description: "Change what each role can do, on this screen." },
-  "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, referral services and partners, consent forms, and the housing placement lists and exit outcomes." },
+  "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, goal categories, client tags, referral services and partners, consent forms, and the housing placement lists and exit outcomes." },
   "reports.run": { group: "Reports", label: "Build reports", description: "Build, save and run reports over the clients they can see, on screen." },
   "reports.export": { group: "Reports", label: "Download reports", description: "Download a report as a spreadsheet. Logged." },
-  "reports.identified": { group: "Reports", label: "Names in reports", description: "Include names, dates of birth, Medi-Cal CINs, contact details and typed reasons in a report. Logged." },
+  "reports.identified": { group: "Reports", label: "Names in reports", description: "Include names, dates of birth, Medi-Cal CINs, external IDs, contact details and typed reasons in a report. Logged." },
   "reports.share": { group: "Reports", label: "Share reports", description: "Make a saved report available to everyone who builds reports." },
   "feedback.submit": { group: "Administration", label: "Report issues", description: "Send feedback or report a problem." },
   "feedback.manage": { group: "Administration", label: "Triage feedback", description: "Work the feedback queue." },
@@ -291,7 +318,9 @@ export const LOCKOUT_PERMISSIONS: Permission[] = ["admin.roles.manage", "admin.u
 // anything. Not holding one yourself is no reason you can't give a role
 // that has it — a staff manager who isn't an intern can still give
 // somebody the intern role.
-export const RESTRICTION_PERMISSIONS: Permission[] = ["notes.reviewed_clinically"];
+// The clinical staff mark is the same: it labels somebody's notes and
+// lets them do nothing.
+export const RESTRICTION_PERMISSIONS: Permission[] = ["notes.reviewed_clinically", "notes.clinical_staff"];
 
 // Custom roles: a name NMBM choose for a set of the permissions above.
 export const roleCreateSchema = z.object({
@@ -324,6 +353,7 @@ export const PERMISSION_NEEDS: Partial<Record<Permission, { anyOf: Permission[];
   "episodes.write": { anyOf: [...SEES_CLIENTS, "participants.read.closed"], why: "closing and readmitting happen on a client's record" },
   "records.export": { anyOf: SEES_CLIENTS, why: "only records they can see can be exported" },
   "participants.update": { anyOf: SEES_CLIENTS, why: "details are changed on a client's record" },
+  "participants.tag": { anyOf: SEES_CLIENTS, why: "tags are added on a client's record" },
   "housing.write": { anyOf: SEES_CLIENTS, why: "housing work is recorded on a client's record" },
   "housing.authorizations": { anyOf: SEES_CLIENTS, why: "authorizations are recorded on a client's record" },
   "housing.deposits.approve": { anyOf: SEES_CLIENTS, why: "only deposits on records they can see reach them" },
@@ -336,6 +366,7 @@ export const PERMISSION_NEEDS: Partial<Record<Permission, { anyOf: Permission[];
   "reports.identified": { anyOf: ["reports.run"], why: "it only decides what a report they build may show" },
   "reports.share": { anyOf: ["reports.run"], why: "only a report they can save can be shared" },
   "notes.reviewed_clinically": { anyOf: ["notes.write"], why: "it only decides who reviews the notes they write" },
+  "notes.clinical_staff": { anyOf: ["notes.write"], why: "it only marks the notes they write" },
   "participants.assign": { anyOf: ["participants.read.all"], why: "reassigning needs sight of other caseloads" },
 };
 

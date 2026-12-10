@@ -21,6 +21,10 @@ import FollowUpsPage from "./pages/follow-ups-page.js";
 import HousingPage from "./pages/housing-page.js";
 import ReportsPage from "./pages/reports-page.js";
 import FormsPage from "./pages/admin/forms-page.js";
+import IntakeFormsPage from "./pages/admin/intake-forms-page.js";
+import IntakeBuilderPage from "./pages/admin/intake-builder-page.js";
+import RecordIntakePage from "./pages/record-intake-page.js";
+import IntakeViewPage from "./pages/intake-view-page.js";
 import FormBuilderPage from "./pages/admin/form-builder-page.js";
 import AssessmentPage from "./pages/assessment-page.js";
 import SelfServePage from "./pages/self-serve-page.js";
@@ -28,6 +32,8 @@ import KioskPage from "./pages/kiosk-page.js";
 import IncomingReferralsPage from "./pages/incoming-referrals-page.js";
 import IncomingReferralPage from "./pages/incoming-referral-page.js";
 import RecordExportPage from "./pages/record-export-page.js";
+import NotePage from "./pages/note-page.js";
+import NewNotePage from "./pages/new-note-page.js";
 import PermissionsPage from "./pages/admin/permissions-page.js";
 import PartnerLinksPage from "./pages/admin/partner-links-page.js";
 import PartnerReferralPage from "./pages/partner-referral-page.js";
@@ -113,11 +119,15 @@ function StaffApp() {
         <Route path="/participants/new" element={<IntakePage />} />
         <Route path="/participants/:id" element={<ParticipantDetailPage me={me} />} />
         <Route path="/participants/:id/export" element={<RecordExportPage />} />
+        <Route path="/participants/:id/intake" element={<RecordIntakePage />} />
+        <Route path="/intakes/:id" element={<IntakeViewPage />} />
+        <Route path="/participants/:id/notes/new" element={<NewNotePage me={me} />} />
         <Route path="/referrals-in" element={<IncomingReferralsPage />} />
         <Route path="/referrals-in/:id" element={<IncomingReferralPage />} />
         <Route path="/care-plans/review" element={<CarePlanReviewPage />} />
         <Route path="/notes/review" element={<NoteReviewPage />} />
         <Route path="/notes/review/:caseManagerId" element={<CaseManagerNotesPage />} />
+        <Route path="/notes/:id" element={<NotePage me={me} />} />
         <Route path="/programs" element={<ProgramsPage me={me} />} />
         <Route path="/cohorts/:id" element={<CohortPage me={me} />} />
         <Route path="/enrollments/:id/participation" element={<ParticipationRecordPage />} />
@@ -133,6 +143,8 @@ function StaffApp() {
         <Route path="/reports" element={<ReportsPage me={me} />} />
         <Route path="/admin/forms" element={<FormsPage />} />
         <Route path="/admin/forms/:id" element={<FormBuilderPage />} />
+        <Route path="/admin/intake" element={<IntakeFormsPage />} />
+        <Route path="/admin/intake/:id" element={<IntakeBuilderPage />} />
         <Route path="/assessments/:id" element={<AssessmentPage me={me} />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
       </Routes>

@@ -1,7 +1,8 @@
 import { PageLoading } from "../components/page-loading.js";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { visibleQuestionIds, type AnswerValue, type Answers } from "@nmbm/shared";
+import { useParams } from "react-router-dom";
+import { PARTICIPANT_LABEL_PLURAL, visibleQuestionIds, type AnswerValue, type Answers } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
 import { ASSESSMENT_MODE_LABELS } from "../lib/labels.js";
@@ -129,15 +130,14 @@ export default function AssessmentPage({ me }: { me: Me }) {
 
   return (
     <div className="max-w-3xl">
-      <div className="print:hidden">
-        <Link
-          to={`/participants/${assessment.participantId}?tab=forms`}
-          className="text-sm text-ds-muted underline-offset-2 hover:underline"
-        >
-          ← {name || "Back to the record"}
-        </Link>
-      </div>
-      <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+      <Breadcrumbs
+        trail={[
+          { label: PARTICIPANT_LABEL_PLURAL, to: "/participants" },
+          { label: name || "Record", to: `/participants/${assessment.participantId}?tab=forms` },
+          { label: form.formName },
+        ]}
+      />
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ds-display">{form.formName}</h1>
           <p className="mt-1 text-sm text-ds-muted">
@@ -184,7 +184,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
           Their answers so far are below and appear here as they save them.
           {assessment.link && (
             <LinkStatus
-              assessmentId={assessment.id}
+              path={`/api/assessments/${assessment.id}`}
               link={assessment.link}
               canManage={can(me, "assessments.write")}
               onIssued={(link) => {
@@ -196,7 +196,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
             />
           )}
           <KioskStatusLine
-            assessmentId={assessment.id}
+            path={`/api/assessments/${assessment.id}`}
             kiosk={assessment.kiosk}
             hasLink={assessment.link !== null}
             canManage={can(me, "assessments.write")}

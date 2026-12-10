@@ -1,4 +1,5 @@
 import { PageLoading } from "../components/page-loading.js";
+import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
@@ -6,7 +7,7 @@ import type { PendingNote } from "../lib/types.js";
 import { Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
 import { NavIcon } from "../components/nav-icons.js";
-import { ClinicalNoteSummary, ClinicalNoteView } from "../components/clinical-note.js";
+import { ClinicalNoteSummary, ClinicalNoteView, staffKind } from "../components/clinical-note.js";
 
 // U6: "CHW supervisor/Program Manager can either approve CHW notes or
 // return them for revision." The permission was granted from the start;
@@ -151,10 +152,8 @@ export function CaseManagerNotesPage() {
 
   return (
     <div>
-      <Link to="/notes/review" className="ds-link text-sm">
-        ← All case managers
-      </Link>
-      <h1 className="ds-display mt-2">{heading}</h1>
+      <Breadcrumbs trail={[{ label: "Notes awaiting review", to: "/notes/review" }, { label: heading }]} />
+      <h1 className="ds-display">{heading}</h1>
       <p className="mt-1 text-sm text-ds-muted">
         {theirs.length === 0
           ? "Nothing waiting for review here."
@@ -331,6 +330,11 @@ function NoteDialog({
                 {client}
               </Link>
             </h2>
+            {/* The queue's dialog is for deciding; the note's page is for
+                reading at length, or sending to someone else. */}
+            <Link to={`/notes/${note.id}`} className="ds-link text-xs">
+              Open the note's page
+            </Link>
           </div>
           <button type="button" className="ds-side__button" onClick={() => dialog.current?.close()}>
             <NavIcon name="close" />
@@ -348,7 +352,8 @@ function NoteDialog({
           <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
             {note.contactResult === "contacted" ? "Reached" : "No contact"}
           </Pill>
-          {note.clinicalReview && <Pill tone="muted">Clinical</Pill>}
+          {note.clinicalReview && <Pill tone="muted">Clinical review</Pill>}
+          {staffKind(note.authorClinical) && <Pill tone={note.authorClinical ? "gold" : "muted"}>{staffKind(note.authorClinical)}</Pill>}
           <span>
             {note.contactResult === "contacted" ? "Contact" : "Attempt"} on <DateText value={note.serviceDate} />
             {note.serviceName && ` · ${note.serviceName}`}

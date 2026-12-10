@@ -37,6 +37,7 @@ export type AdminItem = {
   templatesUsing: number;
   staysUsing: number;
   goalsUsing: number;
+  clientsUsing: number;
 };
 export type AdminList = { label: string; item: string; description: string; usedOn: string; items: AdminItem[] };
 export type AdminTemplate = {
@@ -113,6 +114,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
       item.notesUsing > 0 && `on ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"}`,
       item.staysUsing > 0 && `on ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"}`,
       item.goalsUsing > 0 && `on ${item.goalsUsing} goal${item.goalsUsing === 1 ? "" : "s"}`,
+      item.clientsUsing > 0 && `on ${item.clientsUsing} client${item.clientsUsing === 1 ? "" : "s"}`,
     ].filter(Boolean);
 
   const reorder = (from: number, to: number) =>
@@ -205,6 +207,8 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
                       {item.notesUsing > 0 && ` The ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"} that name it keep it.`}
                       {item.staysUsing > 0 && ` The ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"} that name it keep it.`}
                       {item.goalsUsing > 0 && ` The ${item.goalsUsing} goal${item.goalsUsing === 1 ? "" : "s"} tagged with it keep it.`}
+                      {item.clientsUsing > 0 &&
+                        ` The ${item.clientsUsing} client${item.clientsUsing === 1 ? "" : "s"} tagged with it keep it, and it can't be put on anyone new.`}
                       {item.templatesUsing > 0 && ` ${item.templatesUsing} template${item.templatesUsing === 1 ? " uses" : "s use"} it and will leave the service for the worker to choose.`}
                       {" "}You can bring it back later.
                     </p>
@@ -391,7 +395,7 @@ export function TemplateEditor({
         Note templates
       </h2>
       <p className="mt-1 text-sm text-ds-muted">
-        Starting points for a note. Choosing one on “Log a contact attempt” fills in its text, and its service and outcome when it has them; the
+        Starting points for a note. Choosing one when adding a note fills in its text, and its service and outcome when it has them; the
         worker still edits the note and saves it as their own.
       </p>
       <Message message={message} />

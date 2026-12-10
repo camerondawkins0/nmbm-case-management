@@ -12,18 +12,18 @@ import {
 import { noContactState } from "../../lib/rules.js";
 import * as repository from "./repository.js";
 import { conflict, unprocessable } from "../../plugins/errors.js";
+import { writeAudit } from "../../plugins/audit.js";
 import { assertNoteService, assertNoteTemplate } from "../config/service.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 
-// A contact can be written up after the day it happened, but it can't
-// have happened tomorrow, or before this stay began — M6 counts the
-// attempts in this order, within the stay.
-export function assertServiceDate(serviceDate: string, episodeStartDate: string) {
-  const today = todayInOrg();
-  if (serviceDate > today) throw unprocessable("The date of service can't be in the future");
-  if (serviceDate < episodeStartDate) {
-    throw unprocessable(`The date of service can't be before this stay began (${episodeStartDate})`);
-  }
+// A contact can be written up any time after the day it happened, but it
+// can't have happened tomorrow. Earlier than the stay is allowed: NMBM
+// went live with clients already part way through their work, admitted
+// on the day they were entered, and the contacts before that are still
+// theirs to record (Cameron, 2026-12-09: "reject forward dating only").
+// M6 orders the run by this date, so a pre-stay note only sorts first.
+export function assertServiceDate(serviceDate: string) {
+  if (serviceDate > todayInOrg()) throw unprocessable("The date of service can't be in the future");
 }
 
 // What a note says, from what was sent: a plain note's text, or a clinical
@@ -68,6 +68,8 @@ export async function recordNote(
   // Which chain the note joins (U6), fixed now so later changes to the
   // author's roles don't move it between queues.
   const clinicalReview = held.has("notes.reviewed_clinically");
+  // Who wrote it, clinical staff or not: fixed now for the same reason.
+  const authorClinical = held.has("notes.clinical_staff");
   // Somebody who could sign this kind of note off has nobody above them
   // in its chain, so queueing their own would just park it forever.
   const selfApproved = held.has(clinicalReview ? "notes.approve.clinical" : "notes.approve");
@@ -79,7 +81,7 @@ export async function recordNote(
   if (episode.id !== input.episodeId) throw conflict("Notes can only be added to the open episode");
 
   const serviceDate = input.serviceDate ?? todayInOrg();
-  assertServiceDate(serviceDate, episode.startDate);
+  assertServiceDate(serviceDate);
 
   const serviceId = await assertNoteService(db, input.serviceId);
   const goalId = await assertNoteGoal(db, input.goalId, episode.id);
@@ -91,8 +93,19 @@ export async function recordNote(
     db,
     { ...input, ...content, templateId: template?.id ?? null, serviceDate, serviceId, goalId },
     authorId,
-    { clinicalReview, selfApproved },
+    { clinicalReview, selfApproved, authorClinical },
   );
+
+  // The note carries the day the contact happened, which the author
+  // chooses and may put weeks back; this entry's own time is when it was
+  // actually entered, which nobody chooses. Dates only: no PHI in the log.
+  await writeAudit(db, {
+    actorUserId: authorId,
+    action: "note.created",
+    entityType: "note",
+    entityId: note.id,
+    detail: `Date of service ${serviceDate}`,
+  });
 
   const [count, payer] = await Promise.all([
     repository.consecutiveNoContacts(db, episode.id),
