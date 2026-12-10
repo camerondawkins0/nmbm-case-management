@@ -425,6 +425,8 @@ describe("the placements spreadsheet", () => {
     expect(all.status).toBe(200);
     expect(String(all.body).trim().split("\n")).toHaveLength(4);
     expect(String(all.body)).not.toContain("Private note");
+    expect(String(all.body).split("\n")[0]).toContain("Bed type,Client ID,Last name,First name,Date of birth,Medi-Cal CIN,External ID,Moved in");
+    expect(String(all.body).split("\n")[1]).toMatch(/,NMBM-\d{4,},/);
     // An exporter who sees only their own caseload gets only that.
     const theirs = await (await signIn(app, narrow.email)).post("/api/housing/placements-export", range);
     expect(String(theirs.body).trim().split("\n")).toHaveLength(2);

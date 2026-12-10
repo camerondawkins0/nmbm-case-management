@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0032`.
+Where things are. Current as of migration `0035`.
 
 ## Packages
 
@@ -47,7 +47,7 @@ the source and fails on any route that has neither — see testing.md.
 |---|---|
 | `health` | `GET /api/health` — PUBLIC_BY_DESIGN, Cloud Run health check |
 | `me` | `GET /api/me` — PUBLIC_BY_DESIGN, answers "is anyone signed in?" |
-| `participants` | `GET /api/participants` (`?status=closed` for former participants — R10), `GET /api/participants/search?q=&dob=`, `GET /api/participants/:id`, `GET /api/participants/assignable-workers` (caseload workers; `?for=facilitator` for everyone active), `POST /api/participants`, `POST /api/participants/intake`, `POST /api/participants/:id/assignment`, `PUT /api/participants/:id/secondary-assignment` (`{ workerId }`, or `null` to take them off), `PATCH /api/participants/:id/details` (contact, address, insurance IDs, emergency contact) |
+| `participants` | `GET /api/participants` (`?status=closed` for former participants — R10), `GET /api/participants/search?q=&dob=` (`q` is a name, a client ID however it's typed — `NMBM-0012`, `12` — or the start of an external ID), `GET /api/participants/:id`, `GET /api/participants/assignable-workers` (caseload workers; `?for=facilitator` for everyone active), `POST /api/participants`, `POST /api/participants/intake`, `POST /api/participants/:id/assignment`, `PUT /api/participants/:id/secondary-assignment` (`{ workerId }`, or `null` to take them off), `PATCH /api/participants/:id/details` (contact, address, insurance IDs, External ID, emergency contact). Every row and record carries `clientId` (NMBM-0001), which the database assigns and nothing writes |
 | `episodes` | `POST /api/episodes` (readmission — see invariants, R10), `POST /api/episodes/:id/close`, `POST /api/episodes/:id/disenrollment-letter` |
 | `notes` | `POST /api/notes`, `GET /api/notes/:id` (one note for its page: the record's read permission and caseload check, with who it's about and the current goals), `PATCH /api/notes/:id`, `GET /api/notes/awaiting-review`, `GET /api/notes/returned`, `POST /api/notes/:id/approve`, `POST /api/notes/:id/return` |
 | `care-plans` | `POST /api/care-plans`, `PATCH /api/care-plans/:id` (the plan's text: the overall picture), `POST /api/care-plans/:id/submit`, `GET /api/care-plans/awaiting-review`, `POST /api/care-plans/:id/approve`, `POST /api/care-plans/:id/return`. Goals (`goals.ts`, all `care_plans.write` and the client on the caller's caseload): `POST /api/care-plans/:id/goals`, `PATCH /api/care-plan-goals/:id`, `…/close` (with an outcome), `…/reopen`, `…/void`; read through `GET /api/participants/:id` (`goals`, the current stay's plan) |
@@ -257,6 +257,7 @@ in order in `meta/_journal.json`:
 | `0029_care_plan_goals` | `care_plan_goals` and its outcome enum (closing and voiding each all-or-nothing); `notes.goal_id`, optional; `care_plan_goal_categories` as a list key. Its journal `when` follows 0028 (secondary case manager) |
 | `0030_clinical_note_forms` | `note_templates.form` (SOAP, DAP, GIRP; a form template has no text); on `notes`, `template_id`, `clinical_form` and `clinical_content` (jsonb), a form only with content and a template, and only for a contact made. Its journal `when` follows 0029 |
 | `0031_note_author_clinical` | `notes.author_clinical`: written by clinical staff or not, fixed when written; null before |
+| `0035_client_ids` | `participants.client_number` from `participants_client_number_seq` (unique, and a trigger refuses any change), existing clients numbered in order of `created_at`; `client_id` generated from it (`NMBM-0001`, four digits at least); `external_id` (optional, not unique, searched by lower-case prefix). Its journal `when` follows 0034 |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds

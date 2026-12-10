@@ -918,7 +918,7 @@ export async function utilization(db: Db, siteId: string, bedType?: (typeof hous
 }
 
 const STAY_EXPORT_COLUMNS = [
-  "House", "Room", "Bed", "Bed type", "Last name", "First name", "Date of birth", "Medi-Cal CIN", "Moved in", "Moved out",
+  "House", "Room", "Bed", "Bed type", "Client ID", "Last name", "First name", "Date of birth", "Medi-Cal CIN", "External ID", "Moved in", "Moved out",
   "Nights in period", "Monthly rent", "Agreement", "Referral source", "Target population", "In education", "Exit outcome",
 ];
 
@@ -936,7 +936,13 @@ export async function exportPlacements(db: Db, range: { siteId: string; from: st
     ? new Map(
         (
           await db
-            .select({ id: participants.id, dateOfBirth: participants.dateOfBirth, mediCalCin: participants.mediCalCin })
+            .select({
+              id: participants.id,
+              clientId: participants.clientId,
+              externalId: participants.externalId,
+              dateOfBirth: participants.dateOfBirth,
+              mediCalCin: participants.mediCalCin,
+            })
             .from(participants)
             .where(inArray(participants.id, [...new Set(rows.map((r) => r.participantId))]))
         ).map((p) => [p.id, p]),
@@ -948,10 +954,12 @@ export async function exportPlacements(db: Db, range: { siteId: string; from: st
     Room: r.roomName,
     Bed: r.bedLabel,
     "Bed type": HOUSING_BED_TYPE_LABELS[r.bedType],
+    "Client ID": born.get(r.participantId)?.clientId ?? "",
     "Last name": r.lastName,
     "First name": r.firstName,
     "Date of birth": born.get(r.participantId)?.dateOfBirth ?? "",
     "Medi-Cal CIN": born.get(r.participantId)?.mediCalCin ?? "",
+    "External ID": born.get(r.participantId)?.externalId ?? "",
     "Moved in": r.entryDate,
     "Moved out": r.exitDate ?? "",
     // The period's last day is a night in it, so the span runs to the day after.

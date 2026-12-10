@@ -152,7 +152,7 @@ export default function IntakePage() {
     }
     setSaving(true);
     try {
-      const result = await api<{ participant: { id: string }; intake: { id: string; uploads: IntakeUpload[] } | null }>("/api/participants/intake", {
+      const result = await api<{ participant: { id: string; clientId: string }; intake: { id: string; uploads: IntakeUpload[] } | null }>("/api/participants/intake", {
         method: "POST",
         body: JSON.stringify({
           ...form,
@@ -184,7 +184,7 @@ export default function IntakePage() {
       // can't open — say it worked rather than landing on "not found".
       const id = result.participant.id;
       const worker = workers.find((w) => w.id === form.assignedWorkerId)?.displayName ?? "their case manager";
-      const notice = `${form.firstName} ${form.lastName} admitted and assigned to ${worker}.${missing}`;
+      const notice = `${form.firstName} ${form.lastName} admitted as ${result.participant.clientId} and assigned to ${worker}.${missing}`;
       try {
         await api(`/api/participants/${id}`);
         navigate(`/participants/${id}`, missing ? { state: { notice } } : undefined);

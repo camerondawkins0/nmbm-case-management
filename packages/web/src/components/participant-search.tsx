@@ -3,16 +3,33 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api.js";
 import type { SearchResult } from "../lib/types.js";
 import { DateText } from "./dates.js";
+import { clientNumberFromSearch } from "@nmbm/shared";
 
 // Accepts what people actually type for a birthday: 1981-04-03, or
-// 4/3/1981 as it's written on US forms.
+// 4/3/1981 as it's written on US forms. Anything else is a name, a
+// client ID or an external ID, which the server tells apart; a client ID
+// may be a single digit.
 export function parseSearch(text: string): { q?: string; dob?: string } | null {
   const trimmed = text.trim();
   const iso = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (iso) return { dob: trimmed };
   const us = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (us) return { dob: `${us[3]}-${us[1].padStart(2, "0")}-${us[2].padStart(2, "0")}` };
-  return trimmed.length >= 2 ? { q: trimmed } : null;
+  return trimmed.length >= 2 || clientNumberFromSearch(trimmed) !== null ? { q: trimmed } : null;
+}
+
+// The client ID, and the external ID under it when there is one.
+export function ClientIds({ clientId, externalId }: { clientId: string; externalId: string | null }) {
+  return (
+    <span className="whitespace-nowrap">
+      <span className="font-mono text-sm">{clientId}</span>
+      {externalId && (
+        <span className="block text-xs text-ds-muted" title="External ID">
+          Ext. {externalId}
+        </span>
+      )}
+    </span>
+  );
 }
 
 // R10 readmission search. The server returns only records the person
@@ -62,7 +79,10 @@ export function SearchResults({ results, compact = false }: { results: SearchRes
             <Link to={`/participants/${r.id}`} className="ds-person hover:underline">
               {r.firstName} {r.lastName}
             </Link>
-            <span className="ml-2 text-xs text-ds-muted">born <DateText value={r.dateOfBirth} /></span>
+            <span className="ml-2 text-xs text-ds-muted">
+              <span className="font-mono">{r.clientId}</span>
+              {r.externalId && <> · Ext. {r.externalId}</>} · born <DateText value={r.dateOfBirth} />
+            </span>
           </span>
           <span className="text-xs text-ds-muted">
             {r.active ? (

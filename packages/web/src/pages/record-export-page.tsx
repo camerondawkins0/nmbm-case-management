@@ -167,7 +167,7 @@ export default function RecordExportPage() {
           {p.firstName} {p.lastName}
         </h1>
         <p className="text-sm">
-          Born <DateText value={p.dateOfBirth} /> · payer {payer} · on file since {day(p.recordCreatedAt)}
+          {p.clientId} · born <DateText value={p.dateOfBirth} /> · payer {payer} · on file since {day(p.recordCreatedAt)}
         </p>
         <ExportDetails details={p.details} />
         <p className="mt-2 text-xs text-ds-muted">

@@ -332,7 +332,7 @@ describe("across the caseload", () => {
   it("exports the service log for a period: by permission, scoped, safe in a spreadsheet, and audited", async () => {
     const p = await admit(db, { workerId: chwId, actorId: directorId, startDate: isoDaysAgo(60) });
     // A name a spreadsheet would run as a formula.
-    await director.patch(`/api/participants/${p.participantId}/details`, { mediCalCin: "91234567Q" });
+    await director.patch(`/api/participants/${p.participantId}/details`, { mediCalCin: "91234567Q", externalId: "=EXT(1)" });
     const { participants } = await import("@nmbm/db");
     await db.update(participants).set({ firstName: "=HYPERLINK(\"x\")" }).where(eq(participants.id, p.participantId));
     const id = await approved(p, "housing_transition_navigation");
@@ -345,8 +345,11 @@ describe("across the caseload", () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers["content-type"]).toContain("text/csv");
     const lines = res.body.split("\r\n");
-    expect(lines[0]).toBe("Date of service,Last name,First name,Date of birth,Medi-Cal CIN,Plan,Authorization number,Service,Activity,Contact method,Minutes,Staff");
+    expect(lines[0]).toBe("Date of service,Client ID,Last name,First name,Date of birth,Medi-Cal CIN,External ID,Plan,Authorization number,Service,Activity,Contact method,Minutes,Staff");
     const row = lines.find((l) => l.includes("91234567Q"))!;
+    const [{ clientId }] = await db.select({ clientId: participants.clientId }).from(participants).where(eq(participants.id, p.participantId));
+    expect(row).toContain(`,${clientId},`);
+    expect(row).toContain(`,91234567Q,'=EXT(1),`);
     expect(row).toContain(`"'=HYPERLINK(""x"")"`);
     expect(row).toContain(",Kaiser,");
     expect(row).toContain("Housing Transition Navigation,Housing search,In person,50");

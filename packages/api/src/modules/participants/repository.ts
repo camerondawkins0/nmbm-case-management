@@ -13,7 +13,7 @@ import {
 } from "@nmbm/db";
 import { eq, and, or, isNull, isNotNull, inArray, desc, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { ParticipantCreate, ParticipantDetails, ParticipantSearch } from "@nmbm/shared";
+import { clientNumberFromSearch, type ParticipantCreate, type ParticipantDetails, type ParticipantSearch } from "@nmbm/shared";
 
 const secondaryWorkers = alias(users, "secondary_workers");
 
@@ -21,6 +21,8 @@ const secondaryWorkers = alias(users, "secondary_workers");
 // a list of 40 doesn't turn into 120 follow-up queries.
 const listSelection = {
   id: participants.id,
+  clientId: participants.clientId,
+  externalId: participants.externalId,
   firstName: participants.firstName,
   lastName: participants.lastName,
   dateOfBirth: participants.dateOfBirth,
@@ -101,6 +103,8 @@ export async function listClosed(db: Db) {
   return db
     .select({
       id: participants.id,
+      clientId: participants.clientId,
+      externalId: participants.externalId,
       firstName: participants.firstName,
       lastName: participants.lastName,
       dateOfBirth: participants.dateOfBirth,
@@ -208,6 +212,7 @@ const detailsSelection = {
   postalCode: participants.postalCode,
   mediCalCin: participants.mediCalCin,
   planMemberId: participants.planMemberId,
+  externalId: participants.externalId,
   emergencyContactName: participants.emergencyContactName,
   emergencyContactPhone: participants.emergencyContactPhone,
   emergencyContactRelationship: participants.emergencyContactRelationship,
@@ -260,19 +265,29 @@ function likePrefix(term: string) {
 
 // Readmission search (R10). Every word has to start a first or last
 // name, so "ire wal" finds Irene Walsh and "walsh" finds every Walsh.
+// The whole text also finds a client by their client ID however it's
+// typed ("NMBM-0012", "12"), or by the start of their external ID.
 // Callers filter the result by what the person searching may open —
 // this returns candidates, not an answer.
 export async function search(db: Db, input: ParticipantSearch, limit = 25) {
   const conditions: SQL[] = [];
   if (input.dob) conditions.push(eq(participants.dateOfBirth, input.dob));
-  for (const word of (input.q ?? "").split(/\s+/).filter(Boolean)) {
-    const pattern = likePrefix(word);
-    conditions.push(
-      or(
+  const q = (input.q ?? "").trim();
+  if (q) {
+    const byName: SQL[] = q.split(/\s+/).map((word) => {
+      const pattern = likePrefix(word);
+      return or(
         sql`lower(${participants.firstName}) like ${pattern}`,
         sql`lower(${participants.lastName}) like ${pattern}`,
-      )!,
-    );
+      )!;
+    });
+    const ways: SQL[] = [
+      and(...byName)!,
+      sql`lower(${participants.externalId}) like ${likePrefix(q)}`,
+    ];
+    const number = clientNumberFromSearch(q);
+    if (number !== null) ways.push(eq(participants.clientNumber, number));
+    conditions.push(or(...ways)!);
   }
   // Outer references are qualified by hand: in a single-table query
   // Drizzle renders ${participants.id} as a bare "id", which is ambiguous
@@ -280,6 +295,8 @@ export async function search(db: Db, input: ParticipantSearch, limit = 25) {
   return db
     .select({
       id: participants.id,
+      clientId: participants.clientId,
+      externalId: participants.externalId,
       firstName: participants.firstName,
       lastName: participants.lastName,
       dateOfBirth: participants.dateOfBirth,

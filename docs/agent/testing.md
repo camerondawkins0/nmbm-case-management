@@ -1,6 +1,6 @@
 # Testing
 
-612 tests in `packages/api/test/`, run by vitest against a real Postgres.
+631 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -58,6 +58,7 @@ dev-login route, and assert on HTTP responses.
 | `partner-links.test.ts` | Partner referral links: only `partner_links.manage` makes them; the secret shown once and stored as a hash; revoked, expired and never-existed answered identically; replace kills the old link; a referral lands in intake's queue with no recorder, the partner as source and its address, plan or plan name; a receipt only; refusals naming fields without echoing values; the honeypot keeping nothing; another site's page and an oversized body refused; admitting from one; the hourly cap per link, held under a concurrent burst; the sender's position, phone and email taken separately and checked, refused without echoing; the per-address cap; audit with a null actor and nothing about the person; the needs offered from the Settings list (not retired, not another list's), kept as they read, with additional needs, one or the other required; nothing accepted without the consent confirmation, its time recorded, and the database refusing a link referral without it |
 | `record-export.test.ts` | Who can export; purpose required; the audit line with the purpose; the whole record with answers in words; scoping through a role that can export but only sees its own caseload |
 | `documents.test.ts` | Upload, confirm and open through the local storage stand-in; confirm refused until the file arrives; opaque keys; views audited; consent scans same-person only; type and size refused; tampered links refused; other workers' documents 404; void keeps the row and stops it opening |
+| `client-ids.test.ts` | The client ID: NMBM- and four digits from intake, on the record and the list, up by one, never the same twice even at the same moment, not settable by a request, refused as a duplicate and as a change by the database, four digits a minimum not a maximum; existing clients numbered from NMBM-0001 in creation order by the real migration on a copy, and the next one carrying on; the External ID optional, trimmed, 100 characters, not unique, changed and cleared by who can edit, audited by name only, in the export; search by either ID however typed, one digit allowed, prefix only, scoped; reports: the client ID without names, the External ID only with them, the client ID first in every client subject |
 | `csv.test.ts` | The formula-injection guard and RFC 4180 quoting, no database |
 | `interim-housing.test.ts` | Bed-night arithmetic and monthly and quarterly utilization (outages, overrides, the exit day free); rent from the room unless given, explicit empty kept, a room-rate change leaving residents alone, rent changes audited; no overlapping or backdated clash on a bed, the exit day free, one bed per person, outages and enrollment refusing a placement, list options from the right list and not retired; names hidden off the caseload, `notShown`, 404 parity, 403s by permission; moves keeping dates; exit outcomes required, terminated still counted; hold; void; reviews derived and moving with the entry date, recorded once; calls only after exit and housed-at-90 after a void; retiring refused while occupied; duplicate room and bed names; month-note override; exit counts in Settings; bed types set by room or bed (configure only), kept with a finished stay, followed by the current one and a move, split in the figures and in the CSV; the CSV scoped, formula-safe, without notes, audited; placements on the record |
 | `direct-access.test.ts` | Requests sent straight to the API with another worker's ids: a case manager with the same permissions can't read or write any part of the record, and nothing changes; narrow roles holding a reviewer, reassign, close, withdraw, export or follow-up permission reach only their own records; class rosters whole only for people who run classes; another site's page can't make a change; malformed parameters are a 400 or 404; nothing without a session; for each of 59 id-taking requests (housing included), someone else's id and an id that doesn't exist get identical answers (status and body) |
@@ -83,6 +84,17 @@ test.
 
 | Rule broken | Caught by |
 |---|---|
+| Existing clients numbered by id, not creation order; the sequence not moved past them | client-ids: numbers existing clients in creation order |
+| The client ID trigger letting a change through | client-ids: permanent |
+| No unique index on the client number | client-ids: refused as a duplicate |
+| `lpad` alone, cutting NMBM-10000 short | client-ids: four digits a minimum |
+| The sequence stepping by 2 | client-ids: up by one |
+| The client number made a detail a request can send | client-ids: isn't something a request can set |
+| Search without the client ID, without the external ID, or matching it anywhere in the text | client-ids: however it's typed; start of the external ID; scoped |
+| A one-digit search refused | client-ids: one-digit client ID |
+| The External ID unique, over 100 characters, out of the details, or audited under another name | client-ids: same for two clients; past 100; changed and cleared; shown on the record |
+| The client ID or External ID left off the list, the export or a CSV | client-ids: on the record and the list; the export; housing: service log; interim-housing: placements spreadsheet |
+| The External ID not identifying in reports, or the client ID identifying | client-ids: in reports |
 | A section's rule ignored | intake-forms: section skipped, age and plan, complete one, hidden answers, admission, decline, version change, uploads |
 | A required consent not required to be agreed | intake-forms: everything missing at once; admits nobody when incomplete |
 | Answers to hidden intake items kept | intake-forms: keeps only answers to items that show |

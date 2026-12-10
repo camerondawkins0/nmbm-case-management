@@ -64,6 +64,10 @@ export type CarePlanFlags = {
 
 export type ParticipantRow = {
   id: string;
+  // NMBM-0001: assigned by the system when the record is made, never changed.
+  clientId: string;
+  // Another agency's or funder's number, typed by staff; also in `details`.
+  externalId: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -342,6 +346,8 @@ export type ParticipantProgram = {
 // participant will recognize.
 export type ClosedParticipantRow = {
   id: string;
+  clientId: string;
+  externalId: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -436,6 +442,8 @@ export type ReEnrollmentRequest = {
 
 export type SearchResult = {
   id: string;
+  clientId: string;
+  externalId: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -544,6 +552,7 @@ export type RecordExport = {
   purposeNote: string | null;
   participant: {
     id: string;
+    clientId: string;
     firstName: string;
     lastName: string;
     dateOfBirth: string;
