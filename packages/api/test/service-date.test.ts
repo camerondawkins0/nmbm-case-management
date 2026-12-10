@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
-import { todayInOrg } from "@nmbm/shared";
+import { addDays, todayInOrg } from "@nmbm/shared";
+import { auditLog, notes } from "@nmbm/db";
+import { and, eq } from "drizzle-orm";
+
 import { startApp, signIn, type Client } from "./support/app.js";
 import { staff, admit, isoDaysAgo } from "./support/fixtures.js";
 
@@ -42,17 +45,41 @@ describe("a note records the day the contact happened", () => {
     expect(notes.map((n) => n.serviceDate)).toEqual([todayInOrg(), isoDaysAgo(5)]);
   });
 
-  it("can't be in the future, or before the stay began", async () => {
+  it("can't be in the future, not even tomorrow", async () => {
     const ids = await stay();
     const future = await note(ids, "contacted", "2999-01-01");
     expect(future.status).toBe(422);
     expect(future.body.message).toMatch(/future/);
-    const before = await note(ids, "contacted", isoDaysAgo(30));
-    expect(before.status).toBe(422);
-    expect(before.body.message).toMatch(/before this stay began/);
+    const tomorrow = await note(ids, "contacted", addDays(todayInOrg(), 1));
+    expect(tomorrow.status).toBe(422);
+    expect(tomorrow.body.message).toMatch(/future/);
   });
 
-  it("can be corrected when the note comes back for revision, within the same limits", async () => {
+  it("can be any earlier day, before the stay began too", async () => {
+    // Clients came over part way through their work, admitted the day
+    // they were entered; what happened before that is still theirs.
+    const ids = await stay();
+    const before = await note(ids, "contacted", isoDaysAgo(30));
+    expect(before.status).toBe(201);
+    expect(before.body.note.serviceDate).toBe(isoDaysAgo(30));
+    const longAgo = await note(ids, "contacted", isoDaysAgo(400));
+    expect(longAgo.status).toBe(201);
+  });
+
+  it("keeps when it was really entered in the audit trail, apart from the date chosen", async () => {
+    const ids = await stay();
+    const before = new Date();
+    const { id } = (await note(ids, "contacted", isoDaysAgo(12))).body.note;
+    const [entry] = await db.select().from(auditLog).where(and(eq(auditLog.entityId, id), eq(auditLog.action, "note.created")));
+    expect(entry.actorUserId).toBe(chwId);
+    expect(entry.detail).toBe(`Date of service ${isoDaysAgo(12)}`);
+    expect(entry.createdAt.getTime()).toBeGreaterThanOrEqual(before.getTime() - 1000);
+    const [row] = await db.select().from(notes).where(eq(notes.id, id));
+    expect(row.serviceDate).toBe(isoDaysAgo(12));
+    expect(todayInOrg(row.createdAt)).toBe(todayInOrg());
+  });
+
+  it("can be corrected when the note comes back for revision, never to the future", async () => {
     const ids = await stay();
     const { id } = (await note(ids, "contacted")).body.note;
     await manager.post(`/api/notes/${id}/return`, { reviewNote: "This was Tuesday's visit." });
@@ -60,6 +87,9 @@ describe("a note records the day the contact happened", () => {
     const fixed = await chw.patch(`/api/notes/${id}`, { body: "Visit.", serviceDate: isoDaysAgo(2) });
     expect(fixed.status).toBe(200);
     expect(fixed.body.serviceDate).toBe(isoDaysAgo(2));
+    // The trail says what the date was moved from.
+    const [entry] = await db.select().from(auditLog).where(and(eq(auditLog.entityId, id), eq(auditLog.action, "note.revised")));
+    expect(entry.detail).toBe(`Date of service ${todayInOrg()} → ${isoDaysAgo(2)}`);
   });
 });
 
