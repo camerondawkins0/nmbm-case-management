@@ -9,9 +9,12 @@ import {
   INTAKE_CORE_FIELDS,
   PNG_DATA_URL_PREFIX,
   visibleIntakeItems,
+  type IntakeDocument,
   type IntakeItem,
+  type IntakeSignature,
 } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
+import * as intakeForms from "../src/modules/intake-forms/service.js";
 import { staff, admit, unique, isoDaysAgo, retireIntakeForms } from "./support/fixtures.js";
 
 // Cameron, 2026-12-09: "An intake is always necessary, Add option for
@@ -123,11 +126,11 @@ const form: IntakeItem[] = [
 const PHOTO = Buffer.from("\x89PNG\r\n\x1a\n a photo of an ID card");
 // A real 1×1 PNG, as the signature pad would send.
 const DRAWN = `${PNG_DATA_URL_PREFIX}iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=`;
-const signatures = [
+const signatures: IntakeSignature[] = [
   { itemId: ids.drawn, kind: "drawn", image: DRAWN },
   { itemId: ids.typed, kind: "typed", typedName: "Pat Example" },
 ];
-const photo = { itemId: ids.idCard, filename: "license.png", contentType: "image/png", sizeBytes: PHOTO.length };
+const photo: IntakeDocument = { itemId: ids.idCard, filename: "license.png", contentType: "image/png", sizeBytes: PHOTO.length };
 
 async function publishedForm(items: IntakeItem[] = form) {
   const created = await admin.post("/api/intake-forms", { name: unique("Intake ") });
@@ -440,6 +443,14 @@ describe("the intake on the kiosk", () => {
     // was opened on.
     const v2 = (await admin.post(`/api/intake-forms/${formId}/drafts`)).body;
     expect((await admin.post(`/api/intake-versions/${v2.id}/publish`)).status).toBe(200);
+    // Filled in on the newer version's wording, it's refused.
+    const onNewer = await chw.post(`/api/participants/${participantId}/intakes`, {
+      versionId: v2.id,
+      answers,
+      documents: [photo],
+      signatures,
+    });
+    expect(onNewer.status).toBe(409);
     const res = await chw.post(`/api/participants/${participantId}/intakes`, {
       versionId,
       answers,
@@ -495,6 +506,24 @@ describe("the intake from a link", () => {
     expect(row.submittedAt).not.toBeNull();
     const [file] = await db.select().from(documents).where(eq(documents.intakeId, intake.id));
     expect(file.status).toBe("pending");
+  });
+});
+
+describe("finishing one", () => {
+  it("files it once, however two finishes race", async () => {
+    const { intake } = await admitTo("kiosk");
+    const [row] = await db.select().from(intakes).where(eq(intakes.id, intake.id));
+    const prepared = await intakeForms.prepare(
+      db,
+      { versionId: row.versionId, answers, documents: [photo], signatures },
+      { payer: "medi_cal", age: 38 },
+      row.versionId,
+    );
+    const finish = () =>
+      db.transaction((tx) => intakeForms.completePending(tx as unknown as Db, intake.id, prepared, chwId, "with staff"));
+    await finish();
+    await expect(finish()).rejects.toThrow(/already been finished/);
+    expect(await db.select().from(consents).where(eq(consents.intakeId, intake.id))).toHaveLength(2);
   });
 });
 

@@ -407,8 +407,9 @@ export async function participantSubmitIntake(
 
 export async function participantFinishIntake(db: Db, storage: StorageProvider, token: string, access: string | undefined) {
   const { intake, link } = await withAccess(db, token, access, true);
-  if (!intake) throw notThisKind();
-  const result = await intakeForms.participantFinishUploads(db, storage, intake.id);
+  // Only an intake just submitted gets this far (withAccess with
+  // `uploading`): a form's session or link is refused there.
+  const result = await intakeForms.participantFinishUploads(db, storage, intake!.id);
   await db
     .update(assessmentLinks)
     .set({ submittedAt: new Date(), accessHash: null })
