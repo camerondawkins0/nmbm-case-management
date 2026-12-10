@@ -6,6 +6,7 @@ import { notes } from "./notes.js";
 import { fundingSources } from "./funding.js";
 import {
   ecmEventTypeEnum,
+  hcpcsProgramEnum,
   ecmInvoiceStatusEnum,
   ecmModalityEnum,
   ecmOutreachOutcomeEnum,
@@ -44,7 +45,16 @@ export const ecmHcpcsCodes = pgTable("ecm_hcpcs_codes", {
   modifier: text("modifier"),
   staffType: ecmStaffTypeEnum("staff_type"),
   modality: ecmModalityEnum("modality"),
-  eventType: ecmEventTypeEnum("event_type").notNull(),
+  // ECM codes are worked out for a billed note from these three; a
+  // Community Supports code has none (0038), and is never worked out.
+  eventType: ecmEventTypeEnum("event_type"),
+  program: hcpcsProgramEnum("program").notNull().default("ecm"),
+  // DHCS's name for the service (ECM, or the Community Support).
+  service: text("service").notNull(),
+  // DHCS's billing unit ("Per diem", "Per 15 minutes"), where it gives one.
+  unit: text("unit"),
+  // What DHCS asks for beyond the code, such as billed amounts.
+  billingNote: text("billing_note"),
   description: text("description").notNull(),
   dhcsGuidanceVersion: text("dhcs_guidance_version").notNull(),
   active: boolean("active").notNull().default(true),

@@ -5,6 +5,7 @@ import type {
   EcmOutreachOutcome,
   EcmStaffType,
   EncounterState,
+  HcpcsProgram,
   Payer,
 } from "@nmbm/shared";
 
@@ -106,7 +107,11 @@ export type HcpcsCode = {
   modifier: string | null;
   staffType: EcmStaffType | null;
   modality: EcmModality | null;
-  eventType: EcmEventType;
+  eventType: EcmEventType | null;
+  program: HcpcsProgram;
+  service: string;
+  unit: string | null;
+  billingNote: string | null;
   description: string;
   dhcsGuidanceVersion: string;
   active: boolean;

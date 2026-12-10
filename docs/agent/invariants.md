@@ -1047,6 +1047,12 @@ built; the rest wait on M23.
   rejected are statuses a person records.
 - **A line's state is derived**: voided, invoiced, not covered, awaiting
   note approval, ready. Nothing stores "ready".
+- **The code table is DHCS's guidance, in full.** ECM codes are what a
+  note is coded as; the Community Supports codes are there for reference
+  and are never a note's code (they have no kind, staff type or
+  delivery, which the database checks). One live row per code and
+  modifiers. A DHCS update is a new migration that retires rows
+  (`active = false`) and adds new ones, never an edit.
 - **Invoicing needs every client visible** (`participants.read.all`),
   because an invoice is everyone's lines for a contract.
 
