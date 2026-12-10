@@ -647,8 +647,9 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
    than pushing the whole page wider than the screen. overflow-y is
    spelled out: a tab sits 1px over the strip's border, and with only
    overflow-x set that pixel counted as vertical overflow, so Windows drew
-   a scroll arrow at the end of every tab strip. */
-.ds-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+   a scroll arrow at the end of every tab strip. Its scrollbar is the
+   app-wide one at the end of this file. */
+.ds-tabs { overflow-x: auto; overflow-y: hidden; }
 .ds-tabs > .ds-tab { flex-shrink: 0; white-space: nowrap; }
 
 /* The Clients list's status: one pill and a quiet count of the rest.
@@ -713,3 +714,49 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 .ds-contact-new { box-shadow: inset 3px 0 0 var(--gold); animation: ds-contact-new 4s var(--ease-out) 1.5s forwards; }
 @keyframes ds-contact-new { to { box-shadow: inset 3px 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { .ds-contact-new { animation: none; } }
+
+/* Scrollbars, everywhere: a slim rounded thumb on no track, the arrow
+   buttons gone. Windows otherwise draws its grey 17px bar with arrows
+   inside the side rail, the builder's preview and every text area, which
+   was the heaviest thing on a dark page.
+   Chromium and Safari take ::-webkit-scrollbar; Firefox only knows
+   scrollbar-width and scrollbar-color. The standard pair sits behind
+   @supports because Chromium (121+) drops the ::-webkit-scrollbar styles
+   on any element where either is set, and scrollbar-color inherits, so one
+   declaration on :root would hand every scroller in Chrome back its stock
+   bar, arrows included. */
+:root {
+  --app-scroll-thumb: color-mix(in srgb, var(--ink-muted) 40%, transparent);
+  --app-scroll-thumb-hover: color-mix(in srgb, var(--ink-muted) 75%, transparent);
+  /* Gold while dragging: the one place the bar says it is in hand. */
+  --app-scroll-thumb-active: var(--gold);
+}
+[data-theme="high-contrast"] {
+  --app-scroll-thumb: var(--ink-secondary);
+  --app-scroll-thumb-hover: var(--ink);
+  --app-scroll-thumb-active: var(--ink);
+}
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+/* The transparent border is the gap between thumb and edge: a 6px pill in
+   a 10px lane, which fattens to 8px under the pointer so it is easier to
+   grab without taking more room when it isn't. */
+::-webkit-scrollbar-thumb { background: var(--app-scroll-thumb); background-clip: padding-box; border: 2px solid transparent; border-radius: var(--radius-full); min-height: 32px; min-width: 32px; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--app-scroll-thumb-hover); border-width: 1px; }
+::-webkit-scrollbar-thumb:active { background-color: var(--app-scroll-thumb-active); border-width: 1px; }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; }
+  :root { scrollbar-color: var(--app-scroll-thumb) transparent; }
+}
+
+/* The side rail's own scroller. Collapsed, the rail is 64px, and a
+   vertical bar took its width out of the links, which then overflowed
+   sideways: a horizontal bar with arrows appeared under the icons. Now the
+   lane is always reserved (so nothing shifts when the list gets long
+   enough to scroll) and comes out of the right padding: 4px + a 6px lane
+   is the 10px the head and foot keep, so the icons still line up. */
+.ds-side__nav { overflow-x: hidden; scrollbar-gutter: stable; padding-right: 4px; }
+.ds-side__nav::-webkit-scrollbar { width: 6px; }
+.ds-side__nav::-webkit-scrollbar-thumb { border-width: 1px; }
+.ds-side__nav::-webkit-scrollbar-thumb:hover, .ds-side__nav::-webkit-scrollbar-thumb:active { border-width: 0; }
