@@ -1,4 +1,5 @@
 import type {
+  ClientTagState,
   ClinicalNoteContent,
   ClinicalNoteForm,
   GoalOutcome,
@@ -85,6 +86,24 @@ export type ParticipantRow = {
   carePlanReviewNote: string | null;
   flags: { noContact: NoContactFlags; carePlan: CarePlanFlags };
   needsAttention: boolean;
+  // The contracts and funded programs the client is under today.
+  tags: TagChip[];
+};
+
+export type TagChip = { id: string; label: string };
+
+// A tag on the record, ended and upcoming ones too; removed ones aren't sent.
+export type ClientTag = {
+  id: string;
+  tagId: string;
+  label: string;
+  description: string | null;
+  tagRetired: boolean;
+  startsOn: string | null;
+  endsOn: string | null;
+  addedAt: string;
+  addedByName: string | null;
+  state: ClientTagState;
 };
 
 export type ParticipantNote = {
@@ -359,6 +378,7 @@ export type ClosedParticipantRow = {
   closureReason: EpisodeClosureReason | null;
   // Set only for a former worker's view: the last day they can open it.
   accessUntil: string | null;
+  tags: TagChip[];
 };
 
 export type AppSetting = {
@@ -572,6 +592,7 @@ export type RecordExport = {
   }[];
   caseManagers: { name: string; startedAt: string; endedAt: string | null }[];
   secondaryCaseManagers: { name: string; startedAt: string; endedAt: string | null }[];
+  tags: { label: string; startsOn: string | null; endsOn: string | null; state: ClientTagState }[];
   referralsIn: ReferralIn[];
   notes: {
     id: string;
@@ -640,7 +661,7 @@ export type RecordExport = {
 
 export type ClientDetails = Record<keyof ParticipantDetails, string | null> & { updatedAt: string | null };
 
-export type ParticipantDetail = ParticipantRow & {
+export type ParticipantDetail = Omit<ParticipantRow, "tags"> & {
   // Whether the caller may change this record — false in the former
   // worker's read-only window, or for intake on a closed record.
   canWrite: boolean;
@@ -654,6 +675,8 @@ export type ParticipantDetail = ParticipantRow & {
   referrals: ParticipantReferral[];
   programs: ParticipantProgram[];
   referralsIn: ReferralIn[];
+  // Shadows the list's chips: on the record, every tag with its dates.
+  tags: ClientTag[];
 };
 
 export type Me = {

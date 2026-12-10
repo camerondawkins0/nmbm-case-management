@@ -234,6 +234,13 @@
       "breakpoints": true
     },
     {
+      "idx": 34,
+      "version": "7",
+      "when": 1765843200000,
+      "tag": "0034_client_tags",
+      "breakpoints": true
+    },
+    {
       "idx": 35,
       "version": "7",
       "when": 1765929600000,

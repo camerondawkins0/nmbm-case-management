@@ -33,6 +33,7 @@ import * as housingService from "../housing/service.js";
 import * as programService from "../programs/service.js";
 import * as documentService from "../documents/service.js";
 import * as goalService from "../care-plans/goals.js";
+import * as tagService from "../client-tags/service.js";
 
 const approver = alias(users, "approver");
 
@@ -175,6 +176,14 @@ export async function buildExport(
     .where(eq(followUpCalls.participantId, participantId))
     .orderBy(asc(followUpCalls.calledAt));
 
+  // The contracts and programs the client is or was tagged with.
+  const tags = (await tagService.listForParticipant(db, participantId)).map((t) => ({
+    label: t.label,
+    startsOn: t.startsOn,
+    endsOn: t.endsOn,
+    state: t.state,
+  }));
+
   const generatedAt = new Date();
   // Written before anything is returned: an export that left the
   // building without a trail is the thing this is here to prevent.
@@ -207,6 +216,7 @@ export async function buildExport(
     episodes,
     caseManagers,
     secondaryCaseManagers,
+    tags,
     referralsIn,
     notes: notes.map(({ authorId: _a, ...n }) => n),
     carePlans: carePlanRows.map((p, i) => ({ ...p, goalList: planGoals[i] })),

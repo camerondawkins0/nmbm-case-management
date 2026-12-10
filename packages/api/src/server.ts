@@ -23,6 +23,7 @@ import recordExportRoutes from "./modules/record-export/routes.js";
 import housingRoutes from "./modules/housing/routes.js";
 import interimHousingRoutes from "./modules/interim-housing/routes.js";
 import configRoutes from "./modules/config/routes.js";
+import clientTagRoutes from "./modules/client-tags/routes.js";
 import reportRoutes from "./modules/reports/routes.js";
 import assessmentRoutes from "./modules/assessments/routes.js";
 import intakeFormRoutes from "./modules/intake-forms/routes.js";
@@ -81,6 +82,7 @@ export async function buildServer(options: { logger?: boolean } = {}) {
   await fastify.register(housingRoutes, { db });
   await fastify.register(interimHousingRoutes, { db });
   await fastify.register(configRoutes, { db });
+  await fastify.register(clientTagRoutes, { db });
   await fastify.register(reportRoutes, { db });
   await fastify.register(selfServeRoutes, { db, storage });
   await fastify.register(partnerLinkRoutes, { db });

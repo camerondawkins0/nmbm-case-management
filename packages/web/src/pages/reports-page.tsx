@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   REPORT_FILTER_OP_LABELS,
+  REPORT_MAX_COLUMNS,
   REPORT_OPS_FOR_TYPE,
   REPORT_SCREEN_ROWS,
   type ReportColumnInfo,
@@ -257,7 +258,7 @@ export default function ReportsPage({ me }: { me: Me }) {
               <ColumnPicker
                 columns={usable}
                 selected={mode === "rows" ? columns : groupBy}
-                max={mode === "rows" ? 40 : 4}
+                max={mode === "rows" ? REPORT_MAX_COLUMNS : 4}
                 onChange={mode === "rows" ? setColumns : setGroupBy}
               />
               {mode === "counts" && (
