@@ -84,14 +84,16 @@ const STATE_TEXT: Record<AssessmentLinkState["state"], string> = {
 // Where a participant's link stands, and what the case manager can do
 // about it.
 export function LinkStatus({
-  assessmentId,
+  path,
   link,
   canManage,
   onIssued,
   onChanged,
   onError,
 }: {
-  assessmentId: string;
+  // The form's or intake's own route: /api/assessments/:id or
+  // /api/intakes/:id. Both take the same kiosk and link actions.
+  path: string;
   link: AssessmentLinkState;
   canManage: boolean;
   onIssued: (issued: IssuedLink) => void;
@@ -126,7 +128,7 @@ export function LinkStatus({
                 !window.confirm("Make a new link and passcode? The current ones will stop working.")
               )
                 return;
-              onIssued(await api<IssuedLink>(`/api/assessments/${assessmentId}/link`, { method: "POST" }));
+              onIssued(await api<IssuedLink>(`${path}/link`, { method: "POST" }));
             })
           }
           className="underline underline-offset-2 hover:text-ds-ink"
@@ -140,7 +142,7 @@ export function LinkStatus({
           onClick={() =>
             run(async () => {
               if (!window.confirm("Stop this link working? Answers given so far are kept.")) return;
-              await api(`/api/assessments/${assessmentId}/link/revoke`, { method: "POST" });
+              await api(`${path}/link/revoke`, { method: "POST" });
               onChanged();
             })
           }

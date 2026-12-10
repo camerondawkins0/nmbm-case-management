@@ -53,6 +53,31 @@ export const CONSENT_ANSWER_OPTIONS: QuestionOption[] = [
 // few pages of a letter.
 export const INTAKE_MAX_FILES_PER_ITEM = 5;
 
+// What a consent asks for beside agreeing (Cameron, 2026-12-09: "both
+// types of signatures"). "either" lets the participant choose: some
+// would rather type their name than draw with a finger on glass.
+export const INTAKE_SIGNATURE_OPTIONS = ["none", "typed", "drawn", "either"] as const;
+export type IntakeSignatureOption = (typeof INTAKE_SIGNATURE_OPTIONS)[number];
+export const INTAKE_SIGNATURE_LABELS: Record<IntakeSignatureOption, string> = {
+  none: "No signature",
+  typed: "Typed name",
+  drawn: "Drawn signature",
+  either: "Typed or drawn, their choice",
+};
+export const INTAKE_SIGNATURE_KINDS = ["typed", "drawn"] as const;
+export type IntakeSignatureKind = (typeof INTAKE_SIGNATURE_KINDS)[number];
+
+// A drawn signature is a PNG from the signature pad, sent as a data URL.
+// A pad a few hundred pixels wide makes a few kilobytes; the cap leaves
+// room for a large tablet at double density without letting a request
+// carry a photo in place of a signature.
+export const INTAKE_SIGNATURE_MAX_CHARS = 200_000;
+export const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
+
+export function signatureAllows(option: IntakeSignatureOption | null | undefined, kind: IntakeSignatureKind) {
+  return option === "either" || option === kind;
+}
+
 /* ------------------------------------------------------------------ *
  * Admission fields a rule can follow.
  *
@@ -123,6 +148,8 @@ export const intakeItemSchema = z.object({
   showIf: showIfSchema.nullish(),
   // Consents only: which kind of consent agreeing records.
   consentType: z.enum(CONSENT_TYPES).nullish(),
+  // Consents only: the signature agreeing takes.
+  signature: z.enum(INTAKE_SIGNATURE_OPTIONS).default("none"),
 });
 export type IntakeItemInput = z.infer<typeof intakeItemSchema>;
 export type IntakeItem = IntakeItemInput & { sortOrder: number };
@@ -215,6 +242,7 @@ export function intakePublishProblems(items: IntakeItem[]): IntakePublishProblem
       if (!item.consentType) add("needs a kind of consent");
     }
     if (item.kind === "info" && !item.body?.trim()) add("needs some text");
+    if (item.kind !== "consent" && item.signature && item.signature !== "none") add("can't ask for a signature: only a consent can");
 
     for (const c of item.showIf?.conditions ?? []) {
       const target = earlier.get(c.questionId);
@@ -250,6 +278,25 @@ export const intakeDocumentSchema = z.object({
 });
 export type IntakeDocument = z.infer<typeof intakeDocumentSchema>;
 
+export const intakeSignatureSchema = z
+  .object({
+    itemId: z.string().uuid(),
+    kind: z.enum(INTAKE_SIGNATURE_KINDS),
+    typedName: z.string().trim().min(1, "Type the full name to sign").max(200).optional(),
+    image: z
+      .string()
+      .max(INTAKE_SIGNATURE_MAX_CHARS, "That signature is too large")
+      .startsWith(PNG_DATA_URL_PREFIX, "A drawn signature is a PNG image")
+      .optional(),
+  })
+  .strict()
+  .superRefine((s, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+    if (s.kind === "typed" && (!s.typedName || s.image !== undefined)) issue("A typed signature is a name and nothing else");
+    if (s.kind === "drawn" && (!s.image || s.typedName !== undefined)) issue("A drawn signature is an image and nothing else");
+  });
+export type IntakeSignature = z.infer<typeof intakeSignatureSchema>;
+
 // What the intake page sends beside the admission fields. The files
 // themselves go straight to storage afterward, on links the admission
 // hands back, as every other upload does.
@@ -257,8 +304,84 @@ export const intakeFormSubmissionSchema = z.object({
   versionId: z.string().uuid(),
   answers: z.record(z.string().uuid(), answerValueSchema),
   documents: z.array(intakeDocumentSchema).max(60).default([]),
+  signatures: z.array(intakeSignatureSchema).max(30).default([]),
 });
 export type IntakeFormSubmission = z.infer<typeof intakeFormSubmissionSchema>;
+
+/* ------------------------------------------------------------------ *
+ * Handing the intake to the participant (Cameron, 2026-12-09: "make
+ * the intake also doable via the kiosk or a link").
+ * ------------------------------------------------------------------ */
+
+// Who fills it in. At admission "staff" means the form sent with the
+// admission; at readmission, staff finishing it on the record next.
+export const INTAKE_FILLERS = ["staff", "kiosk", "link"] as const;
+export type IntakeFiller = (typeof INTAKE_FILLERS)[number];
+
+export const intakeHandoffSchema = z.object({
+  formId: z.string().uuid(),
+  to: z.enum(["kiosk", "link"]),
+});
+export type IntakeHandoff = z.infer<typeof intakeHandoffSchema>;
+
+export const readmissionIntakeSchema = z.object({
+  formId: z.string().uuid(),
+  to: z.enum(INTAKE_FILLERS),
+});
+export type ReadmissionIntake = z.infer<typeof readmissionIntakeSchema>;
+
+// What the participant's own screen sends when they finish: the answers
+// are already saved as they went, so only the files and signatures.
+export const participantIntakeSubmitSchema = z.object({
+  documents: z.array(intakeDocumentSchema).max(60).default([]),
+  signatures: z.array(intakeSignatureSchema).max(30).default([]),
+});
+
+// The participant's screen gets the form with every rule on the health
+// plan or age already decided, so neither value crosses to whoever holds
+// the tablet or the link. Exact, not approximate: a condition that
+// settles a rule settles it ("all" with one false, "any" with one
+// true), the rest are dropped, and an item whose rule comes out false
+// is left out with, for a section, everything under it. A left-out
+// item's answer is never given, which is what hiding it would mean.
+export function foldCoreRules<T extends Pick<IntakeItem, "stableId" | "sortOrder" | "kind" | "showIf">>(
+  items: T[],
+  core: IntakeCoreValues,
+): T[] {
+  const live = coreAnswers(core);
+  const out: T[] = [];
+  let sectionDropped = false;
+  for (const item of [...items].sort((a, b) => a.sortOrder - b.sortOrder)) {
+    if (item.kind === "section") sectionDropped = false;
+    else if (sectionDropped) continue;
+    const rule = showIfSchema.safeParse(item.showIf);
+    if (!item.showIf || !rule.success) {
+      out.push(item);
+      continue;
+    }
+    const onCore = rule.data.conditions.filter((c) => CORE_IDS.has(c.questionId));
+    const rest = rule.data.conditions.filter((c) => !CORE_IDS.has(c.questionId));
+    const results = onCore.map((c) => ruleHolds({ mode: "all", conditions: [c] }, live));
+    let keep: boolean;
+    let showIf: unknown;
+    if (rule.data.mode === "all") {
+      keep = results.every(Boolean);
+      showIf = rest.length > 0 ? { mode: "all", conditions: rest } : null;
+    } else if (results.some(Boolean)) {
+      keep = true;
+      showIf = null;
+    } else {
+      keep = rest.length > 0;
+      showIf = keep ? { mode: "any", conditions: rest } : null;
+    }
+    if (!keep) {
+      if (item.kind === "section") sectionDropped = true;
+      continue;
+    }
+    out.push({ ...item, showIf });
+  }
+  return out;
+}
 
 // Every reason a filled-in intake can't be accepted, all at once, and
 // the answers to keep: only those to items that show. Shared, so the
@@ -266,9 +389,9 @@ export type IntakeFormSubmission = z.infer<typeof intakeFormSubmissionSchema>;
 // same way.
 export function intakeSubmissionProblems(
   items: IntakeItem[],
-  submission: Pick<IntakeFormSubmission, "answers" | "documents">,
+  submission: Pick<IntakeFormSubmission, "answers" | "documents"> & { signatures?: IntakeSignature[] },
   core: IntakeCoreValues,
-): { problems: string[]; answers: Answers } {
+): { problems: string[]; answers: Answers; signatures: IntakeSignature[] } {
   const problems: string[] = [];
   const byId = new Map(items.map((i) => [i.stableId, i]));
   const visible = visibleIntakeItems(items, submission.answers, core);
@@ -295,6 +418,16 @@ export function intakeSubmissionProblems(
     else files.set(d.itemId, (files.get(d.itemId) ?? 0) + 1);
   }
 
+  // A signature goes with agreeing. One given for a consent that was
+  // declined, hidden or asks for none isn't kept: it would put a
+  // signature beside something the participant didn't sign.
+  const signed = new Map<string, IntakeSignature>();
+  for (const sig of submission.signatures ?? []) {
+    if (signed.has(sig.itemId)) problems.push("Two signatures were sent for one consent");
+    else signed.set(sig.itemId, sig);
+  }
+  const keptSignatures: IntakeSignature[] = [];
+
   for (const item of [...items].sort((a, b) => a.sortOrder - b.sortOrder)) {
     if (!visible.has(item.stableId)) continue;
     const name = `"${item.title.slice(0, 60)}"`;
@@ -305,6 +438,14 @@ export function intakeSubmissionProblems(
       const given = kept[item.stableId];
       if (given === undefined) problems.push(`${name} needs an answer: agrees or declines`);
       else if (item.required && given !== "agreed") problems.push(`${name} has to be agreed to for admission`);
+      const option = item.signature ?? "none";
+      if (given === "agreed" && option !== "none") {
+        const sig = signed.get(item.stableId);
+        if (!sig) problems.push(`${name} needs a signature`);
+        else if (!signatureAllows(option, sig.kind)) {
+          problems.push(`${name} needs a ${option === "typed" ? "typed" : "drawn"} signature`);
+        } else keptSignatures.push(sig);
+      }
     }
     if (item.kind === "document") {
       const n = files.get(item.stableId) ?? 0;
@@ -312,7 +453,7 @@ export function intakeSubmissionProblems(
       if (n > INTAKE_MAX_FILES_PER_ITEM) problems.push(`${name} takes up to ${INTAKE_MAX_FILES_PER_ITEM} files`);
     }
   }
-  return { problems, answers: kept };
+  return { problems, answers: kept, signatures: keptSignatures };
 }
 
 // An answer in words, for the record and the print view.
@@ -327,6 +468,15 @@ export function intakeAnswerText(
   if (Array.isArray(value)) return value.map(label).join(", ");
   if (shape.options.length > 0) return label(String(value));
   return String(value);
+}
+
+// One answer against its item, for saving as the participant goes.
+export function intakeAnswerProblem(
+  item: Pick<IntakeItemInput, "kind" | "questionType" | "options">,
+  value: AnswerValue,
+): string | null {
+  const shape = answerShape(item);
+  return shape ? answerProblem(shape, value) : "isn't something to answer";
 }
 
 export function isIntakeCoreField(id: string) {

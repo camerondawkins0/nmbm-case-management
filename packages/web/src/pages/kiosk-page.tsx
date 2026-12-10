@@ -7,8 +7,15 @@ import {
   useAutosavedAnswers,
   type ParticipantFormView,
 } from "../components/participant-form.js";
+import {
+  ParticipantIntakeFields,
+  sendParticipantIntake,
+  useParticipantIntake,
+  type ParticipantIntakeView,
+} from "../components/participant-intake.js";
 
-type View = ParticipantFormView & { idleMinutes: number };
+// A form, or since 2026-12-09 an intake: the same code opens either.
+type View = ((ParticipantFormView & { kind: "form" }) | ParticipantIntakeView) & { idleMinutes: number };
 type Screen = "code" | "form" | "locked" | "done" | "offline";
 
 class Refused extends Error {
@@ -68,6 +75,8 @@ export default function KioskPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState<number | null>(null);
+  const intake = useParticipantIntake();
+  const [uploading, setUploading] = useState<{ done: number; of: number } | null>(null);
   const lastTouch = useRef(Date.now());
   const lastServer = useRef(Date.now());
 
@@ -115,7 +124,11 @@ export default function KioskPage() {
     handle,
     screen === "form",
   );
-  clearAway.current = reset;
+  clearAway.current = () => {
+    reset();
+    intake.reset();
+    setUploading(null);
+  };
 
   const load = useCallback(async () => {
     try {
@@ -207,12 +220,30 @@ export default function KioskPage() {
     setMessage(null);
     try {
       if (!(await flush())) return;
+      if (view?.kind === "intake") {
+        const sent = await sendParticipantIntake(
+          view,
+          answers,
+          intake,
+          (path, body) => call(path, { method: "POST", body: JSON.stringify(body ?? {}) }),
+          (done, of) => setUploading({ done, of }),
+        );
+        if (!sent) return;
+        endTurn(
+          "done",
+          sent.missing > 0
+            ? `${sent.missing === 1 ? "One file" : `${sent.missing} files`} didn't come through. A staff member will help you add ${sent.missing === 1 ? "it" : "them"}.`
+            : null,
+        );
+        return;
+      }
       await call("/submit", { method: "POST" });
       endTurn("done", null);
     } catch (err) {
       handle(err);
     } finally {
       setBusy(false);
+      setUploading(null);
     }
   }
 
@@ -326,6 +357,7 @@ export default function KioskPage() {
             <p className="mt-2 text-base text-ds-secondary">
               Your answers have been sent. Please hand the tablet back to a staff member.
             </p>
+            {message && <p className="mt-2 text-base text-state-warn">{message}</p>}
           </div>
         )}
 
@@ -336,11 +368,15 @@ export default function KioskPage() {
               Your answers save as you go. Questions marked <span className="text-state-alert">*</span>{" "}
               need an answer.
             </p>
-            <ParticipantFormFields questions={view.questions} answers={answers} onChange={change} />
+            {view.kind === "intake" ? (
+              <ParticipantIntakeFields view={view} answers={answers} onAnswer={change} state={intake} disabled={busy} />
+            ) : (
+              <ParticipantFormFields questions={view.questions} answers={answers} onChange={change} />
+            )}
             {message && <p className="nmbm-alert nmbm-alert--alert mt-4">{message}</p>}
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button type="submit" disabled={busy} className="nmbm-btn nmbm-btn--primary nmbm-btn--md">
-                Send my answers
+                {uploading ? `Sending your files (${uploading.done} of ${uploading.of})…` : "Send my answers"}
               </button>
               <SaveIndicator saving={saving} />
             </div>

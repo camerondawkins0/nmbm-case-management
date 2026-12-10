@@ -3,7 +3,17 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
-import type { AssignableWorker, EpisodeSummary, Me, ParticipantDetail } from "../lib/types.js";
+import type {
+  AssignableWorker,
+  EpisodeSummary,
+  IntakeFormInUse,
+  IssuedKioskCode,
+  IssuedLink,
+  Me,
+  ParticipantDetail,
+} from "../lib/types.js";
+import { KioskHandover } from "../components/kiosk-handover.js";
+import { LinkHandover } from "../components/participant-link.js";
 import type { EpisodeClosureReason } from "@nmbm/shared";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, Pill } from "../components/flags.js";
 import { CarePlanSection } from "../components/care-plan-section.js";
@@ -815,6 +825,9 @@ function EpisodeHistory({ episodes }: { episodes: EpisodeSummary[] }) {
 // Readmission (M2/R10): the same one act as intake — a start date and a
 // named worker — for somebody already on file, so their history stays
 // on one record instead of a duplicate being created at the front desk.
+// The new stay comes with its intake form whenever one is in use
+// (Cameron, 2026-12-09): filled in by staff on the record next, or
+// handed to the participant on the kiosk or a link.
 function ReadmitForm({
   participantId,
   incomingReferralId,
@@ -833,33 +846,67 @@ function ReadmitForm({
   // Long Beach's today, not UTC's: after 4pm here UTC is already tomorrow.
   const [startDate, setStartDate] = useState(todayInOrg);
   const [busy, setBusy] = useState(false);
+  const [forms, setForms] = useState<IntakeFormInUse[]>([]);
+  const [formId, setFormId] = useState("");
+  const [filler, setFiller] = useState<"staff" | "kiosk" | "link">("staff");
+  const [handover, setHandover] = useState<{ kiosk: IssuedKioskCode | null; link: IssuedLink | null; message: string } | null>(
+    null,
+  );
 
   useEffect(() => {
     api<AssignableWorker[]>("/api/participants/assignable-workers")
       .then(setWorkers)
       .catch(() => setWorkers([]));
+    api<IntakeFormInUse[]>("/api/intake-forms/in-use")
+      .then((offered) => {
+        setForms(offered);
+        setFormId((offered.find((f) => f.isDefault) ?? offered[0])?.id ?? "");
+      })
+      .catch(() => setForms([]));
   }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      await api("/api/episodes", {
-        method: "POST",
-        body: JSON.stringify({
-          participantId,
-          startDate,
-          assignedWorkerId: workerId,
-          incomingReferralId: incomingReferralId ?? undefined,
-        }),
-      });
+      const result = await api<{ intake: { id: string; kiosk: IssuedKioskCode | null; link: IssuedLink | null } | null }>(
+        "/api/episodes",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            participantId,
+            startDate,
+            assignedWorkerId: workerId,
+            incomingReferralId: incomingReferralId ?? undefined,
+            intake: formId ? { formId, to: filler } : undefined,
+          }),
+        },
+      );
       const worker = workers.find((w) => w.id === workerId)?.displayName ?? "the worker";
-      await onDone(`Readmitted and assigned to ${worker}.`);
+      const message =
+        `Readmitted and assigned to ${worker}.` +
+        (result.intake && filler === "staff" ? " The intake form for the new stay is waiting under Forms & documents." : "");
+      if (result.intake?.kiosk || result.intake?.link) {
+        setHandover({ kiosk: result.intake.kiosk, link: result.intake.link, message });
+        return;
+      }
+      await onDone(message);
     } catch (err) {
       onError(err instanceof ApiError ? err.message : "Could not readmit");
     } finally {
       setBusy(false);
     }
+  }
+
+  if (handover) {
+    const done = () => void onDone(handover.message);
+    return (
+      <div className="max-w-xl">
+        <p className="mt-3 text-sm text-ds-secondary">Readmitted. Their intake form for the new stay is waiting for them:</p>
+        {handover.kiosk && <KioskHandover issued={handover.kiosk} onDone={done} />}
+        {handover.link && <LinkHandover issued={handover.link} onDone={done} />}
+      </div>
+    );
   }
 
   return (
@@ -891,6 +938,35 @@ function ReadmitForm({
           ))}
         </select>
       </label>
+      {forms.length > 0 && (
+        <>
+          {forms.length > 1 && (
+            <label className="flex flex-col gap-1 text-xs text-ds-muted">
+              Intake form
+              <select value={formId} onChange={(e) => setFormId(e.target.value)} className="nmbm-control nmbm-select">
+                {forms.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                    {f.isDefault ? " (default)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="flex flex-col gap-1 text-xs text-ds-muted">
+            Intake form filled in by
+            <select
+              value={filler}
+              onChange={(e) => setFiller(e.target.value as typeof filler)}
+              className="nmbm-control nmbm-select"
+            >
+              <option value="staff">Staff, on the record next</option>
+              <option value="kiosk">The participant, on the kiosk</option>
+              <option value="link">The participant, from a link</option>
+            </select>
+          </label>
+        </>
+      )}
       <button
         type="submit"
         disabled={!workerId || busy}
