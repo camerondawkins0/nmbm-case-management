@@ -77,10 +77,13 @@ behind it (`/auth/dev-login?email=…`) is never registered when
    stipends (M18/M19) are built.
 6. **A front-line worker sees their own caseload only**, server-side, not
    just hidden in the UI (discovery U5).
-7. **Don't build billing beyond the schema placeholder until M23
-   lands.** The payer file layout and rejection-handling process are
-   unanswered in discovery and are the single biggest scope driver in
-   the whole document — see `docs/DISCOVERY_FOLLOWUP.md`.
+7. **Billing is built for one channel only: ECM invoices to a health
+   plan** (`modules/billing`, ported from WSL at Cameron's request,
+   December 2026). Don't build the other channels (Kaiser ILS, FCHN/Exym,
+   Medicare, Medi-Cal direct) until M23 lands. Their file layouts and
+   rejection handling are unanswered in discovery and are the single
+   biggest scope driver in the whole document — see
+   `docs/DISCOVERY_FOLLOWUP.md`.
 8. **Prove a test works by breaking the code.** Revert the fix, confirm
    the new test fails for the right reason, restore. Every test in the
    suite has been through this (the table is in `docs/agent/testing.md`),

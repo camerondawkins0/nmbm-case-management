@@ -39,6 +39,7 @@ import { ClinicalNoteSummary, staffKind } from "../components/clinical-note.js";
 import { newNoteHref } from "../components/note-form.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { ClientTagsSection, TagChips } from "../components/client-tags.js";
+import { BillingSection } from "../components/billing/billing-section.js";
 
 // The record was one page of a dozen sections, several screens long. It is
 // now in tabs, by the kind of work: what a worker does on most visits is on
@@ -607,6 +608,18 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 load();
               }}
             />
+            {can(me, "billing.view") && (
+              <BillingSection
+                participantId={record.id}
+                canWrite={record.canWrite}
+                me={me}
+                onChanged={(message) => {
+                  setActionError(null);
+                  setNotice(message);
+                }}
+                onError={setActionError}
+              />
+            )}
             <EpisodeHistory episodes={record.episodes} />
           </div>
         </div>

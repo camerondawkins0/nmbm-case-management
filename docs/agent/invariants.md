@@ -1022,10 +1022,48 @@ people attend. The tags are a Settings list (`client_tags`); a row in
   on the clients who have them and can still be dated, but go on no one
   new.
 
+## Health plan billing: a line per approved contact note (ECM)
+
+Ported from WSL's ECM billing (DHCS invoice layout), the one channel
+built; the rest wait on M23.
+
+- **A line hangs off a contact note.** One live line per note (a partial
+  unique index on live rows, so a voided line can be followed by its
+  correction). The day, the staff type (the note's `author_clinical`),
+  the client, the contract and the HCPCS code are derived from the note
+  and the enrollment, never sent. A no-contact note can only be billed
+  as outreach, and its outcome is the note's result.
+- **One enrollment covers any day**, across every contract, so the
+  contract a line bills is never a guess. Ending an enrollment is
+  refused while billed lines fall after the end.
+- **The charge is units times the rate, in cents**, rounded half up, the
+  rate a string from the contract unless the line sets its own. The
+  database checks `charge_amount = round(unit_count * unit_cost, 2)`.
+- **An invoice takes approved notes only**, in its period and contract,
+  not on another live invoice, under `FOR UPDATE` and an advisory lock so
+  two people can't take the same line. Its file (DHCS columns, through
+  `lib/csv.ts`) is stored with it, so a download is the file that was
+  sent. Voiding an invoice is final and frees its lines; paid and
+  rejected are statuses a person records.
+- **A line's state is derived**: voided, invoiced, not covered, awaiting
+  note approval, ready. Nothing stores "ready".
+- **Invoicing needs every client visible** (`participants.read.all`),
+  because an invoice is everyone's lines for a contract.
+
+## Some details have their own view permission
+
+The External ID (`participants.external_id.view`) and the prior
+authorization number (`participants.prior_auth.view`) are left out of
+everything for someone without the permission: the record, both lists,
+search (which then doesn't match on them), the whole-record export,
+reports (the column isn't offered) and CSVs (blanked, so the columns
+still line up). Sending one without the permission is a 403, never a
+silent drop. `RESTRICTED_DETAIL_FIELDS` in `@nmbm/shared` is the list.
+
 ## Money is a string end to end
 
 `numeric` Postgres columns, string in Zod schemas, string across the API
-boundary. Applies to stipends (M18/M19) and, once built, billing (M22).
+boundary. Applies to stipends (M18/M19) and to billing (unit rates, charges, invoice totals).
 A float turns a currency amount into something like 450.09999999999997.
 
 ## Staff can be added before they sign in, with their roles chosen
