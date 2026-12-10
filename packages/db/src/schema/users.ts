@@ -10,6 +10,9 @@ export const users = pgTable("users", {
   // caseload is reassigned separately — notes/history stay attributed
   // to this row.
   deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
+  // Their own National Provider Identifier, for the invoice's rendering
+  // provider (migration 0037). Kept on the Billing page's Setup tab.
+  npi: text("npi"),
 });
 
 export const roles = pgTable("roles", {

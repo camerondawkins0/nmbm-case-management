@@ -291,8 +291,14 @@ describe("finding a client by either ID", () => {
 
 describe("in reports", () => {
   it("offers the client ID without names, and the External ID only with them", async () => {
-    const reporter = await staffWith(db, ["participants.read.all", "reports.run"]);
-    const named = await staffWith(db, ["participants.read.all", "reports.run", "reports.identified"]);
+    // Both may see the External ID itself; its own view permission is tested in restricted-details.
+    const reporter = await staffWith(db, ["participants.read.all", "participants.external_id.view", "reports.run"]);
+    const named = await staffWith(db, [
+      "participants.read.all",
+      "participants.external_id.view",
+      "reports.run",
+      "reports.identified",
+    ]);
     const p = await admit(db, { workerId: chwId, actorId: directorId });
     await director.patch(`/api/participants/${p.participantId}/details`, { externalId: "RPT-9" });
     const { clientId } = await clientIdOf(p.participantId);

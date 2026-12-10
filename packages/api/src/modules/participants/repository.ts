@@ -213,6 +213,7 @@ const detailsSelection = {
   mediCalCin: participants.mediCalCin,
   planMemberId: participants.planMemberId,
   externalId: participants.externalId,
+  priorAuthorizationNumber: participants.priorAuthorizationNumber,
   emergencyContactName: participants.emergencyContactName,
   emergencyContactPhone: participants.emergencyContactPhone,
   emergencyContactRelationship: participants.emergencyContactRelationship,
@@ -269,7 +270,7 @@ function likePrefix(term: string) {
 // typed ("NMBM-0012", "12"), or by the start of their external ID.
 // Callers filter the result by what the person searching may open —
 // this returns candidates, not an answer.
-export async function search(db: Db, input: ParticipantSearch, limit = 25) {
+export async function search(db: Db, input: ParticipantSearch, opts: { byExternalId: boolean }, limit = 25) {
   const conditions: SQL[] = [];
   if (input.dob) conditions.push(eq(participants.dateOfBirth, input.dob));
   const q = (input.q ?? "").trim();
@@ -281,10 +282,8 @@ export async function search(db: Db, input: ParticipantSearch, limit = 25) {
         sql`lower(${participants.lastName}) like ${pattern}`,
       )!;
     });
-    const ways: SQL[] = [
-      and(...byName)!,
-      sql`lower(${participants.externalId}) like ${likePrefix(q)}`,
-    ];
+    const ways: SQL[] = [and(...byName)!];
+    if (opts.byExternalId) ways.push(sql`lower(${participants.externalId}) like ${likePrefix(q)}`);
     const number = clientNumberFromSearch(q);
     if (number !== null) ways.push(eq(participants.clientNumber, number));
     conditions.push(or(...ways)!);

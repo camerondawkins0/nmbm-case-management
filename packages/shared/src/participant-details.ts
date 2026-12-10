@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Permission } from "./permissions.js";
 
 // NMBM work in Long Beach. "Today" for a date of service is the day it
 // is there, not on the server, which runs on UTC: a note written at 6pm
@@ -78,6 +79,10 @@ export const participantDetailsSchema = z.object({
   // Another agency's or funder's number for the same person. Their
   // format, so only trimmed; not unique, since two agencies can collide.
   externalId: text(100),
+  // The plan's prior authorization number for the client's services
+  // (migration 0036). The plan's format, so only trimmed. One per client,
+  // as asked: Community Supports authorizations keep their own numbers.
+  priorAuthorizationNumber: text(100),
   emergencyContactName: text(200),
   emergencyContactPhone: phone,
   emergencyContactRelationship: text(100),
@@ -103,10 +108,39 @@ export const PARTICIPANT_DETAIL_LABELS: Record<keyof ParticipantDetails, string>
   mediCalCin: "Medi-Cal CIN",
   planMemberId: "Health plan member ID",
   externalId: "External ID",
+  priorAuthorizationNumber: "Prior authorization number",
   emergencyContactName: "Emergency contact",
   emergencyContactPhone: "Emergency contact phone",
   emergencyContactRelationship: "Emergency contact relationship",
 };
+
+// Details only some people may see (Cameron, 2026-12-10): each needs its
+// own permission on top of seeing the client. Without it the field is
+// left out of everything the server sends (the record, lists, search,
+// reports, downloads), it can't be searched by, and it can't be written,
+// since a change you can't see is a change you can't check.
+export const RESTRICTED_DETAIL_FIELDS = {
+  externalId: "participants.external_id.view",
+  priorAuthorizationNumber: "participants.prior_auth.view",
+} as const satisfies Partial<Record<keyof ParticipantDetails, Permission>>;
+export type RestrictedDetailField = keyof typeof RESTRICTED_DETAIL_FIELDS;
+
+// The restricted fields this person can't see.
+export function hiddenDetailFields(held: ReadonlySet<string> | readonly string[]): RestrictedDetailField[] {
+  const has = (p: string) => (Array.isArray(held) ? held.includes(p) : (held as ReadonlySet<string>).has(p));
+  return (Object.keys(RESTRICTED_DETAIL_FIELDS) as RestrictedDetailField[]).filter(
+    (k) => !has(RESTRICTED_DETAIL_FIELDS[k]),
+  );
+}
+
+// A copy without the fields named: gone, not blanked, so nobody reads
+// "no External ID" where there is one they may not see.
+export function withoutFields<T extends object>(row: T, hidden: readonly string[]): T {
+  if (hidden.length === 0) return row;
+  const copy = { ...row } as Record<string, unknown>;
+  for (const k of hidden) delete copy[k];
+  return copy as T;
+}
 
 // The client ID: NMBM-0001, NMBM-0002 and so on, assigned by the
 // database when the record is made (migration 0035). Searching for one

@@ -20,6 +20,9 @@ import {
   answerText,
   isAnswered,
   PARTICIPANT_DETAIL_FIELDS,
+  PARTICIPANT_DETAIL_LABELS,
+  withoutFields,
+  type RestrictedDetailField,
   visibleQuestionIds,
   type RecordExportPurpose,
 } from "@nmbm/shared";
@@ -87,6 +90,7 @@ export async function buildExport(
   participantId: string,
   purpose: { purpose: RecordExportPurpose; note?: string | null },
   actorId: string,
+  hidden: RestrictedDetailField[] = [],
 ) {
   const [person] = await db.select().from(participants).where(eq(participants.id, participantId));
   if (!person) throw notFound("Participant not found");
@@ -208,10 +212,14 @@ export async function buildExport(
       dateOfBirth: person.dateOfBirth,
       payer: person.payer,
       recordCreatedAt: person.createdAt,
-      details: Object.fromEntries(PARTICIPANT_DETAIL_FIELDS.map((k) => [k, person[k]])) as Record<
-        (typeof PARTICIPANT_DETAIL_FIELDS)[number],
-        string | null
-      >,
+      // What the exporter can't see isn't exported by them either.
+      details: withoutFields(
+        Object.fromEntries(PARTICIPANT_DETAIL_FIELDS.map((k) => [k, person[k]])) as Record<
+          (typeof PARTICIPANT_DETAIL_FIELDS)[number],
+          string | null
+        >,
+        hidden,
+      ),
     },
     episodes,
     caseManagers,
@@ -235,6 +243,7 @@ export async function buildExport(
     omitted: [
       "The files of uploaded documents. They are listed here; each is opened from the record, and every opening is logged.",
       "The audit log of who viewed or changed the record.",
+      ...hidden.map((k) => `${PARTICIPANT_DETAIL_LABELS[k]}, which the person who exported this may not see.`),
     ],
   };
 }

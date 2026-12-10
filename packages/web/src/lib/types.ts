@@ -8,6 +8,7 @@ import type {
   IncomingReferralStatus,
   RecordExportPurpose,
   ParticipantDetails,
+  RestrictedDetailField,
   HousingSituation,
   CsService,
   CsAuthorizationState,
@@ -69,7 +70,8 @@ export type ParticipantRow = {
   // NMBM-0001: assigned by the system when the record is made, never changed.
   clientId: string;
   // Another agency's or funder's number, typed by staff; also in `details`.
-  externalId: string | null;
+  // Left out for someone without participants.external_id.view.
+  externalId?: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -367,7 +369,7 @@ export type ParticipantProgram = {
 export type ClosedParticipantRow = {
   id: string;
   clientId: string;
-  externalId: string | null;
+  externalId?: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -464,7 +466,7 @@ export type ReEnrollmentRequest = {
 export type SearchResult = {
   id: string;
   clientId: string;
-  externalId: string | null;
+  externalId?: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -659,7 +661,10 @@ export type RecordExport = {
   omitted: string[];
 };
 
-export type ClientDetails = Record<keyof ParticipantDetails, string | null> & { updatedAt: string | null };
+// The restricted details (External ID, prior authorization number) are
+// left out, not blanked, for someone who may not see them.
+export type ClientDetails = Record<Exclude<keyof ParticipantDetails, RestrictedDetailField>, string | null> &
+  Partial<Record<RestrictedDetailField, string | null>> & { updatedAt: string | null };
 
 export type ParticipantDetail = Omit<ParticipantRow, "tags"> & {
   // Whether the caller may change this record — false in the former

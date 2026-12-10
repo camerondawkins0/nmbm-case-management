@@ -225,7 +225,14 @@ export default async function housingRoutes(fastify: FastifyInstance, opts: { db
     async (request, reply) => {
       const range = housingExportQuerySchema.parse(request.body);
       const userId = request.currentUser!.id;
-      const { csv } = await service.exportServices(db, range, await visibleTo(userId), userId);
+      const scope = await resolveScope(db, userId);
+      const { csv } = await service.exportServices(
+        db,
+        range,
+        await visibleParticipantIds(db, scope),
+        userId,
+        !scope.hiddenDetails.includes("externalId"),
+      );
       reply
         .header("content-type", "text/csv; charset=utf-8")
         .header("content-disposition", `attachment; filename="housing-services-${range.from}-to-${range.to}.csv"`);

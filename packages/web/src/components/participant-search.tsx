@@ -19,7 +19,7 @@ export function parseSearch(text: string): { q?: string; dob?: string } | null {
 }
 
 // The client ID, and the external ID under it when there is one.
-export function ClientIds({ clientId, externalId }: { clientId: string; externalId: string | null }) {
+export function ClientIds({ clientId, externalId }: { clientId: string; externalId?: string | null }) {
   return (
     <span className="whitespace-nowrap">
       <span className="font-mono text-sm">{clientId}</span>

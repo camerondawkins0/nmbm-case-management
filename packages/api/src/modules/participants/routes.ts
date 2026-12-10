@@ -9,6 +9,7 @@ import {
   participantSearchSchema,
   participantDetailsUpdateSchema,
   ageOn,
+  hiddenDetailFields,
 } from "@nmbm/shared";
 import { authorize, authorizeAny, CAN_READ_PARTICIPANTS, getPermissions } from "../../plugins/authorize.js";
 import { AppError, forbidden, unprocessable } from "../../plugins/errors.js";
@@ -80,11 +81,16 @@ export default async function participantRoutes(fastify: FastifyInstance, opts: 
     { preHandler: authorize("participants.write") },
     async (request, reply) => {
       const input = intakeSchema.parse(request.body);
+      const held = await getPermissions(db, request.currentUser!.id);
       // Closing a referral is intake's queue to work, not every admitter's.
-      if (input.incomingReferralId) {
-        const held = await getPermissions(db, request.currentUser!.id);
-        if (!held.has("incoming_referrals.manage")) throw forbidden("You can't work the referrals queue");
+      if (input.incomingReferralId && !held.has("incoming_referrals.manage")) {
+        throw forbidden("You can't work the referrals queue");
       }
+      // A blank restricted detail is no detail; a filled one needs sight of it.
+      service.assertMayWriteDetails(
+        Object.fromEntries(hiddenDetailFields(held).filter((k) => input[k]).map((k) => [k, input[k]])),
+        hiddenDetailFields(held),
+      );
       // Every admission comes with its intake whenever NMBM have an
       // intake form in use (Cameron, 2026-12-09): filled in with staff
       // now, or handed to the participant on the kiosk or a link.
@@ -170,7 +176,7 @@ export default async function participantRoutes(fastify: FastifyInstance, opts: 
       const input = participantDetailsUpdateSchema.parse(request.body);
       const caller = await resolveScope(db, request.currentUser!.id);
       await service.assertCanWrite(db, caller, request.params.id);
-      return service.updateDetails(db, request.params.id, input, request.currentUser!.id);
+      return service.updateDetails(db, request.params.id, input, request.currentUser!.id, caller.hiddenDetails);
     },
   );
 

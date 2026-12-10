@@ -64,6 +64,7 @@ function sections(me: Me): NavSection[] {
           icon: "followUps",
         }),
         ...only(can(me, "reports.run"), { to: "/reports", label: "Reports", icon: "reports" }),
+        ...only(can(me, "billing.invoice") || can(me, "billing.configure"), { to: "/billing", label: "Billing", icon: "billing" }),
       ],
     },
     {

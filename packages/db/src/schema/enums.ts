@@ -1,5 +1,10 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 import {
+  ECM_STAFF_TYPES,
+  ECM_MODALITIES,
+  ECM_EVENT_TYPES,
+  ECM_OUTREACH_OUTCOMES,
+  ECM_INVOICE_STATUSES,
   INCOMING_REFERRAL_SOURCES,
   INCOMING_REFERRAL_STATUSES,
   INCOMING_REFERRAL_CLOSE_REASONS,
@@ -92,3 +97,10 @@ export const housingStayStateEnum = pgEnum("housing_stay_state", HOUSING_STAY_ST
 export const housingBedTypeEnum = pgEnum("housing_bed_type", HOUSING_BED_TYPES);
 
 export const intakeItemKindEnum = pgEnum("intake_item_kind", INTAKE_ITEM_KINDS);
+
+// Health plan billing, CalAIM ECM (migration 0037).
+export const ecmStaffTypeEnum = pgEnum("ecm_staff_type", ECM_STAFF_TYPES);
+export const ecmModalityEnum = pgEnum("ecm_modality", ECM_MODALITIES);
+export const ecmEventTypeEnum = pgEnum("ecm_event_type", ECM_EVENT_TYPES);
+export const ecmOutreachOutcomeEnum = pgEnum("ecm_outreach_outcome", ECM_OUTREACH_OUTCOMES);
+export const ecmInvoiceStatusEnum = pgEnum("ecm_invoice_status", ECM_INVOICE_STATUSES);

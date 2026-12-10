@@ -3,12 +3,13 @@ import { assignments } from "@nmbm/db";
 import {
   todayInOrg,
   PARTICIPANT_DETAIL_LABELS,
+  withoutFields,
   type ParticipantCreate,
   type ParticipantDetails,
   type ParticipantListQuery,
   type ParticipantSearch,
 } from "@nmbm/shared";
-import { notFound, conflict } from "../../plugins/errors.js";
+import { notFound, conflict, forbidden } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import {
   caseloadParticipantIds,
@@ -37,7 +38,7 @@ export async function listVisibleParticipants(db: Db, caller: CallerScope) {
   const rows = caller.canReadAll
     ? await repository.listAll(db)
     : await repository.listForParticipantIds(db, await caseloadParticipantIds(db, caller.id));
-  return withTags(db, rows.map(decorate));
+  return withTags(db, rows.map((r) => withoutFields(decorate(r), caller.hiddenDetails)));
 }
 
 // The tags current today, as chips on a list. Looked up for the rows
@@ -53,7 +54,7 @@ async function withTags<T extends { id: string }>(db: Db, rows: T[]) {
 // last worker on, for the configured window — with the date that
 // access ends, so it doesn't just vanish.
 export async function listClosedParticipants(db: Db, caller: CallerScope) {
-  const rows = await repository.listClosed(db);
+  const rows = (await repository.listClosed(db)).map((r) => withoutFields(r, caller.hiddenDetails));
   if (caller.canReadClosed) return withTags(db, rows.map((r) => ({ ...r, accessUntil: null as string | null })));
   const former = await formerCaseload(db, caller.id);
   const until = new Map(former.map((f) => [f.participantId, f.accessUntil]));
@@ -97,7 +98,20 @@ export async function getParticipant(db: Db, caller: CallerScope, id: string) {
   const goals = row.carePlanId ? await goalService.listForPlan(db, row.carePlanId) : [];
   // canWrite tells the page which buttons to show; the server checks
   // again on every write, so it's a convenience, not the control.
-  return { ...decorate(row), canWrite, details, episodes, notes, goals, consents, referrals, programs, followUps, referralsIn, tags };
+  return {
+    ...withoutFields(decorate(row), caller.hiddenDetails),
+    canWrite,
+    details: details && withoutFields(details, caller.hiddenDetails),
+    episodes,
+    notes,
+    goals,
+    consents,
+    referrals,
+    programs,
+    followUps,
+    referralsIn,
+    tags,
+  };
 }
 
 export const CIN_IN_USE =
@@ -112,13 +126,20 @@ export function isCinConflict(e: unknown) {
 
 // Phones change and people move. Only what's sent changes, and the
 // audit line names the fields, never their values: those are PHI.
-export async function updateDetails(db: Db, id: string, input: Partial<ParticipantDetails>, actorId: string) {
+export async function updateDetails(
+  db: Db,
+  id: string,
+  input: Partial<ParticipantDetails>,
+  actorId: string,
+  hidden: CallerScope["hiddenDetails"] = [],
+) {
+  assertMayWriteDetails(input, hidden);
   const current = await repository.findDetails(db, id);
   if (!current) throw notFound("Participant not found");
   const changed = (Object.keys(input) as (keyof ParticipantDetails)[]).filter(
     (k) => (input[k] ?? null) !== (current[k] ?? null),
   );
-  if (changed.length === 0) return current;
+  if (changed.length === 0) return withoutFields(current, hidden);
   const values = Object.fromEntries(changed.map((k) => [k, input[k] ?? null])) as Partial<ParticipantDetails>;
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
@@ -136,8 +157,18 @@ export async function updateDetails(db: Db, id: string, input: Partial<Participa
       entityId: id,
       detail: `Changed: ${changed.map((k) => PARTICIPANT_DETAIL_LABELS[k]).join(", ")}`,
     });
-    return row;
+    return row && withoutFields(row, hidden);
   });
+}
+
+// A restricted detail can't be written by someone who can't see it: they
+// couldn't check what they were replacing, or what they'd typed after.
+// Sent blank counts too, since clearing it is a change.
+export function assertMayWriteDetails(input: Partial<Record<string, unknown>>, hidden: CallerScope["hiddenDetails"]) {
+  const sent = hidden.filter((k) => input[k] !== undefined);
+  if (sent.length > 0) {
+    throw forbidden(`You can't see ${sent.map((k) => PARTICIPANT_DETAIL_LABELS[k]).join(" or ")}, so you can't change it`);
+  }
 }
 
 export async function createParticipant(
@@ -182,7 +213,12 @@ export async function assertCanWrite(db: Db, caller: CallerScope, participantId:
 // closed records for intake, the last worker's window) — so a search
 // can't be used to learn that someone is on another worker's caseload.
 export async function searchParticipants(db: Db, caller: CallerScope, input: ParticipantSearch) {
-  const candidates = await repository.search(db, input);
+  // Someone who can't see External IDs can't find a client by one
+  // either: a match would tell them the number.
+  const byExternalId = !caller.hiddenDetails.includes("externalId");
+  const candidates = (await repository.search(db, input, { byExternalId })).map((c) =>
+    withoutFields(c, caller.hiddenDetails),
+  );
   if (caller.canReadAll) return candidates;
   const [caseload, former] = await Promise.all([
     caseloadParticipantIds(db, caller.id),

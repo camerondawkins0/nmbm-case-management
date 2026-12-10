@@ -1,7 +1,7 @@
 import type { Db } from "@nmbm/db";
 import { assignments, secondaryAssignments, episodes, permissions, rolePermissions, roles, userRoles, users } from "@nmbm/db";
 import { eq, and, isNull, isNotNull, gte, desc, sql, inArray } from "drizzle-orm";
-import type { Permission } from "@nmbm/shared";
+import { hiddenDetailFields, type Permission, type RestrictedDetailField } from "@nmbm/shared";
 import { conflict, notFound } from "../plugins/errors.js";
 import { getPermissions } from "../plugins/authorize.js";
 import { getSetting } from "./settings.js";
@@ -15,6 +15,9 @@ export type CallerScope = {
   // R10: may find and open any closed record — intake, for readmission.
   // Implied by read.all. Grants nothing on active cases.
   canReadClosed: boolean;
+  // The record's restricted details this person may not see (External
+  // ID, prior authorization number): left out of whatever they're sent.
+  hiddenDetails: RestrictedDetailField[];
 };
 
 export async function resolveScope(db: Db, userId: string): Promise<CallerScope> {
@@ -24,6 +27,7 @@ export async function resolveScope(db: Db, userId: string): Promise<CallerScope>
     id: userId,
     canReadAll,
     canReadClosed: canReadAll || permissions.has("participants.read.closed"),
+    hiddenDetails: hiddenDetailFields(permissions),
   };
 }
 

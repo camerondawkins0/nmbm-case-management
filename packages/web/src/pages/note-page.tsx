@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CLINICAL_NOTE_FORM_DEFS, PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { can } from "../lib/use-me.js";
 import type { Me, NoteDetail } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
+import { NoteBillingSection } from "../components/billing/billing-section.js";
 import { Pill } from "../components/flags.js";
 import { CategoryTag } from "../components/care-plan-goals.js";
 import { DateText, Timestamp } from "../components/dates.js";
@@ -221,6 +223,14 @@ export default function NotePage({ me }: { me: Me }) {
           </p>
         </aside>
       </div>
+      {can(me, "billing.view") && (
+        <NoteBillingSection
+          noteId={note.id}
+          contactResult={note.contactResult}
+          canWrite={note.participant.canWrite}
+          me={me}
+        />
+      )}
     </div>
   );
 }

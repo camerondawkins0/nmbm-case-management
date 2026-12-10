@@ -28,7 +28,7 @@ import { CLOSURE_REASON_LABELS, REFERRAL_SOURCE_LABELS } from "../lib/labels.js"
 import { FOLLOW_UP_OUTCOME_LABELS } from "@nmbm/shared";
 import type { FollowUpSchedule } from "../lib/types.js";
 import { FollowUpCallForm } from "../components/follow-up-call-form.js";
-import { ClientDetailsSection } from "../components/client-details.js";
+import { ClientDetailsSection, hiddenDetailsFor } from "../components/client-details.js";
 import { HousingSection } from "../components/housing-section.js";
 import { PlacementsPanel } from "../components/interim-housing/placements-panel.js";
 import { PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
@@ -39,6 +39,7 @@ import { ClinicalNoteSummary, staffKind } from "../components/clinical-note.js";
 import { newNoteHref } from "../components/note-form.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { ClientTagsSection, TagChips } from "../components/client-tags.js";
+import { BillingSection } from "../components/billing/billing-section.js";
 
 // The record was one page of a dozen sections, several screens long. It is
 // now in tabs, by the kind of work: what a worker does on most visits is on
@@ -372,6 +373,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
               participantId={record.id}
               details={record.details}
               canEdit={can(me, "participants.update") && record.canWrite}
+              hidden={hiddenDetailsFor(me)}
               onSaved={(message) => {
                 setNotice(message);
                 load();
@@ -606,6 +608,18 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 load();
               }}
             />
+            {can(me, "billing.view") && (
+              <BillingSection
+                participantId={record.id}
+                canWrite={record.canWrite}
+                me={me}
+                onChanged={(message) => {
+                  setActionError(null);
+                  setNotice(message);
+                }}
+                onError={setActionError}
+              />
+            )}
             <EpisodeHistory episodes={record.episodes} />
           </div>
         </div>
