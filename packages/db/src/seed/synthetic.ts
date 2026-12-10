@@ -7,6 +7,7 @@ import {
   participants,
   assignments,
   secondaryAssignments,
+  participantTags,
   episodes,
   notes,
   carePlans,
@@ -369,6 +370,8 @@ async function main() {
     "Transportation",
     "Employment and education",
   ]);
+  // What clients are served under: invented contract names.
+  const clientTags = await listed("client_tags", ["Enhanced Care Management", "Probation contract", "County housing grant"]);
   await listed("referral_services", ["Housing navigation", "Food assistance", "Behavioral health", "Primary care", "Legal aid", "Employment"]);
   await listed("partner_referral_needs", [
     "Housing navigation",
@@ -469,6 +472,15 @@ async function main() {
         startedAt: daysAgo(fixture.enrolledDaysAgo),
       });
     }
+
+    // Client tags for the list's chips and filter: most under ECM from
+    // enrollment, a few on a probation contract with a term, one county
+    // grant that has already ended (on the record, not on the list).
+    const tag = (label: string, startsOn: string | null, endsOn: string | null) =>
+      db.insert(participantTags).values({ participantId: participant.id, tagId: clientTags.get(label)!, startsOn, endsOn, addedById: supervisorId });
+    if (i % 3 !== 2) await tag("Enhanced Care Management", isoDate(daysAgo(fixture.enrolledDaysAgo)), null);
+    if (i % 4 === 0) await tag("Probation contract", isoDate(daysAgo(fixture.enrolledDaysAgo)), isoDate(daysAgo(-180)));
+    if (i === 1) await tag("County housing grant", isoDate(daysAgo(200)), isoDate(daysAgo(30)));
 
     const startDate = daysAgo(fixture.enrolledDaysAgo);
 

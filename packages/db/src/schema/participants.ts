@@ -1,6 +1,7 @@
 import { pgTable, uuid, text, date, timestamp } from "drizzle-orm/pg-core";
 import { users } from "./users.js";
 import { payerEnum } from "./enums.js";
+import { configListItems } from "./config-lists.js";
 
 // M1: internal name stays `participants` regardless of whether NMBM
 // settles on "Client" or "Case" for the UI label — see
@@ -52,4 +53,23 @@ export const secondaryAssignments = pgTable("secondary_assignments", {
   startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
   endedAt: timestamp("ended_at", { withTimezone: true }),
   endedById: uuid("ended_by_id").references(() => users.id),
+});
+
+// A tag on a client: the contract or funded program they're served under
+// (migration 0034). The tags are a Settings list (`client_tags` in
+// config_list_items). The days are optional; whether a tag is current is
+// worked out from them and today, never stored. Removed, never deleted:
+// the row keeps who added it, who removed it and when.
+export const participantTags = pgTable("participant_tags", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  participantId: uuid("participant_id").notNull().references(() => participants.id),
+  tagId: uuid("tag_id").notNull().references(() => configListItems.id),
+  startsOn: date("starts_on"),
+  endsOn: date("ends_on"),
+  addedById: uuid("added_by_id").notNull().references(() => users.id),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedById: uuid("updated_by_id").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
+  removedById: uuid("removed_by_id").references(() => users.id),
 });

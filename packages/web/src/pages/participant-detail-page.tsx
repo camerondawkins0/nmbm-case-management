@@ -28,6 +28,7 @@ import { useShowMore } from "../components/show-more.js";
 import { ClinicalNoteSummary, staffKind } from "../components/clinical-note.js";
 import { newNoteHref } from "../components/note-form.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
+import { ClientTagsSection, TagChips } from "../components/client-tags.js";
 
 // The record was one page of a dozen sections, several screens long. It is
 // now in tabs, by the kind of work: what a worker does on most visits is on
@@ -138,6 +139,11 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
               </>
             )}
           </p>
+          {/* What they're served under today; the dates are on the Case tab. */}
+          <TagChips
+            className="mt-2"
+            tags={record.tags.filter((t) => t.state === "current").map((t) => ({ id: t.tagId, label: t.label }))}
+          />
           {can(me, "records.export") && (
             <Link
               to={`/participants/${record.id}/export`}
@@ -571,6 +577,17 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
             )}
           </div>
           <div className="ds-col">
+            <ClientTagsSection
+              participantId={record.id}
+              tags={record.tags}
+              editable={can(me, "participants.tag") && record.canWrite}
+              isAdmin={can(me, "admin.settings.manage")}
+              onChanged={(message) => {
+                setActionError(null);
+                setNotice(message);
+                load();
+              }}
+            />
             <EpisodeHistory episodes={record.episodes} />
           </div>
         </div>
