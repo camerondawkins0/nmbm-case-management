@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { auditLog, ecmEncounters, notes, participants, type Db } from "@nmbm/db";
+import { auditLog, ecmEncounters, ecmHcpcsCodes, notes, participants, type Db } from "@nmbm/db";
 import { and, eq, sql } from "drizzle-orm";
 import { chargeFor, sumMoney } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
@@ -135,8 +135,9 @@ describe("setting billing up", () => {
 
   it("keeps staff NPIs, ten digits, and shows the DHCS code table read-only", async () => {
     const setup = (await billing.get("/api/billing/setup")).body;
-    expect(setup.codes).toHaveLength(9);
-    expect(setup.codes.map((c: { hcpcsCode: string }) => c.hcpcsCode).sort()[0]).toBe("G9007");
+    const ecm = setup.codes.filter((c: { program: string }) => c.program === "ecm");
+    expect(ecm).toHaveLength(9);
+    expect(ecm.map((c: { hcpcsCode: string }) => c.hcpcsCode).sort()[0]).toBe("G9007");
     expect((await billing.put(`/api/billing/staff/${chwId}/npi`, { npi: "12" })).status).toBe(400);
     expect((await billing.put(`/api/billing/staff/${chwId}/npi`, { npi: "1987654321" })).status).toBe(200);
     expect((await chw.put(`/api/billing/staff/${chwId}/npi`, { npi: "1987654321" })).status).toBe(403);
@@ -510,5 +511,63 @@ describe("in reports", () => {
     expect(theirs.body.rows).toEqual([]);
     const enrollments = await director.post("/api/reports/run", { subject: "ecm_enrollments", columns: ["contract", "current"], groupBy: [] });
     expect(enrollments.status).toBe(200);
+  });
+});
+
+describe("DHCS's code table", () => {
+  type Code = {
+    program: string;
+    service: string;
+    hcpcsCode: string;
+    modifier: string | null;
+    eventType: string | null;
+    staffType: string | null;
+    modality: string | null;
+    unit: string | null;
+    billingNote: string | null;
+    dhcsGuidanceVersion: string;
+  };
+  const find = (codes: Code[], code: string, modifier: string | null) =>
+    codes.find((c) => c.hcpcsCode === code && c.modifier === modifier);
+
+  it("holds every ECM and Community Supports code in DHCS's January 2026 guidance, with its service and unit", async () => {
+    const codes: Code[] = (await billing.get("/api/billing/setup")).body.codes;
+    const cs = codes.filter((c) => c.program === "community_supports");
+    expect(codes.filter((c) => c.program === "ecm")).toHaveLength(9);
+    expect(cs).toHaveLength(42);
+    expect(new Set(cs.map((c) => c.service)).size).toBe(15);
+    expect(codes.every((c) => c.dhcsGuidanceVersion === "2026-01")).toBe(true);
+
+    expect(find(codes, "H0044", "U2")).toMatchObject({
+      service: "Housing Deposits",
+      unit: "Per month",
+      billingNote: "Report the deposit amounts",
+    });
+    expect(find(codes, "T1016", "U8,GQ")).toMatchObject({ unit: "Per 15 minutes" });
+    expect(find(codes, "S9977", "U9")).toMatchObject({ service: "Medically Tailored Meals/Medically Supportive Food" });
+    expect(find(codes, "G9012", "U8")).toMatchObject({ program: "ecm", unit: "Per attempt", service: "Enhanced Care Management" });
+    // Nothing a note could be coded as: no kind, staff or delivery on any of them.
+    expect(cs.every((c) => c.eventType === null && c.staffType === null && c.modality === null)).toBe(true);
+  });
+
+  it("is held by the database: one live row per code, and the ECM fields on ECM codes only", async () => {
+    const base = { service: "Test", description: "Test", dhcsGuidanceVersion: "2026-01" };
+    // The same code and modifier twice.
+    await expect(
+      db.insert(ecmHcpcsCodes).values({ ...base, program: "community_supports", hcpcsCode: "H0044", modifier: "U2" }),
+    ).rejects.toThrow();
+    // A Community Supports code that a note could be coded as.
+    await expect(
+      db.insert(ecmHcpcsCodes).values({ ...base, program: "community_supports", hcpcsCode: "Z0001", modifier: "U6", eventType: "core_service" }),
+    ).rejects.toThrow();
+    await expect(
+      db.insert(ecmHcpcsCodes).values({ ...base, program: "community_supports", hcpcsCode: "Z0002", modifier: "U6", staffType: "clinical" }),
+    ).rejects.toThrow();
+    // An ECM code with no kind.
+    await expect(db.insert(ecmHcpcsCodes).values({ ...base, program: "ecm", hcpcsCode: "Z0003", modifier: "U6" })).rejects.toThrow();
+    const [{ n }] = (await db.execute(sql`SELECT count(*)::int AS n FROM ecm_hcpcs_codes WHERE hcpcs_code LIKE 'Z000%'`)) as unknown as {
+      n: number;
+    }[];
+    expect(n).toBe(0);
   });
 });

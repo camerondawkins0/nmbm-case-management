@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0037`.
+Where things are. Current as of migration `0038`.
 
 ## Packages
 
@@ -141,7 +141,7 @@ first is behind the session check.
 | `/admin/audit` | `admin/audit-page.tsx` | The audit log, newest first: the latest 100 (500 on "Show older entries"), searchable by person, action and detail; an entry the server marks `redacted` (about a client, for a reader who can't see every client) shows as hidden |
 | `/admin/permissions` | `admin/permissions-page.tsx` | What each role can do, one role at a time or compared, locked until Edit (ticks are a draft, read back and confirmed before anything is sent, gains before removals, stopping at the first refusal); search, area and changes-only filters; new, renamed and retired custom roles. Gold dot = differs from the default |
 | `/admin/settings` | `admin/settings-page.tsx`, `admin/config-panels.tsx` | Where the rest of the system is configured, in tabs (`?tab=`): Limits (the numeric settings, each locked until Edit and confirmed before saving), Note services, Note templates, Care plan goals (the categories), Client tags, Referrals (partners and services), Consent forms, Housing lists (exit outcomes with what each counts as, agreements, referral sources, target populations), and Set by the system (the lists rules depend on, read-only, with why) |
-| `/billing` | `billing-page.tsx` | Health plan billing: Invoices (`billing.invoice`; a period and contract, a live preview of what's ready and what's waiting, download, mark paid, rejected or voided) and Setup (`billing.configure`; the organization's billing profile, contracts with their invoice payer and unit rate, staff NPIs, the DHCS codes read-only). Enrollments sit on the record's Case tab, and billing a note on the note page (`components/billing/billing-section.tsx`) |
+| `/billing` | `billing-page.tsx` | Health plan billing: Invoices (`billing.invoice`; a period and contract, a live preview of what's ready and what's waiting, download, mark paid, rejected or voided) and Setup (`billing.configure`; the organization's billing profile, contracts with their invoice payer and unit rate, staff NPIs, DHCS's codes read-only, ECM and Community Supports apart). Enrollments sit on the record's Case tab, and billing a note on the note page (`components/billing/billing-section.tsx`) |
 | `/reports` | `reports-page.tsx` | The report builder: subject, columns or counts, dates, filters; run, print, download, save and share |
 | `/feedback` | `feedback-page.tsx` | Report an issue |
 | `/admin/forms` | `admin/forms-page.tsx` | NMBM's forms: which exist, which version is live |
@@ -216,7 +216,7 @@ convention as the WSL system this was adapted from.
 | `referrals.ts` | `referrals` |
 | `programs.ts` | `programs`, `program_cohorts`, `cohort_sessions`, `cohort_enrollments`, `session_attendance` |
 | `funding.ts` | `funding_sources` (a row is a health plan contract: payer, invoice payer name and ID, unit rate, retired not deleted), `services` (still a placeholder) |
-| `billing.ts` | `billing_profile` (one row), `ecm_hcpcs_codes` (DHCS's table, seeded), `ecm_enrollments` (one covering any day), `ecm_encounters` (one live per note; charge checked in the database; voided, never deleted), `ecm_invoices` (the file kept with the invoice) |
+| `billing.ts` | `billing_profile` (one row), `ecm_hcpcs_codes` (DHCS's HCPCS coding guidance in full: ECM codes a note is coded as, and every Community Supports code for reference), `ecm_enrollments` (one covering any day), `ecm_encounters` (one live per note; charge checked in the database; voided, never deleted), `ecm_invoices` (the file kept with the invoice) |
 | `feedback.ts` | `feedback_items` |
 | `settings.ts` | `app_settings` — one row per setting somebody has changed |
 | `follow-ups.ts` | `follow_up_calls` — one row per call attempt; the schedule isn't stored |
@@ -265,6 +265,7 @@ in order in `meta/_journal.json`:
 | `0035_client_ids` | `participants.client_number` from `participants_client_number_seq` (unique, and a trigger refuses any change), existing clients numbered in order of `created_at`; `client_id` generated from it (`NMBM-0001`, four digits at least); `external_id` (optional, not unique, searched by lower-case prefix). Its journal `when` follows 0034 |
 | `0036_prior_authorization_number` | `participants.prior_authorization_number` (optional, 100 characters). Its journal `when` follows 0035 |
 | `0037_health_plan_billing` | `billing_profile`, `ecm_hcpcs_codes` (seeded with DHCS's nine codes), `ecm_enrollments`, `ecm_encounters`, `ecm_invoices` and their enums; `users.npi`; on `funding_sources`, the invoice payer, unit rate, `active`, who added it and when; `ecm_encounters_same_client` trigger (a line's client is its note's). Its journal `when` follows 0036 |
+| `0038_dhcs_hcpcs_codes` | On `ecm_hcpcs_codes`, `program` (ECM or Community Supports), DHCS's `service` name, `unit` and `billing_note`; `event_type` only on ECM codes; one live row per code and modifiers; DHCS's 42 Community Supports codes (guidance v1.3, January 2026). Its journal `when` follows 0037 |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds

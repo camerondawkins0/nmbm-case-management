@@ -33,11 +33,21 @@ export async function findContract(db: Db, id: string) {
 }
 
 export async function listCodes(db: Db) {
-  return db.select().from(ecmHcpcsCodes).orderBy(desc(ecmHcpcsCodes.active), asc(ecmHcpcsCodes.hcpcsCode), asc(ecmHcpcsCodes.modifier));
+  return db
+    .select()
+    .from(ecmHcpcsCodes)
+    .orderBy(
+      asc(ecmHcpcsCodes.program),
+      desc(ecmHcpcsCodes.active),
+      asc(ecmHcpcsCodes.service),
+      asc(ecmHcpcsCodes.hcpcsCode),
+      asc(ecmHcpcsCodes.modifier),
+    );
 }
 
-// The one live code for a combination. A team conference bills the same
-// whoever attended and however, so its row has neither.
+// The one live ECM code for a combination. A team conference bills the
+// same whoever attended and however, so its row has neither. Community
+// Supports codes are never a note's code.
 export async function findCode(db: Db, eventType: string, staffType: string | null, modality: string | null) {
   const [row] = await db
     .select()
@@ -45,6 +55,7 @@ export async function findCode(db: Db, eventType: string, staffType: string | nu
     .where(
       and(
         eq(ecmHcpcsCodes.active, true),
+        eq(ecmHcpcsCodes.program, "ecm"),
         sql`${ecmHcpcsCodes.eventType} = ${eventType}::ecm_event_type`,
         staffType === null ? sql`${ecmHcpcsCodes.staffType} IS NULL` : sql`${ecmHcpcsCodes.staffType} = ${staffType}::ecm_staff_type`,
         modality === null ? sql`${ecmHcpcsCodes.modality} IS NULL` : sql`${ecmHcpcsCodes.modality} = ${modality}::ecm_modality`,
