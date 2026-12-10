@@ -296,6 +296,7 @@ in order in `meta/_journal.json`:
 ## Deployment
 
 `Dockerfile`, `cloudbuild.yaml` and `deploy/setup-gcp.sh` at the root;
+`deploy/staging.sh` turns staging's database and trigger on and off;
 `packages/db/src/release.ts` is the release job (migrate, then roles and
 grants) and `packages/db/src/grant-role.ts` bootstraps the first
 administrator. `packages/db/src/client.ts` is where the Cloud SQL socket
