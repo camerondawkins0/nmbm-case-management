@@ -300,6 +300,23 @@ in order in `meta/_journal.json`:
   Jamal's finished stay with all three calls made. The four housing
   lists are filled in, exit outcomes with what each counts as.
   Nothing in it is real.
+- `packages/api/src/synthetic/` is the synthetic data migrations: more
+  demo data in numbered steps (`steps/`), applied once each on dev and
+  staging, recorded in `synthetic_data.applied`; `guard.ts` keeps them
+  out of production (`docs/DEPLOY.md`, "Synthetic data"). They live in
+  the api package so a step can write through the pages' own services.
+  `0001_every_area` adds 24 clients (NMBM-0013 to NMBM-0036 on a fresh
+  database) through the default intake form, two of them handed off to
+  the kiosk (Caleb) and a link (Yolanda); notes across each stay, some
+  entered days late, SOAP/DAP/GIRP from Jordan Reyes and Renee Alvarez,
+  one returned; care plans and goals; Kofi Osei (CHW) and Mei Tanaka;
+  staff invites waiting, accepted and withdrawn; two demo ECM contracts
+  with enrollments, billing on each note, one void, and invoices for
+  the last two months (the older paid); assessments with staff and on
+  the kiosk; Example Commons with six placements, reviews and month
+  notes; three in the Anger Management cohort; referrals in, one
+  through the partner link; four saved reports and four support
+  tickets.
 
 ## Deployment
 
