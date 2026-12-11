@@ -89,8 +89,12 @@ steps:
         if [ "${_SEED_SYNTHETIC}" = "true" ]; then
           gcloud run jobs execute nmbm-release --region="${_REGION}" --wait \
             --args=packages/db/dist/seed/synthetic.js
+          # Demo data is no reason to hold the code back from staging: a
+          # failure here is logged (the nmbm-release job's own log has the
+          # cause) and the deploy goes on.
           gcloud run jobs execute nmbm-release --region="${_REGION}" --wait \
-            --args=packages/api/dist/synthetic/run.js
+            --args=packages/api/dist/synthetic/run.js \
+            || echo "WARNING: the synthetic data migrations didn't apply. See the nmbm-release job's log in Cloud Run."
         fi
 
   # ---- deploy -----------------------------------------------------------
