@@ -12,6 +12,7 @@ import {
   type ConfigListKey,
   type NoteTemplateInput,
   type NoteTemplateUpdate,
+  ICD10_PATTERN,
 } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
@@ -110,7 +111,17 @@ const taken = (key: ConfigListKey, label: string) =>
   conflict(`There's already ${article(CONFIG_LISTS[key].item)} ${CONFIG_LISTS[key].item} called "${label}" in ${CONFIG_LISTS[key].label.toLowerCase()}`);
 const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
 
-export async function addItem(db: Db, key: ConfigListKey, input: ConfigItemCreate, actorId: string) {
+// A diagnosis code's name is the code: capitals, and ICD-10's shape, so
+// the billing form can offer it and the invoice can carry it as it is.
+function labelFor(key: ConfigListKey, label: string) {
+  if (key !== "diagnosis_codes") return label;
+  const code = label.trim().toUpperCase();
+  if (!ICD10_PATTERN.test(code)) throw unprocessable("A diagnosis code's name is the ICD-10 code itself, like F32.9");
+  return code;
+}
+
+export async function addItem(db: Db, key: ConfigListKey, raw: ConfigItemCreate, actorId: string) {
+  const input = { ...raw, label: labelFor(key, raw.label) };
   const consentType = consentTypeFor(key, input.consentType);
   const exitCounts = exitCountsFor(key, input.exitCounts);
   // New items go to the bottom, where an administrator adding one expects it.
@@ -145,9 +156,10 @@ export async function addItem(db: Db, key: ConfigListKey, input: ConfigItemCreat
   }
 }
 
-export async function updateItem(db: Db, id: string, input: ConfigItemUpdate, actorId: string) {
+export async function updateItem(db: Db, id: string, raw: ConfigItemUpdate, actorId: string) {
   const item = await findItem(db, id);
   const key = assertListKey(item.listKey);
+  const input = raw.label === undefined ? raw : { ...raw, label: labelFor(key, raw.label) };
   if (item.retiredAt) throw conflict("This item is retired. Restore it before changing it.");
   const consentType = consentTypeFor(key, input.consentType, item.consentType);
   const exitCounts = exitCountsFor(key, input.exitCounts, item.exitCounts);

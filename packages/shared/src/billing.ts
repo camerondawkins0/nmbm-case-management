@@ -164,14 +164,49 @@ export const ecmDisenrollSchema = z.object({
 
 // --- The encounter ---------------------------------------------------------
 
+// An ICD-10-CM code: a letter, two characters, then up to four after the
+// dot. The shape only: whether the code exists is the plan's to check.
+export const ICD10_PATTERN = /^[A-Z][0-9][0-9A-Z](\.?[0-9A-Z]{1,4})?$/;
+export const isIcd10 = (code: string) => ICD10_PATTERN.test(code.trim().toUpperCase());
+
+// The social needs codes (ICD-10-CM Z59 and nearby, FY2026) offered on
+// every note's billing beside NMBM's own list (Settings → Diagnosis codes).
+// Housing and economic circumstances are most of what ECM bills under.
+export const SDOH_DIAGNOSIS_CODES: readonly (readonly [code: string, name: string])[] = [
+  ["Z59.00", "Homelessness, unspecified"],
+  ["Z59.01", "Sheltered homelessness"],
+  ["Z59.02", "Unsheltered homelessness"],
+  ["Z59.10", "Inadequate housing, unspecified"],
+  ["Z59.11", "Inadequate housing environmental temperature"],
+  ["Z59.12", "Inadequate housing utilities"],
+  ["Z59.19", "Other inadequate housing"],
+  ["Z59.2", "Discord with neighbors, lodgers and landlord"],
+  ["Z59.3", "Problems related to living in residential institution"],
+  ["Z59.41", "Food insecurity"],
+  ["Z59.48", "Other specified lack of adequate food"],
+  ["Z59.5", "Extreme poverty"],
+  ["Z59.6", "Low income"],
+  ["Z59.71", "Insufficient health insurance coverage"],
+  ["Z59.72", "Insufficient welfare support"],
+  ["Z59.811", "Housing instability, housed, with risk of homelessness"],
+  ["Z59.812", "Housing instability, housed, homelessness in past 12 months"],
+  ["Z59.819", "Housing instability, housed, unspecified"],
+  ["Z59.82", "Transportation insecurity"],
+  ["Z59.861", "Financial insecurity, difficulty paying for utilities"],
+  ["Z59.868", "Other specified financial insecurity"],
+  ["Z59.869", "Financial insecurity, unspecified"],
+  ["Z59.87", "Material hardship due to limited financial resources, not elsewhere classified"],
+  ["Z59.89", "Other problems related to housing and economic circumstances"],
+  ["Z59.9", "Problem related to housing and economic circumstances, unspecified"],
+  ["Z60.2", "Problems related to living alone"],
+  ["Z63.6", "Dependent relative needing care at home"],
+  ["Z65.1", "Imprisonment and other incarceration"],
+  ["Z65.2", "Problems related to release from prison"],
+  ["Z65.3", "Problems related to other legal circumstances"],
+];
+
 const diagnosisCodes = z
-  .array(
-    z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(/^[A-Z][0-9][0-9A-Z](\.?[0-9A-Z]{1,4})?$/, "An ICD-10 code, like Z59.0"),
-  )
+  .array(z.string().trim().toUpperCase().regex(ICD10_PATTERN, "An ICD-10 code, like Z59.01"))
   .max(10, "Up to ten diagnosis codes")
   .refine((codes) => new Set(codes).size === codes.length, "Each diagnosis code once");
 

@@ -571,3 +571,62 @@ describe("DHCS's code table", () => {
     expect(n).toBe(0);
   });
 });
+
+describe("the billing form's choices", () => {
+  type Offered = { hcpcsCode: string; modifier: string | null; eventType: string };
+  const offered = async (noteId: string, as: Client = chw) => {
+    const res = await as.get(`/api/notes/${noteId}/billing`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body as { codes: Offered[]; diagnosisCodes: { code: string; name: string | null }[] };
+  };
+  const codes = (list: Offered[]) => list.map((c) => `${c.hcpcsCode}${c.modifier ? `-${c.modifier}` : ""}`).sort();
+
+  it("offers only the ECM codes that fit the note's writer, and outreach only for a missed contact", async () => {
+    const p = await enrolledClient();
+    expect(codes((await offered(await note(p))).codes)).toEqual(["G9007", "G9012-U2", "G9012-U2,GQ", "G9012-U8", "G9012-U8,GQ"]);
+    expect(codes((await offered(await note(p, director), director)).codes)).toEqual([
+      "G9007",
+      "G9008-U1",
+      "G9008-U1,GQ",
+      "G9008-U8",
+      "G9008-U8,GQ",
+    ]);
+    const missed = await note(p, chw, { contactResult: "no_contact", body: "Called, no answer." });
+    expect(codes((await offered(missed)).codes)).toEqual(["G9012-U8", "G9012-U8,GQ"]);
+  });
+
+  it("offers nothing for a note from before notes said whether clinical staff wrote them", async () => {
+    const p = await enrolledClient();
+    const n = await note(p);
+    await db.update(notes).set({ authorClinical: null }).where(eq(notes.id, n));
+    expect((await offered(n)).codes).toEqual([]);
+  });
+
+  it("offers NMBM's own diagnosis codes in their order, capitals, without retired ones", async () => {
+    const admin = await signIn(app, (await staff(db, "system_administrator")).email);
+    const add = (label: string, description?: string) =>
+      admin.post("/api/admin/config/lists/diagnosis_codes/items", { label, description });
+    const first = await add(" f32.9 ", "Major depressive disorder, single episode, unspecified");
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.label).toBe("F32.9");
+    const second = await add("E11.9", "Type 2 diabetes mellitus without complications");
+    const gone = await add("I10");
+    expect((await admin.post(`/api/admin/config/items/${gone.body.id}/retire`)).status).toBe(200);
+    // A name where the code belongs, on adding and on renaming.
+    expect((await add("Depression")).status).toBe(422);
+    expect((await admin.patch(`/api/admin/config/items/${second.body.id}`, { label: "Diabetes" })).status).toBe(422);
+
+    const p = await enrolledClient();
+    const list = (await offered(await note(p))).diagnosisCodes.map((d) => d.code);
+    expect(list.indexOf("F32.9")).toBeGreaterThanOrEqual(0);
+    expect(list.indexOf("F32.9")).toBeLessThan(list.indexOf("E11.9"));
+    expect(list).not.toContain("I10");
+    // And the database holds the same shape.
+    await expect(
+      db.execute(
+        sql`INSERT INTO config_list_items (list_key, label, created_by_id) VALUES ('diagnosis_codes', 'Not a code', ${directorId})`,
+      ),
+    ).rejects.toThrow();
+  });
+});
+

@@ -1,6 +1,6 @@
 import type { Db } from "@nmbm/db";
-import { billingProfile, ecmEnrollments, ecmHcpcsCodes, ecmInvoices, fundingSources } from "@nmbm/db";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { billingProfile, configListItems, ecmEnrollments, ecmHcpcsCodes, ecmInvoices, fundingSources } from "@nmbm/db";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
 // Health plan billing queries. Raw SQL where an encounter is read through
 // its note: the day, the client's approval state and the covering
@@ -62,6 +62,46 @@ export async function findCode(db: Db, eventType: string, staffType: string | nu
       ),
     );
   return row ?? null;
+}
+
+// The ECM codes a note could bill as, for its billing form: its writer's
+// staff type (or anyone's, for a team conference), and outreach only for a
+// note recording no contact. What's saved is still worked out on the
+// server from the kind and delivery (service.derive); this is the menu.
+export async function codesForNote(db: Db, note: { contactResult: string; authorClinical: boolean | null }) {
+  if (note.authorClinical === null) return [];
+  const staffType = note.authorClinical ? "clinical" : "non_clinical";
+  return db
+    .select({
+      id: ecmHcpcsCodes.id,
+      hcpcsCode: ecmHcpcsCodes.hcpcsCode,
+      modifier: ecmHcpcsCodes.modifier,
+      eventType: ecmHcpcsCodes.eventType,
+      modality: ecmHcpcsCodes.modality,
+      staffType: ecmHcpcsCodes.staffType,
+      description: ecmHcpcsCodes.description,
+      unit: ecmHcpcsCodes.unit,
+    })
+    .from(ecmHcpcsCodes)
+    .where(
+      and(
+        eq(ecmHcpcsCodes.active, true),
+        eq(ecmHcpcsCodes.program, "ecm"),
+        sql`(${ecmHcpcsCodes.staffType} = ${staffType}::ecm_staff_type OR ${ecmHcpcsCodes.staffType} IS NULL)`,
+        note.contactResult === "no_contact" ? sql`${ecmHcpcsCodes.eventType} = 'outreach'` : undefined,
+      ),
+    )
+    .orderBy(asc(ecmHcpcsCodes.eventType), asc(ecmHcpcsCodes.hcpcsCode), asc(ecmHcpcsCodes.modifier));
+}
+
+// NMBM's own diagnosis codes (Settings → Diagnosis codes), live ones in
+// their order. The social needs codes come with the app (@nmbm/shared).
+export async function diagnosisCodeList(db: Db) {
+  return db
+    .select({ code: configListItems.label, name: configListItems.description })
+    .from(configListItems)
+    .where(and(eq(configListItems.listKey, "diagnosis_codes"), isNull(configListItems.retiredAt)))
+    .orderBy(asc(configListItems.sortOrder), asc(configListItems.label));
 }
 
 export async function listEnrollments(db: Db, participantId: string) {

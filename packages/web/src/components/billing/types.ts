@@ -68,9 +68,24 @@ export type EcmEncounter = {
 
 export type ParticipantBilling = { enrollments: EcmEnrollment[]; encounters: EcmEncounter[] };
 
+// A code the note could bill as, offered on its billing form.
+export type NoteCode = {
+  id: string;
+  hcpcsCode: string;
+  modifier: string | null;
+  eventType: EcmEventType | null;
+  modality: EcmModality | null;
+  staffType: EcmStaffType | null;
+  description: string;
+  unit: string | null;
+};
+
 export type NoteBilling = {
   encounters: EcmEncounter[];
   covering: { id: string; contractId: string; unitRate: string | null; contractName: string } | null;
+  codes: NoteCode[];
+  // NMBM's own list (Settings → Diagnosis codes).
+  diagnosisCodes: { code: string; name: string | null }[];
 };
 
 export type EcmInvoice = {
