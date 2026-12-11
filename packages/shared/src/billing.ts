@@ -43,6 +43,16 @@ export const ECM_EVENT_TYPE_LABELS: Record<EcmEventType, string> = {
   team_conference: "Team conference",
 };
 
+// DHCS's coding guidance covers ECM and each Community Support. Only ECM
+// codes are worked out for a billed note; the Community Supports ones are
+// kept so the table matches DHCS's and is ready when those are billed.
+export const HCPCS_PROGRAMS = ["ecm", "community_supports"] as const;
+export type HcpcsProgram = (typeof HCPCS_PROGRAMS)[number];
+export const HCPCS_PROGRAM_LABELS: Record<HcpcsProgram, string> = {
+  ecm: "Enhanced Care Management",
+  community_supports: "Community Supports",
+};
+
 export const ECM_OUTREACH_OUTCOMES = ["successful", "unsuccessful"] as const;
 export type EcmOutreachOutcome = (typeof ECM_OUTREACH_OUTCOMES)[number];
 export const ECM_OUTREACH_OUTCOME_LABELS: Record<EcmOutreachOutcome, string> = {

@@ -20,7 +20,7 @@ import { TabList, TabPanel, type TabDef } from "../components/tabs.js";
 import { DateText, Timestamp } from "../components/dates.js";
 import { Pill } from "../components/flags.js";
 import { money } from "../components/housing-section.js";
-import type { BillingContract, BillingProfile, BillingSetup, EcmInvoice } from "../components/billing/types.js";
+import type { BillingContract, BillingProfile, BillingSetup, EcmInvoice, HcpcsCode } from "../components/billing/types.js";
 
 const field = "nmbm-control";
 const label = "ds-field";
@@ -361,41 +361,99 @@ function Setup() {
       <ProfileForm profile={setup.profile} onSaved={() => saved("NMBM's billing details saved.")} onError={failed} />
       <Contracts contracts={setup.contracts} onSaved={saved} onError={failed} />
       <StaffNpis staff={setup.staff} onSaved={saved} onError={failed} />
-      <section className="nmbm-card nmbm-card--dense">
-        <h2 className="ds-section-heading">DHCS codes</h2>
-        <p className="mt-1 text-xs text-ds-muted">
-          What a billed note is coded as, worked out from its kind, how it was delivered and whether clinical staff wrote
-          it. From DHCS's guidance; changed only when DHCS changes it.
-        </p>
-        <div className="mt-3 overflow-x-auto">
-          <table className="ds-table w-full text-sm">
-            <thead>
-              <tr>
-                <th className="text-left">Code</th>
-                <th className="text-left">Kind</th>
-                <th className="text-left">Delivered</th>
-                <th className="text-left">Staff</th>
-                <th className="text-left">Guidance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {setup.codes.map((c) => (
-                <tr key={c.id} className={c.active ? "" : "text-ds-muted line-through"}>
-                  <td className="font-mono">
-                    {c.hcpcsCode}
-                    {c.modifier && `-${c.modifier.replace(/,/g, "-")}`}
-                  </td>
-                  <td>{ECM_EVENT_TYPE_LABELS[c.eventType]}</td>
-                  <td>{c.modality ? ECM_MODALITY_LABELS[c.modality] : "Either"}</td>
-                  <td>{c.staffType ? ECM_STAFF_TYPE_LABELS[c.staffType] : "Anyone"}</td>
-                  <td>{c.dhcsGuidanceVersion}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <EcmCodes codes={setup.codes.filter((c) => c.program === "ecm")} />
+      <CommunitySupportsCodes codes={setup.codes.filter((c) => c.program === "community_supports")} />
     </div>
+  );
+}
+
+function codeText(c: HcpcsCode) {
+  return c.hcpcsCode + (c.modifier ? `-${c.modifier.replace(/,/g, "-")}` : "");
+}
+
+function EcmCodes({ codes }: { codes: HcpcsCode[] }) {
+  return (
+    <section className="nmbm-card nmbm-card--dense">
+      <h2 className="ds-section-heading">DHCS codes: Enhanced Care Management</h2>
+      <p className="mt-1 text-xs text-ds-muted">
+        What a billed note is coded as, worked out from its kind, how it was delivered and whether clinical staff wrote
+        it. From DHCS's HCPCS coding guidance; changed only when DHCS changes it.
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="ds-table w-full text-sm">
+          <thead>
+            <tr>
+              <th className="text-left">Code</th>
+              <th className="text-left">Kind</th>
+              <th className="text-left">Delivered</th>
+              <th className="text-left">Staff</th>
+              <th className="text-left">Unit</th>
+              <th className="text-left">Guidance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {codes.map((c) => (
+              <tr key={c.id} className={c.active ? "" : "text-ds-muted line-through"}>
+                <td className="font-mono">{codeText(c)}</td>
+                <td>{c.eventType ? ECM_EVENT_TYPE_LABELS[c.eventType] : "—"}</td>
+                <td>{c.modality ? ECM_MODALITY_LABELS[c.modality] : "Either"}</td>
+                <td>{c.staffType ? ECM_STAFF_TYPE_LABELS[c.staffType] : "Anyone"}</td>
+                <td>{c.unit ?? "Set by the contract"}</td>
+                <td>{c.dhcsGuidanceVersion}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+// Reference only for now: nothing is billed under these yet, so the table
+// says so rather than looking like something to choose from.
+function CommunitySupportsCodes({ codes }: { codes: HcpcsCode[] }) {
+  const services = [...new Set(codes.map((c) => c.service))];
+  return (
+    <section className="nmbm-card nmbm-card--dense">
+      <h2 className="ds-section-heading">DHCS codes: Community Supports</h2>
+      <p className="mt-1 text-xs text-ds-muted">
+        Every Community Supports code in DHCS's HCPCS coding guidance, for reference. Billing here is ECM only for now, so
+        none of these is put on an invoice yet.
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="ds-table w-full text-sm">
+          <thead>
+            <tr>
+              <th className="text-left">Code</th>
+              <th className="text-left">Description</th>
+              <th className="text-left">Unit</th>
+              <th className="text-left">DHCS asks for</th>
+              <th className="text-left">Guidance</th>
+            </tr>
+          </thead>
+          {services.map((service) => (
+            <tbody key={service}>
+              <tr>
+                <th colSpan={5} className="pt-4 text-left font-semibold">
+                  {service}
+                </th>
+              </tr>
+              {codes
+                .filter((c) => c.service === service)
+                .map((c) => (
+                  <tr key={c.id} className={c.active ? "" : "text-ds-muted line-through"}>
+                    <td className="font-mono whitespace-nowrap">{codeText(c)}</td>
+                    <td>{c.description}</td>
+                    <td>{c.unit ?? "Not given"}</td>
+                    <td>{c.billingNote ?? ""}</td>
+                    <td>{c.dhcsGuidanceVersion}</td>
+                  </tr>
+                ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </section>
   );
 }
 
