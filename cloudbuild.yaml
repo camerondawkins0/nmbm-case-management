@@ -26,8 +26,11 @@ substitutions:
   _MIN_INSTANCES: "0"
   _MAX_INSTANCES: "3"
   # Staging only. Loads the invented staff and participants after the
-  # release job, and does nothing once a database has any participant, so
-  # it can't add to real records — but it is never set on production.
+  # release job, then any synthetic data migrations staging doesn't have
+  # yet (packages/api/src/synthetic). The seed does nothing once a
+  # database has any participant, and the migrations refuse a database
+  # the seed didn't build or a project that isn't staging, so neither can
+  # add to real records — but it is never set on production.
   _SEED_SYNTHETIC: "false"
 
 options:
@@ -86,6 +89,8 @@ steps:
         if [ "${_SEED_SYNTHETIC}" = "true" ]; then
           gcloud run jobs execute nmbm-release --region="${_REGION}" --wait \
             --args=packages/db/dist/seed/synthetic.js
+          gcloud run jobs execute nmbm-release --region="${_REGION}" --wait \
+            --args=packages/api/dist/synthetic/run.js
         fi
 
   # ---- deploy -----------------------------------------------------------

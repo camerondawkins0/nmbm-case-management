@@ -1,6 +1,6 @@
 # Testing
 
-711 tests in `packages/api/test/`, run by vitest against a real Postgres.
+718 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -69,6 +69,7 @@ dev-login route, and assert on HTTP responses.
 | `routes-authorized.test.ts` | Reads `packages/api/src` and fails on any route with neither `authorize()` nor a `PUBLIC_BY_DESIGN` entry, and on entries that are no longer open; no database |
 | `staff-invites.test.ts` | Staff added before their first sign-in: only `admin.users.manage`; the roles given at the first sign-in and nothing given twice; the trail, grants under the admin who chose them; addresses lower-cased and matched in any case; the Workspace domain only, none without one; one waiting invite per address, none for an existing account; the giving rule on adding and editing; edits reaching the sign-in; a removed invite giving nothing; no edits once used; a role retired since not given; no invite still a role-less account, found again in any case |
 | `secondary-case-manager.test.ts` | The optional second case manager: on their caseload to see and write, listed once; nothing once taken off or replaced, the row kept with who ended it; named at intake; never the case manager, never someone who can't hold a caseload, never on a closed record; `participants.assign` only; one open per client in the database; promoted rather than doubled when the case is handed to them; ended on close with no closed-record window; blocking deactivation, naming the client; audited; in the export |
+| `synthetic-data.test.ts` | The synthetic data migrations, on a database of their own built as staging's is: refused (writing nothing) on a database with clients the demo seed didn't make, and on an empty one; on Google Cloud only in `nmbm-dev-cms`, and refused when the project can't be read; each step applied once and recorded; a step failing partway leaving nothing; `0001` filling every area since the demo seed; a CHW still seeing only their own caseload, the invoice file holding its lines, every saved report running for its owner |
 | `sign-in.test.ts` | OAuth state, refusal reasons, session regeneration, idle timeout, form-post sign-out, audit |
 
 `staffWith(db, [permissions])` in `test/support/fixtures.ts` makes a
@@ -94,6 +95,10 @@ test.
 | `lpad` alone, cutting NMBM-10000 short | client-ids: four digits a minimum |
 | The sequence stepping by 2 | client-ids: up by one |
 | The client number made a detail a request can send | client-ids: isn't something a request can set |
+| The synthetic runner's demo-seed check removed | synthetic-data: refuses a database the demo seed didn't make |
+| The project check removed, an unreadable project allowed, or a Cloud Run service not recognized | synthetic-data: only in the staging project |
+| A step's applied record not checked | synthetic-data: setup fails, the second run colliding with the first's people |
+| A step run outside a transaction | synthetic-data: nothing left behind from a failing step |
 | Search without the client ID, without the external ID, or matching it anywhere in the text | client-ids: however it's typed; start of the external ID; scoped |
 | A one-digit search refused | client-ids: one-digit client ID |
 | The External ID unique, over 100 characters, out of the details, or audited under another name | client-ids: same for two clients; past 100; changed and cleared; shown on the record |

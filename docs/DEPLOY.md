@@ -53,7 +53,7 @@ first run to need small corrections.
 |---|---|---|
 | Google Cloud project | `nmbm-dev-cms` | `nmbm-cms-1226-gardena` |
 | Deploys on a push to | `dev` | `main` |
-| Data | Invented only (`seed:synthetic`) — never real clients | Real clients (PHI) |
+| Data | Invented only (`seed:synthetic`, then the synthetic data migrations) — never real clients | Real clients (PHI) |
 | Database | Shared core (`db-g1-small`), daily backups | Dedicated 1 vCPU, 30 backups + point-in-time recovery, deletion protection |
 | Documents bucket | No retention hold | 7-year retention |
 | Instances | 0–1 | 0–3 |
@@ -134,6 +134,10 @@ Below, `<project>` is `nmbm-dev-cms` for staging or
 
    Check the `_SQL_INSTANCE` value against what step 1 printed; it is
    the instance's connection name.
+
+   `_SEED_SYNTHETIC=true` makes every staging deploy run the demo seed
+   (which does nothing once there are clients) and then any synthetic
+   data migrations staging hasn't had yet; see "Synthetic data" below.
 
    The same trigger from the command line, if the console route is
    unavailable (staging shown; the repository must already be connected):
@@ -318,3 +322,38 @@ Participant form links put their secret in the path (`/f/<token>`,
 `/api/self-serve/<token>/…`), so it appears in request logs. That alone
 doesn't open a form — the passcode is needed too, and only its hash is
 stored — but it's another reason to keep log access narrow.
+
+## Synthetic data
+
+Staging gets invented data in two parts, both run by the release job
+only when the trigger sets `_SEED_SYNTHETIC=true`:
+
+1. `packages/db/dist/seed/synthetic.js`, the demo seed: staff at
+   `@nmbm.example.org`, twelve clients, the lists. Only into an empty
+   database.
+2. `packages/api/dist/synthetic/run.js`, the synthetic data migrations
+   (`packages/api/src/synthetic/steps/`): numbered steps, each applied
+   once and recorded in `synthetic_data.applied`, so a feature built
+   after staging was seeded gets demo data on the next deploy without
+   wiping the database.
+
+They are not schema migrations on purpose: those run in production too.
+The runner refuses, before writing anything, when:
+
+- it is on Google Cloud in any project but `nmbm-dev-cms`, or can't
+  tell which project it's in;
+- the database has clients but no demo seed (no `admin@nmbm.example.org`),
+  which is what production looks like;
+- the database is empty (run the demo seed first).
+
+Each step is one transaction: it lands whole or not at all. Never edit
+or rename a step that has shipped; add the next one, as with schema
+migrations. To run them locally:
+
+```bash
+DATABASE_URL=... npm run -w @nmbm/db seed:synthetic
+DATABASE_URL=... npm run -w @nmbm/api synthetic:migrate
+```
+
+If staging is switched off (`deploy/staging.sh off`), a push to `dev`
+doesn't deploy it, so the steps wait for the next `on`.
