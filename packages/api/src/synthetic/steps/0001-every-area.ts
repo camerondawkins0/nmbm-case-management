@@ -89,6 +89,34 @@ import { at, dayAgo, fillAssessment, fillIntake, rng } from "../helpers.js";
 const DOMAIN = "nmbm.example.org";
 const email = (local: string) => `${local}@${DOMAIN}`;
 
+// The demo seed's staff, as it has them now. Staging was seeded by an
+// older version of the seed, so anyone it didn't have yet is added here
+// rather than assumed.
+const SEED_STAFF: { email: string; name: string; role: Role; npi?: string }[] = [
+  { email: email("r.alvarez"), name: "Renee Alvarez", role: "clinical_director" },
+  { email: email("m.bell"), name: "Marcus Bell", role: "program_manager" },
+  { email: email("t.green"), name: "Tasha Green", role: "community_health_worker" },
+  { email: email("l.ortega"), name: "Luis Ortega", role: "community_health_worker" },
+  { email: email("p.nair"), name: "Priya Nair", role: "intake_specialist" },
+  { email: email("d.fowler"), name: "Denise Fowler", role: "quality_assurance_coordinator" },
+  { email: email("j.reyes"), name: "Jordan Reyes", role: "apcc_acsw_intern" },
+  { email: email("b.ward"), name: "Bea Ward", role: "billing_coordinator" },
+];
+
+// The Settings lists the step's records point at, with the demo seed's
+// entries. Same reason: a list added to the seed after staging was
+// seeded is empty there, and some of these are required (a SOAP note
+// needs its template, a finished bed stay its exit outcome).
+const LISTS: Record<string, (string | [string, string[]])[]> = {
+  note_services: ["Care coordination", "Health education", "Benefits enrollment", "Transportation", "Housing navigation", "Behavioral health check-in"],
+  care_plan_goal_categories: ["Housing", "Physical health", "Behavioral health", "Benefits and income", "Food", "Transportation", "Employment and education"],
+  client_tags: ["Enhanced Care Management", "Probation contract", "County housing grant"],
+  housing_agreements: ["Temporary", "Interim", "Emergency"],
+  housing_referral_sources: ["NMBM program", "External referral"],
+  housing_target_populations: ["Reentry", "Transition-age youth"],
+  housing_exit_outcomes: [["Permanent housing", ["positive_housing"]], ["Shelter", []]],
+};
+
 // NPIs starting 9 can't be real: NPPES issues them starting 1 or 2.
 const NEW_STAFF: { email: string; name: string; role: Role; npi?: string }[] = [
   { email: email("k.osei"), name: "Kofi Osei", role: "community_health_worker", npi: "9000000104" },
@@ -224,7 +252,7 @@ export async function run(db: Db): Promise<string> {
   const roleId = new Map(roleRows.map((x) => [x.code, x.id]));
   const staffRows = await db.select().from(users);
   const staffId = new Map(staffRows.map((u) => [u.email, u.id]));
-  for (const s of NEW_STAFF) {
+  for (const s of [...SEED_STAFF, ...NEW_STAFF]) {
     if (staffId.has(s.email)) continue;
     const [row] = await db.insert(users).values({ email: s.email, displayName: s.name, npi: s.npi ?? null, createdAt: at(150) }).returning();
     await db.insert(userRoles).values({ userId: row!.id, roleId: roleId.get(s.role)! });
@@ -236,7 +264,7 @@ export async function run(db: Db): Promise<string> {
   }
   const id = (local: string) => {
     const found = staffId.get(email(local));
-    if (!found) throw new Error(`The demo seed's ${email(local)} is missing; run seed:synthetic on a fresh database.`);
+    if (!found) throw new Error(`${email(local)} is missing`);
     return found;
   };
   const admin = id("admin");
@@ -251,14 +279,42 @@ export async function run(db: Db): Promise<string> {
     return held.get(userId)!;
   };
 
-  const listItems = async (listKey: string) =>
-    new Map((await db.select().from(configListItems).where(eq(configListItems.listKey, listKey))).map((x) => [x.label, x.id]));
+  // Current entries by label, adding any of the demo's that aren't there
+  // at the end of the list. A retired one stays retired: it's left out
+  // of the records rather than brought back behind somebody's choice.
+  const listItems = async (listKey: string) => {
+    const rows = await db.select().from(configListItems).where(eq(configListItems.listKey, listKey));
+    const byLabel = new Map(rows.map((x) => [x.label.toLowerCase(), x]));
+    let order = Math.max(0, ...rows.map((x) => x.sortOrder));
+    for (const entry of LISTS[listKey] ?? []) {
+      const [label, exitCounts] = Array.isArray(entry) ? entry : [entry, null];
+      if (byLabel.has(label.toLowerCase())) continue;
+      const [row] = await db
+        .insert(configListItems)
+        .values({ listKey, label, exitCounts, sortOrder: ++order, createdById: admin })
+        .returning();
+      rows.push(row!);
+      bump("list entries");
+    }
+    return new Map(rows.filter((x) => !x.retiredAt).map((x) => [x.label, x.id]));
+  };
   const services = [...(await listItems("note_services")).values()];
   const goalCategories = await listItems("care_plan_goal_categories");
   const clientTags = await listItems("client_tags");
+  // A clinical note is written from its form's template (the database
+  // checks it), so the three are added where Settings doesn't offer them.
   const templates = new Map(
-    (await db.select().from(noteTemplates)).filter((t) => t.form).map((t) => [t.form as ClinicalNoteForm, t.id]),
+    (await db.select().from(noteTemplates)).filter((t) => t.form && !t.retiredAt).map((t) => [t.form as ClinicalNoteForm, t.id]),
   );
+  for (const [i, form] of (["soap", "dap", "girp"] as const).entries()) {
+    if (templates.has(form)) continue;
+    const [row] = await db
+      .insert(noteTemplates)
+      .values({ name: `${form.toUpperCase()} note`, body: "", form, sortOrder: 100 + i, createdById: admin })
+      .returning();
+    templates.set(form, row!.id);
+    bump("note templates");
+  }
 
   /* ---- staff invites ---------------------------------------------------- */
 
@@ -310,18 +366,19 @@ export async function run(db: Db): Promise<string> {
 
   /* ---- an intake form ------------------------------------------------- */
 
-  let [defaultForm] = await db.select().from(intakeForms).where(and(eq(intakeForms.isDefault, true), eq(intakeForms.active, true)));
-  if (!defaultForm) {
-    const created = await intakeService.createForm(
-      db,
-      { name: "Standard intake (demo)", description: "The builder's example, published for demos. Consent wording is placeholder text.", fromExample: true },
-      admin,
-    );
-    await intakeService.publish(db, created.draftVersionId, admin);
-    await intakeService.makeDefault(db, created.id, admin);
-    defaultForm = created;
-    bump("intake form");
-  }
+  // The demo's own form, not whatever is default on staging: somebody's
+  // form there may ask for a file the demo can't attach. It becomes the
+  // default only where there's none.
+  const created = await intakeService.createForm(
+    db,
+    { name: "Standard intake (demo)", description: "The builder's example, published for demos. Consent wording is placeholder text.", fromExample: true },
+    admin,
+  );
+  await intakeService.publish(db, created.draftVersionId, admin);
+  const [existingDefault] = await db.select().from(intakeForms).where(and(eq(intakeForms.isDefault, true), eq(intakeForms.active, true)));
+  if (!existingDefault) await intakeService.makeDefault(db, created.id, admin);
+  const defaultForm = created;
+  bump("intake form");
   const [intakeVersion] = await db
     .select()
     .from(intakeFormVersions)
@@ -339,7 +396,11 @@ export async function run(db: Db): Promise<string> {
         .from(assessmentQuestions)
         .innerJoin(assessmentFormVersions, eq(assessmentFormVersions.id, assessmentQuestions.versionId))
         .where(and(eq(assessmentFormVersions.formId, needsForm.id), eq(assessmentFormVersions.status, "published")))
+        .orderBy(desc(assessmentFormVersions.versionNumber))
     : [];
+  // A form edited on staging has several published versions; answers go
+  // against the newest, which is the one an assessment starts on.
+  const newestVersion = needsQuestions[0]?.assessment_form_versions.id;
 
   /* ---- the clients ----------------------------------------------------- */
 
@@ -618,8 +679,8 @@ export async function run(db: Db): Promise<string> {
 
   /* ---- assessments: with staff, and on the kiosk ------------------------- */
 
-  if (needsForm && needsQuestions.length > 0) {
-    const questions = needsQuestions.map((q) => q.assessment_questions);
+  if (needsForm?.active && needsQuestions.length > 0) {
+    const questions = needsQuestions.filter((q) => q.assessment_form_versions.id === newestVersion).map((q) => q.assessment_questions);
     const open = made.filter((m) => !m.client.closed && !m.client.handOff);
     for (const [k, m] of open.entries()) {
       if (k % 2 === 1) continue;
@@ -654,7 +715,13 @@ export async function run(db: Db): Promise<string> {
   const sources = await housingList("housing_referral_sources");
   const populations = await housingList("housing_target_populations");
   const outcomes = await housingList("housing_exit_outcomes");
-  const [commons] = await db.insert(housingSites).values({ name: "Example Commons", createdById: admin, createdAt: at(260) }).returning();
+  // Active house names are unique; a second run of the demo elsewhere
+  // shouldn't trip on one somebody made by hand.
+  const taken = await db.select().from(housingSites).where(and(sql`lower(${housingSites.name}) = 'example commons'`, eq(housingSites.active, true)));
+  const [commons] = await db
+    .insert(housingSites)
+    .values({ name: taken.length ? "Example Commons (demo)" : "Example Commons", createdById: admin, createdAt: at(260) })
+    .returning();
   const commonsBeds: string[] = [];
   for (const [index, [room, rent]] of ([["A", "600.00"], ["B", "600.00"], ["C", "725.00"]] as const).entries()) {
     const [roomRow] = await db.insert(housingRooms).values({ siteId: commons!.id, name: room, monthlyRent: rent, sortOrder: index + 1 }).returning();
@@ -729,7 +796,7 @@ export async function run(db: Db): Promise<string> {
         narrative: back === 2 ? "Full most of the month; one bed out for repairs." : "Two move-ins, one move-out to permanent housing.",
         updatedById: supervisor,
         updatedAt: at(back * 30 - 25),
-      });
+      }).onConflictDoNothing();
       bump("housing month notes");
     }
   }

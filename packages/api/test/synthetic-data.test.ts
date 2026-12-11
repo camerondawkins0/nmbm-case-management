@@ -112,6 +112,50 @@ describe("applied like migrations", () => {
   });
 });
 
+describe("0001 on a database an older demo seed built", () => {
+  // Staging was seeded weeks before this step existed, by a seed that
+  // had fewer staff and none of the newer Settings lists. The first
+  // deploy failed on exactly that (no SOAP template to write from).
+  // This is the barest such database: the seed's administrator, one
+  // client, nothing else.
+  const sparseName = `${name}_sparse`;
+  const sparse = new URL(syntheticUrl);
+  sparse.pathname = `/${sparseName}`;
+  let sparseDb: Db;
+
+  beforeAll(async () => {
+    const admin = createDb(inject("databaseUrl"));
+    await admin.execute(sql.raw(`CREATE DATABASE "${sparseName}"`));
+    await closeDb(admin);
+    const env = { ...process.env, DATABASE_URL: sparse.toString() };
+    execSync("npm run -s -w @nmbm/db migrate", { cwd: repoRoot, env, stdio: "pipe" });
+    execSync("npm run -s -w @nmbm/db seed:reference", { cwd: repoRoot, env, stdio: "pipe" });
+    sparseDb = createDb(sparse.toString());
+    await sparseDb.execute(sql`INSERT INTO users (email, display_name) VALUES ('admin@nmbm.example.org', 'Sam Okafor')`);
+    await sparseDb.execute(sql`INSERT INTO participants (first_name, last_name, date_of_birth) VALUES ('Andre', 'Willis', '1984-03-12')`);
+  }, 120_000);
+
+  afterAll(async () => {
+    if (sparseDb) await closeDb(sparseDb);
+    const admin = createDb(inject("databaseUrl"));
+    await admin.execute(sql.raw(`DROP DATABASE IF EXISTS "${sparseName}" WITH (FORCE)`));
+    await closeDb(admin);
+  });
+
+  it("adds the staff, lists and templates it needs, and applies", async () => {
+    const applied = await applySyntheticData(sparseDb);
+    expect(applied.map((s) => s.name)).toEqual(["0001_every_area"]);
+    const n = async (q: string) => ((await sparseDb.execute(sql.raw(`SELECT count(*)::int AS n FROM ${q}`))) as unknown as { n: number }[])[0]!.n;
+    expect(await n(`participants`)).toBe(1 + 24);
+    expect(await n(`users WHERE email = 'b.ward@nmbm.example.org'`)).toBe(1);
+    expect(await n(`note_templates WHERE form IS NOT NULL`)).toBe(3);
+    expect(await n(`notes WHERE clinical_form IS NOT NULL`)).toBeGreaterThan(0);
+    expect(await n(`config_list_items WHERE list_key = 'client_tags'`)).toBe(3);
+    expect(await n(`housing_stays WHERE exit_date IS NOT NULL`)).toBe(2);
+    expect(await n(`ecm_invoices`)).toBeGreaterThan(0);
+  });
+});
+
 describe("0001: every area has something in it", () => {
   it("fills each area built since the demo seed", async () => {
     const n = async (q: string) => count(sql.raw(`SELECT count(*)::int AS n FROM ${q}`));

@@ -346,7 +346,11 @@ The runner refuses, before writing anything, when:
   which is what production looks like;
 - the database is empty (run the demo seed first).
 
-Each step is one transaction: it lands whole or not at all. Never edit
+Each step is one transaction: it lands whole or not at all. A step adds
+what it relies on that an older seed didn't make (staff, Settings lists,
+the clinical note templates), because staging was seeded long before.
+If one fails anyway, the build prints a warning and deploys regardless;
+the cause is in the `nmbm-release` job's log in Cloud Run. Never edit
 or rename a step that has shipped; add the next one, as with schema
 migrations. To run them locally:
 
