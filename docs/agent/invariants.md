@@ -1053,6 +1053,13 @@ built; the rest wait on M23.
   delivery, which the database checks). One live row per code and
   modifiers. A DHCS update is a new migration that retires rows
   (`active = false`) and adds new ones, never an edit.
+- **The billing form offers, the server decides.** The billing code
+  dropdown lists the ECM codes that fit the note (its writer's staff type,
+  outreach only for no contact), but what's saved is worked out again on
+  the server from the kind and delivery. Diagnosis codes are picked from
+  NMBM's Settings list and the built-in social needs codes
+  (`SDOH_DIAGNOSIS_CODES`), primary first; any code of ICD-10's shape can
+  still be typed, because no list holds all of ICD-10.
 - **Invoicing needs every client visible** (`participants.read.all`),
   because an invoice is everyone's lines for a contract.
 

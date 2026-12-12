@@ -77,11 +77,13 @@ export default async function billingRoutes(fastify: FastifyInstance, opts: { db
     async (request) => {
       const note = await noteOf(request.params.id);
       await assertCanSee(db, await scope(request.currentUser!.id), note.participantId, "Note");
-      const [encounters, covering] = await Promise.all([
+      const [encounters, covering, codes, diagnosisCodes] = await Promise.all([
         repo.encountersForNote(db, note.id),
         repo.enrollmentCovering(db, note.participantId, note.serviceDate),
+        repo.codesForNote(db, note),
+        repo.diagnosisCodeList(db),
       ]);
-      return { encounters, covering };
+      return { encounters, covering, codes, diagnosisCodes };
     },
   );
 
@@ -126,7 +128,13 @@ export default async function billingRoutes(fastify: FastifyInstance, opts: { db
 
   async function noteOf(id: string) {
     const [note] = await db
-      .select({ id: notes.id, participantId: notes.participantId, serviceDate: notes.serviceDate })
+      .select({
+        id: notes.id,
+        participantId: notes.participantId,
+        serviceDate: notes.serviceDate,
+        contactResult: notes.contactResult,
+        authorClinical: notes.authorClinical,
+      })
       .from(notes)
       .where(eq(notes.id, id));
     if (!note) throw notFound("Note not found");
