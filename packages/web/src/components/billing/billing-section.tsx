@@ -6,6 +6,7 @@ import {
   ECM_MODALITY_LABELS,
   ENCOUNTER_STATE_LABELS,
   SDOH_DIAGNOSIS_CODES,
+  addDays,
   todayInOrg,
   type EcmModality,
   type EncounterState,
@@ -115,7 +116,21 @@ export function BillingSection({
     if (reason?.trim()) void send(`/api/ecm-encounters/${e.id}/void`, { reason }, "Billing voided.");
   }
 
-  const current = data.enrollments.find((e) => !e.disenrollmentDate || e.disenrollmentDate >= todayInOrg());
+  const today = todayInOrg();
+  // The one covering today. A new enrollment can be recorded to start
+  // tomorrow while the ended one still covers today, and the heading
+  // shouldn't name the new one before it begins.
+  const current = data.enrollments.find(
+    (e) => e.enrollmentDate <= today && (!e.disenrollmentDate || e.disenrollmentDate >= today),
+  );
+  // An ended enrollment still covers its last day, and only one covers any
+  // day, so the next one starts the day after. Ending one today and
+  // enrolling again with both dates left at today was refused as "already
+  // enrolled", about an enrollment marked ended.
+  const lastCovered = data.enrollments.reduce<string | null>(
+    (latest, e) => (e.disenrollmentDate && (!latest || e.disenrollmentDate > latest) ? e.disenrollmentDate : latest),
+    null,
+  );
   const live = data.encounters.filter((e) => e.state !== "voided");
   const owed = live.filter((e) => e.state === "ready" || e.state === "awaiting_note_approval");
 
@@ -149,6 +164,7 @@ export function BillingSection({
         {open === "enroll" && (
           <EnrollForm
             contracts={contracts.filter((c) => c.active)}
+            lastCovered={lastCovered}
             busy={busy}
             onCancel={() => setOpen(null)}
             onSubmit={(body) => send(`/api/participants/${participantId}/ecm-enrollments`, body, "Enrolled in ECM.")}
@@ -164,7 +180,15 @@ export function BillingSection({
               <li key={e.id} className="px-3 py-2 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-ds-ink">{e.contractName}</span>
-                  {e.disenrollmentDate ? <Pill tone="muted">ended</Pill> : <Pill tone="ok">current</Pill>}
+                  {e.enrollmentDate > today ? (
+                    <Pill tone="muted">upcoming</Pill>
+                  ) : !e.disenrollmentDate ? (
+                    <Pill tone="ok">current</Pill>
+                  ) : e.disenrollmentDate >= today ? (
+                    <Pill tone="warn">ending</Pill>
+                  ) : (
+                    <Pill tone="muted">ended</Pill>
+                  )}
                 </div>
                 <p className="mt-0.5 text-xs text-ds-muted">
                   <DateText value={e.enrollmentDate} />
@@ -257,17 +281,23 @@ export function sumOf(rows: { chargeAmount: string }[]) {
 
 function EnrollForm({
   contracts,
+  lastCovered,
   busy,
   onCancel,
   onSubmit,
 }: {
   contracts: BillingContract[];
+  lastCovered: string | null;
   busy: boolean;
   onCancel: () => void;
   onSubmit: (body: unknown) => void;
 }) {
   const [contractId, setContractId] = useState(contracts[0]?.id ?? "");
-  const [enrollmentDate, setDate] = useState(todayInOrg());
+  const firstFree = lastCovered ? addDays(lastCovered, 1) : null;
+  const [enrollmentDate, setDate] = useState(() => {
+    const today = todayInOrg();
+    return firstFree && firstFree > today ? firstFree : today;
+  });
   const [populationOfFocus, setPopulation] = useState("");
   if (contracts.length === 0) {
     return (
@@ -296,7 +326,20 @@ function EnrollForm({
       </label>
       <label className={label}>
         Authorized from
-        <input type="date" className={field} value={enrollmentDate} onChange={(e) => setDate(e.target.value)} required />
+        <input
+          type="date"
+          className={field}
+          value={enrollmentDate}
+          min={firstFree ?? undefined}
+          onChange={(e) => setDate(e.target.value)}
+          required
+        />
+        {firstFree && (
+          <span className="text-xs text-ds-muted">
+            The last enrollment covered them through <DateText value={lastCovered} />, so this one starts{" "}
+            <DateText value={firstFree} /> or later.
+          </span>
+        )}
       </label>
       <label className={label}>
         Population of focus (optional)

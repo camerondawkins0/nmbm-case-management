@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { auditLog, ecmEncounters, ecmHcpcsCodes, notes, participants, type Db } from "@nmbm/db";
 import { and, eq, sql } from "drizzle-orm";
-import { chargeFor, sumMoney } from "@nmbm/shared";
+import { addDays, chargeFor, sumMoney } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
 import { staff, staffWith, admit, unique, isoDaysAgo } from "./support/fixtures.js";
 import { INVOICE_COLUMNS } from "../src/modules/billing/service.js";
@@ -174,8 +174,35 @@ describe("enrollment", () => {
     // After it ends, a new one can start the day after.
     const ended = await director.post(`/api/ecm-enrollments/${open.id}/disenroll`, { disenrollmentDate: isoDaysAgo(5), disenrollmentReason: "Plan changed" });
     expect(ended.status, JSON.stringify(ended.body)).toBe(200);
-    expect((await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId, enrollmentDate: isoDaysAgo(5) })).status).toBe(409);
+    const sameDay = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId, enrollmentDate: isoDaysAgo(5) });
+    expect(sameDay.status).toBe(409);
+    expect(sameDay.body.message).toContain(`through ${isoDaysAgo(5)}`);
+    expect(sameDay.body.message).toContain(`Start this one on ${isoDaysAgo(4)} or later`);
     expect((await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId, enrollmentDate: isoDaysAgo(4) })).status).toBe(201);
+  });
+
+  // Reported from use: end an enrollment today, then enroll again with the
+  // form's dates left at today. The ended one still covers today, so the
+  // refusal has to say that and name tomorrow, not call them still enrolled.
+  it("after ending one today, refuses today by naming tomorrow, and takes tomorrow", async () => {
+    const p = await admit(db, { workerId: chwId, actorId: directorId });
+    const today = isoDaysAgo(0);
+    const tomorrow = addDays(today, 1);
+    const first = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId, enrollmentDate: isoDaysAgo(40) });
+    expect(first.status).toBe(201);
+    const whileOpen = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId: unratedContractId, enrollmentDate: today });
+    expect(whileOpen.status).toBe(409);
+    expect(whileOpen.body.message).toMatch(/still enrolled under .* with no end date/);
+    const ended = await director.post(`/api/ecm-enrollments/${first.body.id}/disenroll`, { disenrollmentDate: today, disenrollmentReason: "Plan changed" });
+    expect(ended.status, JSON.stringify(ended.body)).toBe(200);
+    const again = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId: unratedContractId, enrollmentDate: today });
+    expect(again.status).toBe(409);
+    expect(again.body.message).not.toMatch(/still enrolled/);
+    expect(again.body.message).toContain(`Start this one on ${tomorrow} or later`);
+    const next = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId: unratedContractId, enrollmentDate: tomorrow });
+    expect(next.status, JSON.stringify(next.body)).toBe(201);
+    const seen = (await director.get(`/api/participants/${p.participantId}/billing`)).body.enrollments;
+    expect(seen).toHaveLength(2);
   });
 
   it("ends with a reason, once, not before it began, and not leaving billed notes after the end", async () => {
