@@ -56,6 +56,16 @@ export const CONFIG_LISTS = {
       "The contracts and funded programs a client is served under. Added on a client's record, shown on the Clients list and filtered by there, and in reports. Not the classes on the Programs page.",
     usedOn: "A client's record (Case tab)",
   },
+  // ICD-10 codes NMBM bills under, offered when a note is billed beside
+  // the built-in social needs codes (SDOH_DIAGNOSIS_CODES). Each item's
+  // name is the code itself; its description says what the code means.
+  diagnosis_codes: {
+    label: "Diagnosis codes",
+    item: "code",
+    description:
+      "The ICD-10 codes NMBM bills under, beyond the social needs (Z59) codes that are always offered. The name is the code, like F32.9, and the description says what it means.",
+    usedOn: "Billing a note (Health plan billing)",
+  },
   // Interim housing: the placement dropdowns, and how a stay ended.
   housing_agreements: {
     label: "Housing agreements",

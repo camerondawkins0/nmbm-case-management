@@ -36,6 +36,7 @@ npm run dev:web               # :5173, proxies /api to :8080
 DATABASE_URL=... npm run -w @nmbm/db migrate
 DATABASE_URL=... npm run -w @nmbm/db seed:reference   # roles, permissions, grants — required
 DATABASE_URL=... npm run -w @nmbm/db seed:synthetic   # invented staff and participants for demos
+DATABASE_URL=... npm run -w @nmbm/api synthetic:migrate  # more demo data, in numbered steps; dev/staging only
 DATABASE_URL=... npm run -w @nmbm/db release          # migrate + seed:reference, what every deploy runs
 ```
 

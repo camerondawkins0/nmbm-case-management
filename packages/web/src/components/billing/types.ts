@@ -5,6 +5,7 @@ import type {
   EcmOutreachOutcome,
   EcmStaffType,
   EncounterState,
+  HcpcsProgram,
   Payer,
 } from "@nmbm/shared";
 
@@ -67,9 +68,24 @@ export type EcmEncounter = {
 
 export type ParticipantBilling = { enrollments: EcmEnrollment[]; encounters: EcmEncounter[] };
 
+// A code the note could bill as, offered on its billing form.
+export type NoteCode = {
+  id: string;
+  hcpcsCode: string;
+  modifier: string | null;
+  eventType: EcmEventType | null;
+  modality: EcmModality | null;
+  staffType: EcmStaffType | null;
+  description: string;
+  unit: string | null;
+};
+
 export type NoteBilling = {
   encounters: EcmEncounter[];
   covering: { id: string; contractId: string; unitRate: string | null; contractName: string } | null;
+  codes: NoteCode[];
+  // NMBM's own list (Settings → Diagnosis codes).
+  diagnosisCodes: { code: string; name: string | null }[];
 };
 
 export type EcmInvoice = {
@@ -106,7 +122,11 @@ export type HcpcsCode = {
   modifier: string | null;
   staffType: EcmStaffType | null;
   modality: EcmModality | null;
-  eventType: EcmEventType;
+  eventType: EcmEventType | null;
+  program: HcpcsProgram;
+  service: string;
+  unit: string | null;
+  billingNote: string | null;
   description: string;
   dhcsGuidanceVersion: string;
   active: boolean;

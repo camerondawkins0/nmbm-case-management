@@ -260,6 +260,20 @@
       "when": 1766102400000,
       "tag": "0037_health_plan_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1766188800000,
+      "tag": "0038_dhcs_hcpcs_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1766275200000,
+      "tag": "0039_diagnosis_codes_list",
+      "breakpoints": true
     }
   ]
 }

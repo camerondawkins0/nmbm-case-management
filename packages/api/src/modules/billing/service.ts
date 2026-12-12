@@ -2,6 +2,7 @@ import type { Db } from "@nmbm/db";
 import { billingProfile, ecmEncounters, ecmEnrollments, ecmInvoices, fundingSources, notes, users } from "@nmbm/db";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
+  addDays,
   chargeFor,
   sumMoney,
   todayInOrg,
@@ -149,16 +150,27 @@ export async function enroll(db: Db, participantId: string, input: EcmEnrollment
     const t = tx(raw);
     await lockClient(t, participantId);
     // One enrollment covers any day, so which contract a visit bills is
-    // never a choice somebody has to make later.
+    // never a choice somebody has to make later. An ended enrollment still
+    // covers its last day, so ending one today and starting the next today
+    // would cover today twice: the refusal says which day is the first free
+    // one, because "still enrolled" about an enrollment marked ended reads
+    // as a bug to whoever sees it.
     const overlapping = await t.execute(sql`
-      SELECT f.name FROM ecm_enrollments e JOIN funding_sources f ON f.id = e.contract_id
+      SELECT f.name, to_char(e.disenrollment_date, 'YYYY-MM-DD') AS "lastDay"
+      FROM ecm_enrollments e JOIN funding_sources f ON f.id = e.contract_id
       WHERE e.participant_id = ${participantId}::uuid
         AND (e.disenrollment_date IS NULL OR e.disenrollment_date >= ${input.enrollmentDate}::date)
+      ORDER BY e.disenrollment_date DESC NULLS FIRST
       LIMIT 1
     `);
-    const clash = (overlapping as unknown as { name: string }[])[0];
+    const clash = (overlapping as unknown as { name: string; lastDay: string | null }[])[0];
+    if (clash && !clash.lastDay) {
+      throw conflict(`They're still enrolled under ${clash.name}, with no end date. End that enrollment first.`);
+    }
     if (clash) {
-      throw conflict(`They're already enrolled under ${clash.name} on or after that day. End that enrollment first, or start this one after it ends.`);
+      throw conflict(
+        `Their enrollment under ${clash.name} covers them through ${clash.lastDay}, its last day covered, and only one enrollment can cover a day. Start this one on ${addDays(clash.lastDay!, 1)} or later.`,
+      );
     }
     const [row] = await t
       .insert(ecmEnrollments)

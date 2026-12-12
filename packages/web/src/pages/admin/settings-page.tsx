@@ -25,6 +25,7 @@ const CONFIG_TABS = [
   { id: "note-templates", label: "Note templates" },
   { id: "goals", label: "Care plan goals" },
   { id: "client-tags", label: "Client tags" },
+  { id: "diagnosis-codes", label: "Diagnosis codes" },
   { id: "referrals", label: "Referrals" },
   { id: "consent-forms", label: "Consent forms" },
   { id: "intake", label: "Intake" },
@@ -101,6 +102,9 @@ export default function SettingsPage() {
       </TabPanel>
       <TabPanel id="client-tags" active={tab} idPrefix="config">
         <ListEditor listKey="client_tags" list={config.lists.client_tags} onChanged={loadConfig} />
+      </TabPanel>
+      <TabPanel id="diagnosis-codes" active={tab} idPrefix="config">
+        <ListEditor listKey="diagnosis_codes" list={config.lists.diagnosis_codes} onChanged={loadConfig} />
       </TabPanel>
       <TabPanel id="referrals" active={tab} idPrefix="config">
         <div className="ds-record-grid ds-record-grid--even">

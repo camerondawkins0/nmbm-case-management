@@ -4,10 +4,10 @@ import {
   ECM_EVENT_TYPE_LABELS,
   ECM_MODALITIES,
   ECM_MODALITY_LABELS,
-  ECM_EVENT_TYPES,
   ENCOUNTER_STATE_LABELS,
+  SDOH_DIAGNOSIS_CODES,
+  addDays,
   todayInOrg,
-  type EcmEventType,
   type EcmModality,
   type EncounterState,
 } from "@nmbm/shared";
@@ -18,7 +18,15 @@ import { DateText } from "../dates.js";
 import { Pill } from "../flags.js";
 import { money } from "../housing-section.js";
 import { useShowMore } from "../show-more.js";
-import type { BillingContract, EcmEncounter, NoteBilling, ParticipantBilling } from "./types.js";
+import type { BillingContract, EcmEncounter, NoteBilling, NoteCode, ParticipantBilling } from "./types.js";
+import { DiagnosisPicker, type DiagnosisOption } from "./diagnosis-picker.js";
+
+// NMBM's own codes first (they're the ones chosen on purpose), then the
+// social needs codes that come with the app, each code once.
+function diagnosisOptions(own: DiagnosisOption[]): DiagnosisOption[] {
+  const seen = new Set(own.map((o) => o.code));
+  return [...own, ...SDOH_DIAGNOSIS_CODES.filter(([code]) => !seen.has(code)).map(([code, name]) => ({ code, name }))];
+}
 
 const field = "nmbm-control";
 const label = "ds-field";
@@ -108,7 +116,21 @@ export function BillingSection({
     if (reason?.trim()) void send(`/api/ecm-encounters/${e.id}/void`, { reason }, "Billing voided.");
   }
 
-  const current = data.enrollments.find((e) => !e.disenrollmentDate || e.disenrollmentDate >= todayInOrg());
+  const today = todayInOrg();
+  // The one covering today. A new enrollment can be recorded to start
+  // tomorrow while the ended one still covers today, and the heading
+  // shouldn't name the new one before it begins.
+  const current = data.enrollments.find(
+    (e) => e.enrollmentDate <= today && (!e.disenrollmentDate || e.disenrollmentDate >= today),
+  );
+  // An ended enrollment still covers its last day, and only one covers any
+  // day, so the next one starts the day after. Ending one today and
+  // enrolling again with both dates left at today was refused as "already
+  // enrolled", about an enrollment marked ended.
+  const lastCovered = data.enrollments.reduce<string | null>(
+    (latest, e) => (e.disenrollmentDate && (!latest || e.disenrollmentDate > latest) ? e.disenrollmentDate : latest),
+    null,
+  );
   const live = data.encounters.filter((e) => e.state !== "voided");
   const owed = live.filter((e) => e.state === "ready" || e.state === "awaiting_note_approval");
 
@@ -142,6 +164,7 @@ export function BillingSection({
         {open === "enroll" && (
           <EnrollForm
             contracts={contracts.filter((c) => c.active)}
+            lastCovered={lastCovered}
             busy={busy}
             onCancel={() => setOpen(null)}
             onSubmit={(body) => send(`/api/participants/${participantId}/ecm-enrollments`, body, "Enrolled in ECM.")}
@@ -157,7 +180,15 @@ export function BillingSection({
               <li key={e.id} className="px-3 py-2 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-ds-ink">{e.contractName}</span>
-                  {e.disenrollmentDate ? <Pill tone="muted">ended</Pill> : <Pill tone="ok">current</Pill>}
+                  {e.enrollmentDate > today ? (
+                    <Pill tone="muted">upcoming</Pill>
+                  ) : !e.disenrollmentDate ? (
+                    <Pill tone="ok">current</Pill>
+                  ) : e.disenrollmentDate >= today ? (
+                    <Pill tone="warn">ending</Pill>
+                  ) : (
+                    <Pill tone="muted">ended</Pill>
+                  )}
                 </div>
                 <p className="mt-0.5 text-xs text-ds-muted">
                   <DateText value={e.enrollmentDate} />
@@ -250,17 +281,23 @@ export function sumOf(rows: { chargeAmount: string }[]) {
 
 function EnrollForm({
   contracts,
+  lastCovered,
   busy,
   onCancel,
   onSubmit,
 }: {
   contracts: BillingContract[];
+  lastCovered: string | null;
   busy: boolean;
   onCancel: () => void;
   onSubmit: (body: unknown) => void;
 }) {
   const [contractId, setContractId] = useState(contracts[0]?.id ?? "");
-  const [enrollmentDate, setDate] = useState(todayInOrg());
+  const firstFree = lastCovered ? addDays(lastCovered, 1) : null;
+  const [enrollmentDate, setDate] = useState(() => {
+    const today = todayInOrg();
+    return firstFree && firstFree > today ? firstFree : today;
+  });
   const [populationOfFocus, setPopulation] = useState("");
   if (contracts.length === 0) {
     return (
@@ -289,7 +326,20 @@ function EnrollForm({
       </label>
       <label className={label}>
         Authorized from
-        <input type="date" className={field} value={enrollmentDate} onChange={(e) => setDate(e.target.value)} required />
+        <input
+          type="date"
+          className={field}
+          value={enrollmentDate}
+          min={firstFree ?? undefined}
+          onChange={(e) => setDate(e.target.value)}
+          required
+        />
+        {firstFree && (
+          <span className="text-xs text-ds-muted">
+            The last enrollment covered them through <DateText value={lastCovered} />, so this one starts{" "}
+            <DateText value={firstFree} /> or later.
+          </span>
+        )}
       </label>
       <label className={label}>
         Population of focus (optional)
@@ -394,6 +444,8 @@ export function NoteBillingSection({
           initial={editing === "new" ? null : editing}
           contactResult={contactResult}
           rate={data.covering?.unitRate ?? null}
+          codes={data.codes}
+          diagnosisOptions={diagnosisOptions(data.diagnosisCodes)}
           onCancel={() => setEditing(null)}
           onSubmit={save}
         />
@@ -471,68 +523,98 @@ function EncounterForm({
   initial,
   contactResult,
   rate,
+  codes,
+  diagnosisOptions,
   onCancel,
   onSubmit,
 }: {
   initial: EcmEncounter | null;
   contactResult: string;
   rate: string | null;
+  codes: NoteCode[];
+  diagnosisOptions: DiagnosisOption[];
   onCancel: () => void;
   onSubmit: (body: unknown) => void;
 }) {
   const missed = contactResult === "no_contact";
-  const [eventType, setEventType] = useState<EcmEventType>(initial?.eventType ?? (missed ? "outreach" : "core_service"));
-  const [modality, setModality] = useState<EcmModality>(initial?.modality ?? "in_person");
+  // The code a correction starts from is the one already billed; a new one
+  // starts from the first that fits (outreach, for a missed contact).
+  const startCode =
+    (initial && codes.find((c) => c.hcpcsCode === initial.hcpcsCode && c.modifier === initial.modifier)) ??
+    codes.find((c) => c.eventType === (missed ? "outreach" : "core_service")) ??
+    codes[0];
+  const [codeId, setCodeId] = useState(startCode?.id ?? "");
+  const code = codes.find((c) => c.id === codeId) ?? null;
+  // A team conference's code says nothing about delivery, but DHCS's
+  // invoice still asks; it's kept from the last choice.
+  const [conferenceModality, setConferenceModality] = useState<EcmModality>(initial?.modality ?? "in_person");
   const [placeOfService, setPlace] = useState(initial?.placeOfService ?? "12");
   const [unitCount, setUnits] = useState(initial?.unitCount.replace(/\.00$/, "") ?? "1");
   const [unitCost, setCost] = useState(initial?.unitCost ?? rate ?? "");
   const [homelessnessIndicator, setHomeless] = useState(initial?.homelessnessIndicator ?? false);
-  const [diagnoses, setDiagnoses] = useState(initial?.diagnosisCodes.join(", ") ?? "");
+  const [diagnoses, setDiagnoses] = useState<string[]>(initial?.diagnosisCodes ?? []);
   const [busy, setBusy] = useState(false);
-  const types = missed ? (["outreach"] as const) : ECM_EVENT_TYPES;
+
+  if (codes.length === 0) {
+    return (
+      <p className="mt-3 text-sm text-ds-muted">
+        No billing code fits this note: it was written before notes recorded whether clinical staff wrote them.{" "}
+        <button type="button" className={small} onClick={onCancel}>
+          Close
+        </button>
+      </p>
+    );
+  }
 
   return (
     <form
       className="mt-3 grid gap-3 sm:grid-cols-2"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (!code?.eventType) return;
         setBusy(true);
         await onSubmit({
-          eventType,
-          modality,
+          // The server works the code out again from these and the note,
+          // so what's billed never rests on the browser's choice.
+          eventType: code.eventType,
+          modality: code.modality ?? conferenceModality,
           placeOfService: placeOfService.trim(),
           unitCount: unitCount.trim(),
           unitCost: unitCost.trim() === "" ? null : unitCost.trim(),
           homelessnessIndicator,
-          diagnosisCodes: diagnoses
-            .split(/[,;\s]+/)
-            .map((c) => c.trim())
-            .filter(Boolean),
+          diagnosisCodes: diagnoses,
         });
         setBusy(false);
       }}
     >
-      <label className={label}>
-        Kind
-        <select className={field} value={eventType} onChange={(e) => setEventType(e.target.value as EcmEventType)}>
-          {types.map((t) => (
-            <option key={t} value={t}>
-              {ECM_EVENT_TYPE_LABELS[t]}
+      <label className={`${label} sm:col-span-2`}>
+        Billing code
+        <select className={field} value={codeId} onChange={(e) => setCodeId(e.target.value)} required>
+          {codes.map((c) => (
+            <option key={c.id} value={c.id}>
+              {codeOf(c)} · {c.description}
+              {c.unit ? ` (${c.unit.toLowerCase()})` : ""}
             </option>
           ))}
         </select>
-        {missed && <span className="text-xs font-normal text-ds-muted">A missed contact bills only as outreach.</span>}
+        <span className="text-xs font-normal text-ds-muted">
+          {missed
+            ? "A missed contact bills only as outreach that didn't reach them."
+            : "Only the codes for this note's writer are offered: DHCS codes clinical and non-clinical staff apart."}
+        </span>
       </label>
-      <label className={label}>
-        Delivered
-        <select className={field} value={modality} onChange={(e) => setModality(e.target.value as EcmModality)}>
-          {ECM_MODALITIES.map((m) => (
-            <option key={m} value={m}>
-              {ECM_MODALITY_LABELS[m]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {code?.eventType === "team_conference" && (
+        <label className={label}>
+          Conference held
+          <select className={field} value={conferenceModality} onChange={(e) => setConferenceModality(e.target.value as EcmModality)}>
+            {ECM_MODALITIES.map((m) => (
+              <option key={m} value={m}>
+                {ECM_MODALITY_LABELS[m]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className={label}>
         Place of service
         <select className={field} value={PLACES.some(([v]) => v === placeOfService) ? placeOfService : "other"} onChange={(e) => setPlace(e.target.value === "other" ? "" : e.target.value)}>
@@ -557,17 +639,14 @@ function EncounterForm({
           <input className={field} inputMode="decimal" value={unitCost} onChange={(e) => setCost(e.target.value)} placeholder={rate ? undefined : "e.g. 127.50"} required={!rate} />
         </label>
       </div>
-      <label className={`${label} sm:col-span-2`}>
-        Diagnosis codes (ICD-10, up to ten, in order)
-        <input className={field} value={diagnoses} onChange={(e) => setDiagnoses(e.target.value)} placeholder="e.g. Z59.0, F32.9" />
-      </label>
+      <div className="flex flex-col gap-1 sm:col-span-2">
+        <span className={label}>Diagnosis codes (ICD-10, up to ten, primary first)</span>
+        <DiagnosisPicker value={diagnoses} onChange={setDiagnoses} options={diagnosisOptions} />
+      </div>
       <label className="flex items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" checked={homelessnessIndicator} onChange={(e) => setHomeless(e.target.checked)} />
         Experiencing homelessness (the invoice says HOMELESS in place of their address)
       </label>
-      <p className="text-xs text-ds-muted sm:col-span-2">
-        The billing code is worked out from the kind, how it was delivered and whether clinical staff wrote the note.
-      </p>
       <div className="flex gap-2 sm:col-span-2">
         <button className={primary} disabled={busy}>
           {busy ? "Saving…" : initial ? "Save correction" : "Save billing"}

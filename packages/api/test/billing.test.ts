@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { auditLog, ecmEncounters, notes, participants, type Db } from "@nmbm/db";
+import { auditLog, ecmEncounters, ecmHcpcsCodes, notes, participants, type Db } from "@nmbm/db";
 import { and, eq, sql } from "drizzle-orm";
-import { chargeFor, sumMoney } from "@nmbm/shared";
+import { addDays, chargeFor, sumMoney } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
 import { staff, staffWith, admit, unique, isoDaysAgo } from "./support/fixtures.js";
 import { INVOICE_COLUMNS } from "../src/modules/billing/service.js";
@@ -135,8 +135,9 @@ describe("setting billing up", () => {
 
   it("keeps staff NPIs, ten digits, and shows the DHCS code table read-only", async () => {
     const setup = (await billing.get("/api/billing/setup")).body;
-    expect(setup.codes).toHaveLength(9);
-    expect(setup.codes.map((c: { hcpcsCode: string }) => c.hcpcsCode).sort()[0]).toBe("G9007");
+    const ecm = setup.codes.filter((c: { program: string }) => c.program === "ecm");
+    expect(ecm).toHaveLength(9);
+    expect(ecm.map((c: { hcpcsCode: string }) => c.hcpcsCode).sort()[0]).toBe("G9007");
     expect((await billing.put(`/api/billing/staff/${chwId}/npi`, { npi: "12" })).status).toBe(400);
     expect((await billing.put(`/api/billing/staff/${chwId}/npi`, { npi: "1987654321" })).status).toBe(200);
     expect((await chw.put(`/api/billing/staff/${chwId}/npi`, { npi: "1987654321" })).status).toBe(403);
@@ -173,8 +174,35 @@ describe("enrollment", () => {
     // After it ends, a new one can start the day after.
     const ended = await director.post(`/api/ecm-enrollments/${open.id}/disenroll`, { disenrollmentDate: isoDaysAgo(5), disenrollmentReason: "Plan changed" });
     expect(ended.status, JSON.stringify(ended.body)).toBe(200);
-    expect((await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId, enrollmentDate: isoDaysAgo(5) })).status).toBe(409);
+    const sameDay = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId, enrollmentDate: isoDaysAgo(5) });
+    expect(sameDay.status).toBe(409);
+    expect(sameDay.body.message).toContain(`through ${isoDaysAgo(5)}`);
+    expect(sameDay.body.message).toContain(`Start this one on ${isoDaysAgo(4)} or later`);
     expect((await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId, enrollmentDate: isoDaysAgo(4) })).status).toBe(201);
+  });
+
+  // Reported from use: end an enrollment today, then enroll again with the
+  // form's dates left at today. The ended one still covers today, so the
+  // refusal has to say that and name tomorrow, not call them still enrolled.
+  it("after ending one today, refuses today by naming tomorrow, and takes tomorrow", async () => {
+    const p = await admit(db, { workerId: chwId, actorId: directorId });
+    const today = isoDaysAgo(0);
+    const tomorrow = addDays(today, 1);
+    const first = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId, enrollmentDate: isoDaysAgo(40) });
+    expect(first.status).toBe(201);
+    const whileOpen = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId: unratedContractId, enrollmentDate: today });
+    expect(whileOpen.status).toBe(409);
+    expect(whileOpen.body.message).toMatch(/still enrolled under .* with no end date/);
+    const ended = await director.post(`/api/ecm-enrollments/${first.body.id}/disenroll`, { disenrollmentDate: today, disenrollmentReason: "Plan changed" });
+    expect(ended.status, JSON.stringify(ended.body)).toBe(200);
+    const again = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId: unratedContractId, enrollmentDate: today });
+    expect(again.status).toBe(409);
+    expect(again.body.message).not.toMatch(/still enrolled/);
+    expect(again.body.message).toContain(`Start this one on ${tomorrow} or later`);
+    const next = await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId: unratedContractId, enrollmentDate: tomorrow });
+    expect(next.status, JSON.stringify(next.body)).toBe(201);
+    const seen = (await director.get(`/api/participants/${p.participantId}/billing`)).body.enrollments;
+    expect(seen).toHaveLength(2);
   });
 
   it("ends with a reason, once, not before it began, and not leaving billed notes after the end", async () => {
@@ -512,3 +540,120 @@ describe("in reports", () => {
     expect(enrollments.status).toBe(200);
   });
 });
+
+describe("DHCS's code table", () => {
+  type Code = {
+    program: string;
+    service: string;
+    hcpcsCode: string;
+    modifier: string | null;
+    eventType: string | null;
+    staffType: string | null;
+    modality: string | null;
+    unit: string | null;
+    billingNote: string | null;
+    dhcsGuidanceVersion: string;
+  };
+  const find = (codes: Code[], code: string, modifier: string | null) =>
+    codes.find((c) => c.hcpcsCode === code && c.modifier === modifier);
+
+  it("holds every ECM and Community Supports code in DHCS's January 2026 guidance, with its service and unit", async () => {
+    const codes: Code[] = (await billing.get("/api/billing/setup")).body.codes;
+    const cs = codes.filter((c) => c.program === "community_supports");
+    expect(codes.filter((c) => c.program === "ecm")).toHaveLength(9);
+    expect(cs).toHaveLength(42);
+    expect(new Set(cs.map((c) => c.service)).size).toBe(15);
+    expect(codes.every((c) => c.dhcsGuidanceVersion === "2026-01")).toBe(true);
+
+    expect(find(codes, "H0044", "U2")).toMatchObject({
+      service: "Housing Deposits",
+      unit: "Per month",
+      billingNote: "Report the deposit amounts",
+    });
+    expect(find(codes, "T1016", "U8,GQ")).toMatchObject({ unit: "Per 15 minutes" });
+    expect(find(codes, "S9977", "U9")).toMatchObject({ service: "Medically Tailored Meals/Medically Supportive Food" });
+    expect(find(codes, "G9012", "U8")).toMatchObject({ program: "ecm", unit: "Per attempt", service: "Enhanced Care Management" });
+    // Nothing a note could be coded as: no kind, staff or delivery on any of them.
+    expect(cs.every((c) => c.eventType === null && c.staffType === null && c.modality === null)).toBe(true);
+  });
+
+  it("is held by the database: one live row per code, and the ECM fields on ECM codes only", async () => {
+    const base = { service: "Test", description: "Test", dhcsGuidanceVersion: "2026-01" };
+    // The same code and modifier twice.
+    await expect(
+      db.insert(ecmHcpcsCodes).values({ ...base, program: "community_supports", hcpcsCode: "H0044", modifier: "U2" }),
+    ).rejects.toThrow();
+    // A Community Supports code that a note could be coded as.
+    await expect(
+      db.insert(ecmHcpcsCodes).values({ ...base, program: "community_supports", hcpcsCode: "Z0001", modifier: "U6", eventType: "core_service" }),
+    ).rejects.toThrow();
+    await expect(
+      db.insert(ecmHcpcsCodes).values({ ...base, program: "community_supports", hcpcsCode: "Z0002", modifier: "U6", staffType: "clinical" }),
+    ).rejects.toThrow();
+    // An ECM code with no kind.
+    await expect(db.insert(ecmHcpcsCodes).values({ ...base, program: "ecm", hcpcsCode: "Z0003", modifier: "U6" })).rejects.toThrow();
+    const [{ n }] = (await db.execute(sql`SELECT count(*)::int AS n FROM ecm_hcpcs_codes WHERE hcpcs_code LIKE 'Z000%'`)) as unknown as {
+      n: number;
+    }[];
+    expect(n).toBe(0);
+  });
+});
+
+describe("the billing form's choices", () => {
+  type Offered = { hcpcsCode: string; modifier: string | null; eventType: string };
+  const offered = async (noteId: string, as: Client = chw) => {
+    const res = await as.get(`/api/notes/${noteId}/billing`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body as { codes: Offered[]; diagnosisCodes: { code: string; name: string | null }[] };
+  };
+  const codes = (list: Offered[]) => list.map((c) => `${c.hcpcsCode}${c.modifier ? `-${c.modifier}` : ""}`).sort();
+
+  it("offers only the ECM codes that fit the note's writer, and outreach only for a missed contact", async () => {
+    const p = await enrolledClient();
+    expect(codes((await offered(await note(p))).codes)).toEqual(["G9007", "G9012-U2", "G9012-U2,GQ", "G9012-U8", "G9012-U8,GQ"]);
+    expect(codes((await offered(await note(p, director), director)).codes)).toEqual([
+      "G9007",
+      "G9008-U1",
+      "G9008-U1,GQ",
+      "G9008-U8",
+      "G9008-U8,GQ",
+    ]);
+    const missed = await note(p, chw, { contactResult: "no_contact", body: "Called, no answer." });
+    expect(codes((await offered(missed)).codes)).toEqual(["G9012-U8", "G9012-U8,GQ"]);
+  });
+
+  it("offers nothing for a note from before notes said whether clinical staff wrote them", async () => {
+    const p = await enrolledClient();
+    const n = await note(p);
+    await db.update(notes).set({ authorClinical: null }).where(eq(notes.id, n));
+    expect((await offered(n)).codes).toEqual([]);
+  });
+
+  it("offers NMBM's own diagnosis codes in their order, capitals, without retired ones", async () => {
+    const admin = await signIn(app, (await staff(db, "system_administrator")).email);
+    const add = (label: string, description?: string) =>
+      admin.post("/api/admin/config/lists/diagnosis_codes/items", { label, description });
+    const first = await add(" f32.9 ", "Major depressive disorder, single episode, unspecified");
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.label).toBe("F32.9");
+    const second = await add("E11.9", "Type 2 diabetes mellitus without complications");
+    const gone = await add("I10");
+    expect((await admin.post(`/api/admin/config/items/${gone.body.id}/retire`)).status).toBe(200);
+    // A name where the code belongs, on adding and on renaming.
+    expect((await add("Depression")).status).toBe(422);
+    expect((await admin.patch(`/api/admin/config/items/${second.body.id}`, { label: "Diabetes" })).status).toBe(422);
+
+    const p = await enrolledClient();
+    const list = (await offered(await note(p))).diagnosisCodes.map((d) => d.code);
+    expect(list.indexOf("F32.9")).toBeGreaterThanOrEqual(0);
+    expect(list.indexOf("F32.9")).toBeLessThan(list.indexOf("E11.9"));
+    expect(list).not.toContain("I10");
+    // And the database holds the same shape.
+    await expect(
+      db.execute(
+        sql`INSERT INTO config_list_items (list_key, label, created_by_id) VALUES ('diagnosis_codes', 'Not a code', ${directorId})`,
+      ),
+    ).rejects.toThrow();
+  });
+});
+
