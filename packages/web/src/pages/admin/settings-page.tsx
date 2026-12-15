@@ -95,7 +95,13 @@ export default function SettingsPage() {
         <ListEditor listKey="note_services" list={config.lists.note_services} onChanged={loadConfig} />
       </TabPanel>
       <TabPanel id="note-templates" active={tab} idPrefix="config">
-        <TemplateEditor templates={config.templates} services={config.lists.note_services.items} onChanged={loadConfig} />
+        <TemplateEditor
+          templates={config.templates}
+          services={config.lists.note_services.items}
+          roles={config.roles}
+          tags={config.lists.client_tags.items}
+          onChanged={loadConfig}
+        />
       </TabPanel>
       <TabPanel id="goals" active={tab} idPrefix="config">
         <ListEditor listKey="care_plan_goal_categories" list={config.lists.care_plan_goal_categories} onChanged={loadConfig} />

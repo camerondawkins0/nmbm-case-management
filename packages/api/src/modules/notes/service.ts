@@ -14,6 +14,7 @@ import * as repository from "./repository.js";
 import { conflict, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { assertNoteService, assertNoteTemplate } from "../config/service.js";
+import { builtNoteContent } from "../config/note-template-builder.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 
 // A contact can be written up any time after the day it happened, but it
@@ -32,8 +33,9 @@ export function assertServiceDate(serviceDate: string) {
 // without a word, and so would text sent for a clinical one.
 export function noteContent(
   form: ClinicalNoteForm | null,
-  sent: { body?: string; clinical?: unknown; contactResult?: string },
+  sent: { body?: string; clinical?: unknown; answers?: unknown; contactResult?: string },
 ): { body: string; clinicalForm: ClinicalNoteForm | null; clinicalContent: ClinicalNoteContent | null } {
+  if (sent.answers !== undefined) throw unprocessable("Only a built template takes answers");
   if (!form) {
     if (sent.clinical !== undefined) throw unprocessable("Only a clinical form takes sections");
     if (!sent.body?.trim()) throw unprocessable("Write what happened");
@@ -85,9 +87,15 @@ export async function recordNote(
 
   const serviceId = await assertNoteService(db, input.serviceId);
   const goalId = await assertNoteGoal(db, input.goalId, episode.id);
-  // A clinical form comes only from a template the administrator offers.
-  const template = await assertNoteTemplate(db, input.templateId);
-  const content = noteContent(template?.form ?? null, input);
+  // A clinical form or a built template comes only from a template the
+  // administrator offers, to this author, on this record.
+  const template = await assertNoteTemplate(db, input.templateId, { userId: authorId, held, participantId: input.participantId });
+  if (template?.goalRequired && !goalId) {
+    throw unprocessable(`A note from "${template.name}" names the care plan goal it was for. Choose one.`);
+  }
+  const content = template?.version
+    ? { ...(await builtNoteContent(db, template.version, input, input.contactResult)), clinicalForm: null, clinicalContent: null }
+    : { ...noteContent(template?.form ?? null, input), templateVersionId: null, templateAnswers: null };
 
   const note = await repository.insert(
     db,

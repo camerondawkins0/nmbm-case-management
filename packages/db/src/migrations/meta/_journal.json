@@ -274,6 +274,13 @@
       "when": 1766275200000,
       "tag": "0039_diagnosis_codes_list",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1766361600000,
+      "tag": "0040_note_template_builder",
+      "breakpoints": true
     }
   ]
 }

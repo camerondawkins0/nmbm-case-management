@@ -168,6 +168,10 @@ const noteSelection = {
   // its content; `body` is the same note as text.
   clinicalForm: notes.clinicalForm,
   clinicalContent: notes.clinicalContent,
+  // A note from a built template: the version it was written on and its
+  // answers, shown question by question; `body` is the same as text.
+  templateVersionId: notes.templateVersionId,
+  templateAnswers: notes.templateAnswers,
   templateName: sql<string | null>`(select t.name from "note_templates" t where t.id = "notes"."template_id")`,
   createdAt: notes.createdAt,
   clinicalReview: notes.clinicalReview,

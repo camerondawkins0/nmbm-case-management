@@ -123,6 +123,10 @@ export type ParticipantNote = {
   // A SOAP, DAP or GIRP note: shown section by section from its content.
   clinicalForm: ClinicalNoteForm | null;
   clinicalContent: ClinicalNoteContent | null;
+  // A note from a built template: the version it was written on and its
+  // answers, shown question by question.
+  templateVersionId: string | null;
+  templateAnswers: Answers | null;
   templateName: string | null;
   createdAt: string;
   clinicalReview: boolean;
@@ -216,6 +220,8 @@ export type PendingNote = {
   body: string;
   clinicalForm: ClinicalNoteForm | null;
   clinicalContent: ClinicalNoteContent | null;
+  templateVersionId: string | null;
+  templateAnswers: Answers | null;
   contactResult: ContactResult;
   serviceDate: string;
   serviceName: string | null;

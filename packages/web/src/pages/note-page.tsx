@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { CLINICAL_NOTE_FORM_DEFS, PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
+import { CLINICAL_NOTE_FORM_DEFS, PARTICIPANT_LABEL_PLURAL, noteAnswerProblems, todayInOrg, type Answers } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
 import type { Me, NoteDetail } from "../lib/types.js";
@@ -21,6 +21,7 @@ import {
   staffKind,
   type ClinicalDraft,
 } from "../components/clinical-note.js";
+import { BuiltNoteView, NoteTemplateFields, useTemplateVersion } from "../components/note-template-fields.js";
 
 // One note, on a page of its own (/notes/:id). A SOAP, DAP or GIRP note is
 // a dozen fields and several long sections: read in place on the record it
@@ -30,8 +31,9 @@ import {
 // printout, and room for its author to revise it when it comes back.
 
 // What the page calls a note: its form, or what kind of contact it was.
-export function noteTitle(note: Pick<NoteDetail, "clinicalForm" | "contactResult">) {
+export function noteTitle(note: Pick<NoteDetail, "clinicalForm" | "contactResult"> & { templateVersionId?: string | null; templateName?: string | null }) {
   if (note.clinicalForm) return `${CLINICAL_NOTE_FORM_DEFS[note.clinicalForm].label} note`;
+  if (note.templateVersionId && note.templateName) return note.templateName;
   return note.contactResult === "contacted" ? "Contact note" : "Missed contact";
 }
 
@@ -138,6 +140,8 @@ export default function NotePage({ me }: { me: Me }) {
             />
           ) : note.clinicalForm && note.clinicalContent ? (
             <ClinicalNoteView form={note.clinicalForm} content={note.clinicalContent} />
+          ) : note.templateVersionId && note.templateAnswers ? (
+            <BuiltNote note={note} />
           ) : (
             <p className="whitespace-pre-wrap text-sm text-ds-ink">{note.body}</p>
           )}
@@ -249,9 +253,21 @@ function RevisionForm({ note, onCancel, onSaved }: { note: NoteDetail; onCancel:
   const openGoals = note.goals.filter((g) => !g.voidedAt && !g.outcome);
   const sameStay = note.episodeId === note.participant.episodeId;
   const clinicalForm = note.clinicalForm && clinical ? note.clinicalForm : null;
+  // A built note is revised answer by answer, on the version it was
+  // written on.
+  const builtItems = useTemplateVersion(note.templateVersionId);
+  const [answers, setAnswers] = useState<Answers>(note.templateAnswers ?? {});
+  const built = note.templateVersionId ? builtItems : null;
 
   const unchanged = body === note.body && serviceDate === note.serviceDate && goalId === (note.goalId ?? "");
-  const disabled = saving || (clinicalForm ? clinicalProblems(clinicalForm, clinical!).length > 0 : !body.trim() || unchanged);
+  const disabled =
+    saving ||
+    (note.templateVersionId && !built) ||
+    (clinicalForm
+      ? clinicalProblems(clinicalForm, clinical!).length > 0
+      : built
+        ? noteAnswerProblems(built, answers, { contactResult: note.contactResult }).problems.length > 0
+        : !body.trim() || unchanged);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -261,7 +277,7 @@ function RevisionForm({ note, onCancel, onSaved }: { note: NoteDetail; onCancel:
       await api(`/api/notes/${note.id}`, {
         method: "PATCH",
         body: JSON.stringify({
-          ...(clinicalForm ? { clinical: clinicalPayload(clinicalForm, clinical!) } : { body }),
+          ...(clinicalForm ? { clinical: clinicalPayload(clinicalForm, clinical!) } : built ? { answers } : { body }),
           serviceDate,
           goalId: goalId || null,
         }),
@@ -303,6 +319,24 @@ function RevisionForm({ note, onCancel, onSaved }: { note: NoteDetail; onCancel:
           onChange={setClinical}
           client={{ name: `${note.participant.firstName} ${note.participant.lastName}`, dateOfBirth: note.participant.dateOfBirth }}
         />
+      ) : note.templateVersionId ? (
+        built ? (
+          <NoteTemplateFields
+            items={built}
+            answers={answers}
+            contactResult={note.contactResult}
+            onAnswer={(sid, v) =>
+              setAnswers((a) => {
+                const next = { ...a };
+                if (v === null) delete next[sid];
+                else next[sid] = v;
+                return next;
+              })
+            }
+          />
+        ) : (
+          <PageLoading />
+        )
       ) : (
         <textarea
           aria-label="Revised note"
@@ -327,4 +361,13 @@ function RevisionForm({ note, onCancel, onSaved }: { note: NoteDetail; onCancel:
       </div>
     </form>
   );
+}
+
+// A note from a built template, question by question, read against the
+// version it was written on. Until that loads, and if it can't, the
+// note's own text says the same thing.
+function BuiltNote({ note }: { note: NoteDetail }) {
+  const items = useTemplateVersion(note.templateVersionId);
+  if (!items) return <p className="whitespace-pre-wrap text-sm text-ds-ink">{note.body}</p>;
+  return <BuiltNoteView items={items} answers={note.templateAnswers ?? {}} contactResult={note.contactResult} />;
 }

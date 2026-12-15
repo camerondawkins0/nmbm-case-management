@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { pgTable, uuid, text, timestamp, boolean, date, jsonb } from "drizzle-orm/pg-core";
-import type { ClinicalNoteContent, ClinicalNoteForm } from "@nmbm/shared";
+import type { Answers, ClinicalNoteContent, ClinicalNoteForm } from "@nmbm/shared";
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
@@ -38,6 +38,12 @@ export const notes = pgTable("notes", {
   // reads a note's text reads a clinical one whole.
   clinicalForm: text("clinical_form").$type<ClinicalNoteForm>(),
   clinicalContent: jsonb("clinical_content").$type<ClinicalNoteContent>(),
+  // A note from a built template (migration 0040): the version it was
+  // written on and its answers, which are the record. `body` is written
+  // from them, as for a clinical note. No reference to the versions
+  // table here: notes.ts loads before it, and the database holds the key.
+  templateVersionId: uuid("template_version_id"),
+  templateAnswers: jsonb("template_answers").$type<Answers>(),
   // U6: CHW supervisor / Program Manager approval, or Clinical Director
   // for APCC/ACSW intern notes.
   status: noteStatusEnum("status").notNull().default("pending_review"),
