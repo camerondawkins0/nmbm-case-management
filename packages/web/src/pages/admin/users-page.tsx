@@ -4,6 +4,7 @@ import { api, ApiError } from "../../lib/api.js";
 import type { AdminUser, StaffInvite } from "../../lib/types.js";
 import { Pill } from "../../components/flags.js";
 import { StaffInvites, type RoleChoice as Role } from "./staff-invites.js";
+import { StaffExtras } from "./staff-extras.js";
 
 // M31: "Dayna and myself until we get an IT." Until this screen, the
 // only way to give someone a role was to run a seed script against the
@@ -14,6 +15,7 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<Record<string, string>>({});
   const [invites, setInvites] = useState<{ domain: string | null; invites: StaffInvite[] }>({ domain: null, invites: [] });
+  const [meId, setMeId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api<AdminUser[]>("/api/admin/users").then(setUsers).catch(() => setUsers([]));
@@ -24,6 +26,11 @@ export default function AdminUsersPage() {
   }, []);
 
   useEffect(load, [load]);
+  // Nobody changes their own extras; the server refuses it, and the card
+  // says so rather than offering it.
+  useEffect(() => {
+    api<{ id: string }>("/api/me").then((me) => setMeId(me.id)).catch(() => setMeId(null));
+  }, []);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -45,6 +52,8 @@ export default function AdminUsersPage() {
       <p className="mt-1 text-sm text-ds-muted">
         Accounts are created the first time someone signs in with Google. Roles decide what
         they can see and do. Add someone before then to have their roles ready when they arrive.
+        When one person needs something their role doesn't give, without giving it to everyone in
+        the role, add it as an extra permission on their card.
       </p>
 
       {error && (
@@ -65,11 +74,19 @@ export default function AdminUsersPage() {
                 <span className="font-medium text-ds-ink">{user.displayName}</span>
                 <span className="ml-2 text-sm text-ds-muted">{user.email}</span>
               </div>
-              {user.active ? (
-                <Pill tone="ok">Active</Pill>
-              ) : (
-                <Pill tone="muted">Deactivated</Pill>
-              )}
+              <span className="flex flex-wrap gap-1.5">
+                {user.extras.some((e) => e.state === "current") && (
+                  <Pill tone="warn">
+                    {user.extras.filter((e) => e.state === "current").length} extra{" "}
+                    {user.extras.filter((e) => e.state === "current").length === 1 ? "permission" : "permissions"}
+                  </Pill>
+                )}
+                {user.active ? (
+                  <Pill tone="ok">Active</Pill>
+                ) : (
+                  <Pill tone="muted">Deactivated</Pill>
+                )}
+              </span>
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -158,6 +175,8 @@ export default function AdminUsersPage() {
                 </button>
               )}
             </div>
+
+            <StaffExtras user={user} isSelf={user.id === meId} run={run} />
           </li>
         ))}
       </ul>

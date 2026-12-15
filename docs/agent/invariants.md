@@ -512,6 +512,44 @@ the Permissions page (`admin.roles.manage`) changes it.
 - The page's warnings (`permissionWarnings`, e.g. "Write notes" with no
   way to see a client) are advice, not rules: the server already
   refuses each action on its own terms.
+
+**Extra permissions for one person** (`user_permission_grants`,
+`admin/extras.ts`, migration 0041; Cameron, 2026-12-15).
+
+- **Grant-only.** An extra adds a permission on top of a person's roles.
+  Nothing takes one away from what a role gives: a person quietly
+  exempt from their role is access nobody can read off a screen.
+- **Counted everywhere a permission is.** `getPermissions` is roles plus
+  extras that apply today; `holdsAnySql` (in `plugins/authorize.ts`) is
+  the same rule for questions about many people (who can hold a
+  caseload, the lockout count). Nothing else should join
+  `role_permissions` to `user_roles` to answer "can they": it would
+  miss extras.
+- **Whether one applies is derived.** `expires_on` is the last day it
+  applies, in NMBM's day (`todayInOrg`); removal stamps who, when and an
+  optional why. No "expired" column: the day passing is enough.
+- **A reason every time**, kept on the row and in the audit line, with
+  who gave it. Giving it again (a new last day or reason) closes the
+  standing row ("Given again") in the same transaction; one standing row
+  per person and permission, held by a partial unique index.
+- **Who gives them:** `admin.users.manage`, never to themselves, never
+  to a deactivated account, never a permission their roles already give,
+  and only what the giver holds (same rule and exemptions as giving a
+  role). Reactivating someone checks their current extras too.
+- **Lockout counts only extras with no end date.** One that runs out
+  next week would satisfy the guard today and leave nobody then, with no
+  change made that day for the guard to refuse. Removing an extra runs
+  the guard like any other change.
+- **Side effects follow the permission.** `notes.clinical_staff` as an
+  extra marks the notes written while it applies, exactly as through a
+  role; the mark is fixed on the note when written, so it survives the
+  extra ending. `notes.reviewed_clinically` routes notes the same way.
+  The Staff page says so when either is chosen
+  (`EXTRA_PERMISSION_EFFECTS`).
+- **Visible beside the role.** The Staff page lists each person's
+  extras (current, ended, removed); the Permissions page names who in a
+  role holds extras, notes them on each permission row, and lists every
+  current extra, soonest to end first, as the review list.
 ## Follow-up calls are derived from the closure, and settle once (M12)
 
 - **Nothing about the schedule is stored.** Due dates come from the

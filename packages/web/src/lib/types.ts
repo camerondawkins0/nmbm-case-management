@@ -189,6 +189,26 @@ export type AdminUser = {
   active: boolean;
   deactivatedAt: string | null;
   roles: { code: string; label: string }[];
+  // What their roles give, so an extra is only offered where it adds something.
+  rolePermissions: Permission[];
+  // Every extra they've been given, newest first: current, ended and removed.
+  extras: PermissionExtra[];
+};
+
+// A permission given to one person on top of their roles. `state` is
+// worked out by the server from the last day and removal, never stored.
+export type PermissionExtra = {
+  id: string;
+  permission: Permission;
+  label: string;
+  reason: string;
+  expiresOn: string | null;
+  grantedAt: string;
+  grantedByName: string;
+  revokedAt: string | null;
+  revokedByName: string | null;
+  revokeReason: string | null;
+  state: "current" | "ended" | "removed";
 };
 
 // Someone added on the Staff page who hasn't signed in yet.
@@ -706,6 +726,21 @@ export type PermissionGrid = {
   grants: Record<string, Permission[]>;
   defaults: Record<string, Permission[]>;
   changes: { role: string; permission: Permission; changedAt: string; changedByName: string }[];
+  // Extras that apply today, soonest to end first, with each holder's roles.
+  extras: GridExtra[];
+};
+
+export type GridExtra = {
+  id: string;
+  userId: string;
+  displayName: string;
+  email: string;
+  permission: Permission;
+  reason: string;
+  expiresOn: string | null;
+  grantedAt: string;
+  grantedByName: string;
+  roles: string[];
 };
 
 // A note a reviewer sent back to its author, with why (U6).

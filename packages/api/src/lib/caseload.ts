@@ -1,9 +1,9 @@
 import type { Db } from "@nmbm/db";
-import { assignments, secondaryAssignments, episodes, permissions, rolePermissions, roles, userRoles, users } from "@nmbm/db";
+import { assignments, secondaryAssignments, episodes, users } from "@nmbm/db";
 import { eq, and, isNull, isNotNull, gte, desc, sql, inArray } from "drizzle-orm";
 import { hiddenDetailFields, type Permission, type RestrictedDetailField } from "@nmbm/shared";
 import { conflict, notFound } from "../plugins/errors.js";
-import { getPermissions } from "../plugins/authorize.js";
+import { getPermissions, holdsAnySql } from "../plugins/authorize.js";
 import { getSetting } from "./settings.js";
 
 export type CallerScope = {
@@ -159,14 +159,9 @@ export function keepVisible<T extends { participantId: string }>(rows: T[], visi
 // no-contact ladder and care plan clocks running on nobody's screen.
 // By permission, so a role NMBM add for case work qualifies the moment
 // it can do both.
+// An extra counts here as it does everywhere (plugins/authorize.ts).
 function holdsAny(codes: Permission[]) {
-  return sql`exists (
-    select 1 from ${userRoles}
-    join ${roles} on ${roles.id} = ${userRoles.roleId} and ${roles.active}
-    join ${rolePermissions} on ${rolePermissions.roleId} = ${userRoles.roleId}
-    join ${permissions} on ${permissions.id} = ${rolePermissions.permissionId}
-    where ${userRoles.userId} = ${users.id} and ${inArray(permissions.code, codes)}
-  )`;
+  return holdsAnySql(sql`"users"."id"`, codes);
 }
 
 export async function listCaseloadWorkers(db: Db, onlyId?: string) {
@@ -194,7 +189,7 @@ export async function assertCaseloadWorker(db: Db, workerId: string) {
   const [ok] = await listCaseloadWorkers(db, workerId);
   if (!ok) {
     throw conflict(
-      `${worker.displayName} can't take a caseload: their roles don't let them both write notes and see clients.`,
+      `${worker.displayName} can't take a caseload: their roles and extra permissions don't let them both write notes and see clients.`,
     );
   }
   return worker;

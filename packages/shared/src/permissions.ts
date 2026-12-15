@@ -354,7 +354,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "billing.enroll": { group: "Billing", label: "Enroll in ECM", description: "Record that a health plan authorized a client for ECM under a contract, and end it." },
   "billing.invoice": { group: "Billing", label: "Raise invoices", description: "Invoice a contract's encounters for a period, download the invoice file, and record what the plan did with it. Logged." },
   "billing.configure": { group: "Billing", label: "Set up billing", description: "Keep NMBM's billing details (NPI, TIN, address), the health plan contracts and their rates, and staff NPIs." },
-  "admin.users.manage": { group: "Administration", label: "Manage staff", description: "Give staff their roles, and deactivate or reactivate accounts." },
+  "admin.users.manage": { group: "Administration", label: "Manage staff", description: "Give staff their roles and extra permissions, and deactivate or reactivate accounts." },
   "admin.roles.manage": { group: "Administration", label: "Change permissions", description: "Change what each role can do, on this screen." },
   "admin.settings.manage": { group: "Administration", label: "Change settings and lists", description: "Change settings such as the former case manager's access window, and the lists other pages offer: note services and templates, goal categories, client tags, referral services and partners, consent forms, and the housing placement lists and exit outcomes." },
   "reports.run": { group: "Reports", label: "Build reports", description: "Build, save and run reports over the clients they can see, on screen." },
@@ -439,4 +439,50 @@ export function permissionWarnings(held: Permission[]) {
     if (!need || need.anyOf.some((n) => has.has(n))) return [];
     return [{ permission: p, needs: need.anyOf, why: need.why }];
   });
+}
+
+/* ------------------------------------------------------------------ *
+ * Extra permissions for one person (Cameron, 2026-12-15): a duty their
+ * role doesn't cover, without giving it to everyone in the role.
+ * Grant-only — nothing here takes a permission away.
+ * ------------------------------------------------------------------ */
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-01-31");
+
+export const permissionExtraCreateSchema = z.object({
+  permission: z.enum(PERMISSIONS),
+  // Why this person, and not their role. Required: an auditor asking who
+  // could see what will also ask why, and the answer is only ever known
+  // the day it's given.
+  reason: z.string().trim().min(3, "Say why they need it").max(300, "Keep it under 300 characters"),
+  // The last day it applies, in NMBM's day. Blank for no end date.
+  expiresOn: z.preprocess((v) => (v === "" ? null : v), day.nullish()),
+});
+export type PermissionExtraCreate = z.infer<typeof permissionExtraCreateSchema>;
+
+export const permissionExtraRevokeSchema = z.object({
+  reason: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+    z.string().trim().max(300, "Keep it under 300 characters").nullish(),
+  ),
+});
+
+// What an extra does beyond letting somebody do something, said wherever
+// one is given. These two label or route the notes a person writes, at
+// the moment each note is saved, so a note keeps what it was saved with
+// after the extra ends.
+export const EXTRA_PERMISSION_EFFECTS: Partial<Record<Permission, string>> = {
+  "notes.clinical_staff":
+    "Notes they write while this applies are marked as written by clinical staff, exactly as if their role had it. Notes already written keep the mark they were saved with, and once it ends or is removed, their new notes say non-clinical staff again.",
+  "notes.reviewed_clinically":
+    "This adds a check rather than access: notes they write while it applies go to clinical review instead of their supervisor, and stay on that path after it ends.",
+};
+
+// Whether an extra counts today. Derived, never stored: the last day is
+// the decision a person made, and "expired" follows from it.
+export type ExtraState = "current" | "ended" | "removed";
+export function extraState(row: { expiresOn: string | null; revokedAt: unknown }, today: string): ExtraState {
+  if (row.revokedAt) return "removed";
+  if (row.expiresOn && row.expiresOn < today) return "ended";
+  return "current";
 }
