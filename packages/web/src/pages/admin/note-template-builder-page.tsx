@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import {
   CHOICE_TYPES,
   NOTE_CORE_FIELD_INFO,
@@ -95,11 +95,13 @@ function describeRule(rule: ShowIf, targets: Target[], kind: NoteTemplateItemKin
 
 export default function NoteTemplateBuilderPage() {
   const { id } = useParams();
+  // The new-template page lands here once it has made the template.
+  const arrivedWith = (useLocation().state as { notice?: string } | null)?.notice ?? null;
   const [template, setTemplate] = useState<Builder | null>(null);
   const [version, setVersion] = useState<Version | null>(null);
   const [items, setItems] = useState<NoteTemplateItem[]>([]);
   const [changed, setChanged] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(arrivedWith);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // The preview's own answers and outcome. Nothing in it is saved.

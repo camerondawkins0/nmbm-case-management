@@ -4,9 +4,6 @@ import {
   CLINICAL_NOTE_FORMS,
   CLINICAL_NOTE_FORM_DEFS,
   type ClinicalNoteForm,
-  NOTE_TEMPLATE_STARTS,
-  NOTE_TEMPLATE_START_LABELS,
-  type NoteTemplateStart,
   CONSENT_TYPE_LABELS,
   CONSENT_TYPES,
   CS_SERVICE_LABELS,
@@ -70,9 +67,9 @@ export type AdminConfig = { lists: Record<ConfigListKey, AdminList>; templates: 
 
 // Every change: send it, tell the forms their copy is stale, reload this
 // page's view, and say what happened, or why not, beside the list.
-function useChange(onChanged: () => Promise<void>) {
+function useChange(onChanged: () => Promise<void>, notice: string | null = null) {
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "ok" | "alert"; text: string } | null>(null);
+  const [message, setMessage] = useState<{ tone: "ok" | "alert"; text: string } | null>(notice ? { tone: "ok", text: notice } : null);
   // `then` gets what the server answered, for a change that goes on to
   // another page (a new built template opens its builder).
   async function change(path: string, method: string, body: unknown, done: string, then?: (result: unknown) => void) {
@@ -396,21 +393,22 @@ export function TemplateEditor({
   roles,
   tags,
   onChanged,
+  notice = null,
 }: {
   templates: AdminTemplate[];
   services: AdminItem[];
   roles: AdminRole[];
   tags: AdminItem[];
   onChanged: () => Promise<void>;
+  // Said on arriving back from adding a template on its own page.
+  notice?: string | null;
 }) {
-  const { busy, message, change } = useChange(onChanged);
+  const { busy, message, change } = useChange(onChanged, notice);
   const navigate = useNavigate();
   const active = templates.filter((t) => !t.retiredAt);
   const retired = templates.filter((t) => t.retiredAt);
   const [editing, setEditing] = useState<string | null>(null);
   const [copying, setCopying] = useState<{ id: string; name: string } | null>(null);
-  const [adding, setAdding] = useState<"text" | "built">("built");
-  const [startFrom, setStartFrom] = useState<NoteTemplateStart | "">("");
   const current = services.filter((s) => !s.retiredAt);
   const choices = { services: current, roles, tags };
 
@@ -424,9 +422,14 @@ export function TemplateEditor({
 
   return (
     <section className="nmbm-card nmbm-card--dense" aria-labelledby="templates-heading">
-      <h2 id="templates-heading" className="ds-section-heading">
-        Note templates
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="templates-heading" className="ds-section-heading">
+          Note templates
+        </h2>
+        <Link to="/admin/note-templates/new" className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+          Add a template
+        </Link>
+      </div>
       <p className="mt-1 text-sm text-ds-muted">
         Starting points for a note. A text template fills in the note's text; a built template asks its own questions, some required, some
         shown only when an earlier answer calls for them. Either can fill in the service and outcome, and be offered only to some roles,
@@ -563,55 +566,6 @@ export function TemplateEditor({
         </ol>
       )}
 
-      <details className="mt-3">
-        <summary className="cursor-pointer text-sm font-medium text-ds-ink">Add a template</summary>
-        <div className="mt-2 flex flex-col gap-3">
-          <fieldset className="flex flex-wrap gap-4 text-sm">
-            <legend className="nmbm-sr">Kind of template</legend>
-            <label className="flex items-center gap-2">
-              <input type="radio" checked={adding === "built"} onChange={() => setAdding("built")} />
-              Built from questions
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="radio" checked={adding === "text"} onChange={() => setAdding("text")} />
-              Starting text
-            </label>
-          </fieldset>
-          {adding === "built" && (
-            <label className="ds-field max-w-sm">
-              Start from
-              <select value={startFrom} onChange={(e) => setStartFrom(e.target.value as NoteTemplateStart | "")} className="nmbm-control">
-                <option value="">A blank page</option>
-                {NOTE_TEMPLATE_STARTS.map((f) => (
-                  <option key={f} value={f}>
-                    {NOTE_TEMPLATE_START_LABELS[f]}
-                  </option>
-                ))}
-              </select>
-              <span className="text-xs text-ds-muted">To start from another template instead, use Copy beside it.</span>
-            </label>
-          )}
-          <TemplateForm
-            key={`${templates.length}-${adding}`}
-            built={adding === "built"}
-            choices={choices}
-            busy={busy}
-            submitLabel={adding === "built" ? "Add and lay out its questions" : "Add template"}
-            onSubmit={(v) =>
-              adding === "built"
-                ? change(
-                    "/api/admin/note-templates",
-                    "POST",
-                    { ...v, built: true, ...(startFrom ? { startFrom } : {}) },
-                    `Added "${v.name}". Lay out its questions, then publish it to offer it.`,
-                    openBuilder,
-                  )
-                : change("/api/admin/note-templates", "POST", v, `Added "${v.name}".`)
-            }
-          />
-        </div>
-      </details>
-
       {retired.length > 0 && (
         <details className="mt-3">
           <summary className="cursor-pointer text-sm text-ds-secondary">Retired ({retired.length})</summary>
@@ -712,7 +666,7 @@ function ClinicalForms({
   );
 }
 
-type TemplateValues = {
+export type TemplateValues = {
   name: string;
   body?: string;
   description: string | null;
@@ -724,7 +678,7 @@ type TemplateValues = {
   goalRequired: boolean;
 };
 
-function TemplateForm({
+export function TemplateForm({
   initial,
   built: builtNew = false,
   choices,
