@@ -24,6 +24,7 @@ import BillingPage from "./pages/billing-page.js";
 import FormsPage from "./pages/admin/forms-page.js";
 import IntakeFormsPage from "./pages/admin/intake-forms-page.js";
 import IntakeBuilderPage from "./pages/admin/intake-builder-page.js";
+import NoteTemplateBuilderPage from "./pages/admin/note-template-builder-page.js";
 import RecordIntakePage from "./pages/record-intake-page.js";
 import IntakeViewPage from "./pages/intake-view-page.js";
 import FormBuilderPage from "./pages/admin/form-builder-page.js";
@@ -147,6 +148,7 @@ function StaffApp() {
         <Route path="/admin/forms/:id" element={<FormBuilderPage />} />
         <Route path="/admin/intake" element={<IntakeFormsPage />} />
         <Route path="/admin/intake/:id" element={<IntakeBuilderPage />} />
+        <Route path="/admin/note-templates/:id" element={<NoteTemplateBuilderPage />} />
         <Route path="/assessments/:id" element={<AssessmentPage me={me} />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
       </Routes>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CONFIG_LIST_KEYS, type ClinicalNoteForm, type ConfigListKey, type ConsentType, type ContactResult } from "@nmbm/shared";
+import { CONFIG_LIST_KEYS, type ClinicalNoteForm, type ConfigListKey, type ConsentType, type ContactResult, type NoteTemplateItem } from "@nmbm/shared";
 import { api } from "./api.js";
 
 // The lists NMBM's administrator keeps (Settings), as the forms offer
@@ -17,6 +17,14 @@ export type NoteTemplate = {
   // A clinical form (SOAP, DAP, GIRP): the note is written section by
   // section, and the template has no text.
   form: ClinicalNoteForm | null;
+  // Built from fields in Settings: the version new notes are written on
+  // and its questions. Null for text and clinical form templates.
+  built: boolean;
+  versionId: string | null;
+  items: NoteTemplateItem[] | null;
+  description: string | null;
+  // A note from it names a care plan goal.
+  goalRequired: boolean;
 };
 
 const emptyLists = () => Object.fromEntries(CONFIG_LIST_KEYS.map((k) => [k, []])) as unknown as ConfigLists;
@@ -25,11 +33,12 @@ const emptyLists = () => Object.fromEntries(CONFIG_LIST_KEYS.map((k) => [k, []])
 // administrator's page drops the copy when it changes a list. A failed
 // fetch leaves the lists empty, and each form falls back to typing.
 let lists: Promise<ConfigLists> | null = null;
-let templates: Promise<NoteTemplate[]> | null = null;
+// Per record: a template can be kept to clients with some client tags.
+const templates = new Map<string, Promise<NoteTemplate[]>>();
 
 export function forgetConfig() {
   lists = null;
-  templates = null;
+  templates.clear();
 }
 
 function useShared<T>(load: () => Promise<T>, fallback: T) {
@@ -57,9 +66,17 @@ export function useConfigLists(enabled = true) {
   );
 }
 
-export function useNoteTemplates(enabled = true) {
-  return useShared(
-    () => (enabled ? (templates ??= api<NoteTemplate[]>("/api/note-templates").catch(() => [])) : Promise.resolve([])),
-    [] as NoteTemplate[],
-  );
+// The templates offered to the signed-in person on this record: the
+// server leaves out those kept to other roles, to clinical staff, or to
+// clients with tags this one doesn't have today.
+export function useNoteTemplates(participantId: string, enabled = true) {
+  return useShared(() => {
+    if (!enabled) return Promise.resolve([] as NoteTemplate[]);
+    let pending = templates.get(participantId);
+    if (!pending) {
+      pending = api<NoteTemplate[]>(`/api/note-templates?participantId=${encodeURIComponent(participantId)}`).catch(() => []);
+      templates.set(participantId, pending);
+    }
+    return pending;
+  }, [] as NoteTemplate[]);
 }

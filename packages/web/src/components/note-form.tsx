@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { ContactResult } from "@nmbm/shared";
-import { todayInOrg } from "@nmbm/shared";
+import type { AnswerValue, Answers, ContactResult } from "@nmbm/shared";
+import { noteAnswerProblems, noteTemplateDefaults, todayInOrg } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { DateText } from "./dates.js";
 import type { CarePlanGoal } from "../lib/types.js";
@@ -12,6 +12,7 @@ import {
   emptyClinicalDraft,
   type ClinicalDraft,
 } from "./clinical-note.js";
+import { NoteTemplateFields } from "./note-template-fields.js";
 
 // Where a note being written starts from: the template, and the date,
 // service and goal, when a link already knows them. In the address of the
@@ -74,7 +75,7 @@ export function NoteForm({
   // NMBM's note services and templates (Settings). Neither shows until the
   // administrator has made some.
   const services = useConfigLists()?.note_services ?? [];
-  const templates = useNoteTemplates() ?? [];
+  const templates = useNoteTemplates(participantId) ?? [];
   const [templateId, setTemplateId] = useState(initial.templateId ?? "");
   // A template chosen over text already typed waits for a yes: a visit
   // note is hard to write twice.
@@ -82,10 +83,29 @@ export function NoteForm({
   // A template with a clinical form (SOAP, DAP, GIRP) turns the note into
   // that form. What's typed into it is kept when switching between forms,
   // or back to a plain note and again.
-  const form = templates.find((t) => t.id === templateId)?.form ?? null;
+  const chosen = templates.find((t) => t.id === templateId) ?? null;
+  const form = chosen?.form ?? null;
   const [clinical, setClinical] = useState<ClinicalDraft>(() => emptyClinicalDraft(lastDiagnosis));
   const textTemplates = templates.filter((t) => !t.form);
   const formTemplates = templates.filter((t) => t.form);
+  // A built template's answers, by question. Kept across switching
+  // templates (each question has its own id), and only the chosen
+  // template's are sent.
+  const builtItems = chosen?.built ? (chosen.items ?? []) : null;
+  const [answers, setAnswers] = useState<Answers>({});
+  const builtAnswers = builtItems
+    ? Object.fromEntries(Object.entries(answers).filter(([id]) => builtItems.some((i) => i.stableId === id)))
+    : {};
+  const goalRequired = chosen?.goalRequired ?? false;
+
+  function answer(id: string, value: AnswerValue | null) {
+    setAnswers((a) => {
+      const next = { ...a };
+      if (value === null) delete next[id];
+      else next[id] = value;
+      return next;
+    });
+  }
 
   function apply(t: NoteTemplate) {
     setBody(t.body);
@@ -100,6 +120,13 @@ export function NoteForm({
     setTemplateId(id);
     setPending(null);
     if (!t) return;
+    if (t.built) {
+      // Its starting answers, under whatever was already given.
+      setAnswers((a) => ({ ...noteTemplateDefaults(t.items ?? []), ...a }));
+      if (t.serviceId && !t.serviceRetired && services.some((s) => s.id === t.serviceId)) setServiceId(t.serviceId);
+      if (t.contactResult) setContactResult(t.contactResult);
+      return;
+    }
     if (t.form) {
       // A clinical note records a session that happened.
       setContactResult("contacted");
@@ -121,6 +148,13 @@ export function NoteForm({
         return;
       }
     }
+    if (builtItems) {
+      const { problems } = noteAnswerProblems(builtItems, builtAnswers, { contactResult });
+      if (problems.length) {
+        setError(problems.join(". "));
+        return;
+      }
+    }
     setSaving(true);
     setError(null);
     try {
@@ -132,7 +166,7 @@ export function NoteForm({
             participantId,
             episodeId,
             contactResult,
-            ...(form ? { clinical: clinicalPayload(form, clinical) } : { body }),
+            ...(form ? { clinical: clinicalPayload(form, clinical) } : builtItems ? { answers: builtAnswers } : { body }),
             templateId: templateId || null,
             serviceDate,
             serviceId: serviceId || null,
@@ -145,6 +179,7 @@ export function NoteForm({
       setServiceId("");
       setGoalId("");
       setTemplateId("");
+      setAnswers({});
       setClinical(emptyClinicalDraft(form ? clinical.diagnosis : lastDiagnosis));
       // Telling the worker where the ladder now stands is the whole
       // point of returning the count from the write.
@@ -192,6 +227,7 @@ export function NoteForm({
           </label>
         )}
       </div>
+      {chosen?.description && <p className="mt-1 text-sm text-ds-muted">{chosen.description}</p>}
       {pending && (
         <div className="nmbm-alert nmbm-alert--warn mt-3 flex-wrap items-center" role="alert">
           <p className="flex-1">Replace what you've written with the “{pending.name}” template?</p>
@@ -259,15 +295,24 @@ export function NoteForm({
           </select>
         </label>
       )}
-      {/* Optional, always: plenty of contacts aren't about any one goal. */}
+      {/* Optional, unless the template asks for one: plenty of contacts
+          aren't about any one goal. */}
       {goals.length > 0 && (
         <label className="ds-field mt-3">
-          Care plan goal (optional)
-          <GoalSelect goals={goals} value={goalId} onChange={setGoalId} />
+          {goalRequired ? "Care plan goal" : "Care plan goal (optional)"}
+          <GoalSelect goals={goals} value={goalId} onChange={setGoalId} required={goalRequired} />
         </label>
+      )}
+      {goalRequired && goals.length === 0 && (
+        <p className="nmbm-alert nmbm-alert--warn mt-3 text-sm">
+          The “{chosen!.name}” template names a care plan goal, and this client's plan has no open goals. Add a goal to the plan first, or
+          choose another template.
+        </p>
       )}
       {form ? (
         <ClinicalNoteFields form={form} value={clinical} onChange={setClinical} client={client} />
+      ) : builtItems ? (
+        <NoteTemplateFields items={builtItems} answers={builtAnswers} onAnswer={answer} contactResult={contactResult} />
       ) : (
         <textarea
           value={body}
@@ -297,18 +342,20 @@ export function GoalSelect({
   value,
   onChange,
   keep = null,
+  required = false,
 }: {
   goals: CarePlanGoal[];
   value: string;
   onChange: (id: string) => void;
   keep?: { id: string; title: string | null } | null;
+  required?: boolean;
 }) {
   const sorted = [...goals].sort(
     (a, b) => (a.categoryName ?? "~").localeCompare(b.categoryName ?? "~") || a.title.localeCompare(b.title),
   );
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className="nmbm-control">
-      <option value="">Not for a particular goal</option>
+    <select value={value} required={required} onChange={(e) => onChange(e.target.value)} className="nmbm-control">
+      <option value="">{required ? "Choose a goal…" : "Not for a particular goal"}</option>
       {keep && !goals.some((g) => g.id === keep.id) && <option value={keep.id}>{keep.title}</option>}
       {sorted.map((g) => (
         <option key={g.id} value={g.id}>

@@ -142,20 +142,42 @@ export const configReorderSchema = z.object({ ids: z.array(z.string().uuid()).mi
 // administrator stops offering that form. The form is fixed when the
 // template is made — a template that changed form would change what the
 // notes started from it claim to be.
+//
+// A template can also be built from fields in Settings (note-templates.ts,
+// migration 0040), with versions; it then has no text either. And any
+// template can be offered only to some roles, on records with some client
+// tags, or to clinical staff, and can require a care plan goal.
 const templateFields = {
   name: z.string().trim().min(1, "Give the template a name").max(80, "Keep the name under 80 characters"),
   body: z.string().trim().max(4000, "Keep the text under 4,000 characters"),
   serviceId: z.string().uuid().nullish(),
   contactResult: z.enum(CONTACT_RESULTS).nullish(),
+  description: z.string().trim().max(500, "Keep the description under 500 characters").nullish(),
+  roleIds: z.array(z.string().uuid()).max(50).optional(),
+  tagIds: z.array(z.string().uuid()).max(100).optional(),
+  clinicalStaffOnly: z.boolean().optional(),
+  goalRequired: z.boolean().optional(),
 };
 export const noteTemplateSchema = z
-  .object({ ...templateFields, body: templateFields.body.default(""), form: z.enum(CLINICAL_NOTE_FORMS).nullish() })
+  .object({
+    ...templateFields,
+    body: templateFields.body.default(""),
+    form: z.enum(CLINICAL_NOTE_FORMS).nullish(),
+    built: z.boolean().optional(),
+    // A built template can start as a copy of a clinical form's fields.
+    startFrom: z.enum(CLINICAL_NOTE_FORMS).nullish(),
+  })
   .superRefine((v, ctx) => {
-    if (!v.form && !v.body) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["body"], message: "A template needs some text" });
-    if (v.form && v.body) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["body"], message: "A clinical form template has its sections, not text" });
-    if (v.form && v.contactResult === "no_contact") {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["contactResult"], message: "A clinical form is for a session that happened" });
+    const issue = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    if (v.built) {
+      if (v.form) issue("form", "A built template has its own fields, not a clinical form");
+      if (v.body) issue("body", "A built template has its fields, not text");
+      return;
     }
+    if (v.startFrom) issue("startFrom", "Only a built template starts from a form's fields");
+    if (!v.form && !v.body) issue("body", "A template needs some text");
+    if (v.form && v.body) issue("body", "A clinical form template has its sections, not text");
+    if (v.form && v.contactResult === "no_contact") issue("contactResult", "A clinical form is for a session that happened");
   });
 export type NoteTemplateInput = z.infer<typeof noteTemplateSchema>;
 export const noteTemplateUpdateSchema = z
