@@ -1,23 +1,71 @@
 import type { FastifyRequest, FastifyReply } from "fastify";
 import type { Db } from "@nmbm/db";
-import { userRoles, rolePermissions, roles, permissions as permissionsTable } from "@nmbm/db";
-import { and, eq } from "drizzle-orm";
-import type { Permission } from "@nmbm/shared";
+import { userRoles, rolePermissions, roles, permissions as permissionsTable, userPermissionGrants } from "@nmbm/db";
+import { and, eq, gte, isNull, or, sql, type SQL } from "drizzle-orm";
+import { todayInOrg, type Permission } from "@nmbm/shared";
 
-// Computed from the caller's roles at request time (not cached on the
-// session), so a role change takes effect on the next request rather
-// than the next login.
-export async function getPermissions(db: Db, userId: string): Promise<Set<Permission>> {
-  const grants = await db
-    .select({ code: permissionsTable.code })
-    .from(userRoles)
-    .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
-    .innerJoin(permissionsTable, eq(permissionsTable.id, rolePermissions.permissionId))
-    // A retired role grants nothing, even to somebody still recorded as
-    // holding it.
-    .innerJoin(roles, and(eq(roles.id, userRoles.roleId), eq(roles.active, true)))
-    .where(eq(userRoles.userId, userId));
-  return new Set(grants.map((g) => g.code as Permission));
+// Computed from the caller's roles and extras at request time (not
+// cached on the session), so a role change, a new extra, a removed one
+// or one whose last day has passed takes effect on the next request
+// rather than the next login.
+export async function getPermissions(db: Db, userId: string, today = todayInOrg()): Promise<Set<Permission>> {
+  const [fromRoles, extras] = await Promise.all([
+    db
+      .select({ code: permissionsTable.code })
+      .from(userRoles)
+      .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
+      .innerJoin(permissionsTable, eq(permissionsTable.id, rolePermissions.permissionId))
+      // A retired role grants nothing, even to somebody still recorded as
+      // holding it.
+      .innerJoin(roles, and(eq(roles.id, userRoles.roleId), eq(roles.active, true)))
+      .where(eq(userRoles.userId, userId)),
+    db
+      .select({ code: permissionsTable.code })
+      .from(userPermissionGrants)
+      .innerJoin(permissionsTable, eq(permissionsTable.id, userPermissionGrants.permissionId))
+      .where(and(eq(userPermissionGrants.userId, userId), extraApplies(today))),
+  ]);
+  return new Set([...fromRoles, ...extras].map((g) => g.code as Permission));
+}
+
+// An extra counts until it's removed, through its last day.
+export function extraApplies(today = todayInOrg()) {
+  return and(
+    isNull(userPermissionGrants.revokedAt),
+    or(isNull(userPermissionGrants.expiresOn), gte(userPermissionGrants.expiresOn, today)),
+  );
+}
+
+// The same rule as getPermissions, as a condition on a query over many
+// people: whoever `userId` names holds one of `codes`, by an active role
+// or an extra that applies today. Every question of the form "who can do
+// X" goes through here, so an extra can't count on one screen and not
+// on another.
+//
+// Written with its own aliases and the outer id passed in, never as a
+// Drizzle column inside the subquery: see CLAUDE.md on bare "id".
+//
+// `standingOnly` counts only extras with no end date. The lockout guard
+// uses it: an extra that runs out next week would otherwise satisfy
+// "somebody can still manage staff" today and leave nobody next week,
+// with no change anybody made to warn them.
+export function holdsAnySql(userId: SQL, codes: Permission[], opts: { today?: string; standingOnly?: boolean } = {}): SQL {
+  const today = opts.today ?? todayInOrg();
+  const list = sql.join(codes.map((c) => sql`${c}`), sql`, `);
+  const applies = opts.standingOnly
+    ? sql`upg.expires_on is null`
+    : sql`(upg.expires_on is null or upg.expires_on >= ${today}::date)`;
+  return sql`(exists (
+    select 1 from user_roles ur
+    join roles r on r.id = ur.role_id and r.active
+    join role_permissions rp on rp.role_id = ur.role_id
+    join permissions p on p.id = rp.permission_id
+    where ur.user_id = ${userId} and p.code in (${list})
+  ) or exists (
+    select 1 from user_permission_grants upg
+    join permissions p on p.id = upg.permission_id
+    where upg.user_id = ${userId} and upg.revoked_at is null and ${applies} and p.code in (${list})
+  ))`;
 }
 
 // Every route carries authorize() or is explicitly listed as public —

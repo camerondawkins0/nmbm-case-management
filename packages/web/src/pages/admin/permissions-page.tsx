@@ -1,6 +1,6 @@
 import { PageLoading } from "../../components/page-loading.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { permissionWarnings, PERMISSION_INFO, type Permission } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
 import type { GridRole, PermissionGrid } from "../../lib/types.js";
@@ -367,6 +367,8 @@ export default function PermissionsPage() {
         />
       )}
 
+      <ExtrasList grid={grid} />
+
       <p className="mt-6 max-w-3xl text-xs text-ds-muted">
         The system won't let a change leave nobody active who can manage staff or change permissions, because nobody
         could then undo it from here. Someone who can manage staff but not change permissions can only give out roles
@@ -436,6 +438,7 @@ function RoleList({
           <span className={`block text-xs ${role.code === selected ? "text-nmbm-paper/70" : "text-ds-muted"}`}>
             {role.people} {role.people === 1 ? "person" : "people"} · {grid.grants[role.code]?.length ?? 0} of{" "}
             {grid.permissions.length}
+            {extraHolders(grid, role.code) > 0 && ` · ${extraHolders(grid, role.code)} with extras`}
           </span>
         </button>
       </li>
@@ -515,6 +518,11 @@ function RoleDetail({
   const [editing, setEditing] = useState(false);
   const held = grid.grants[role.code] ?? [];
   const warnings = permissionWarnings(held);
+  // People in this role who can do more than it says, by extra
+  // permissions given to them alone (Staff page).
+  const extras = grid.extras.filter((e) => e.roles.includes(role.code));
+  const extraNames = (permission: Permission) =>
+    [...new Set(extras.filter((e) => e.permission === permission).map((e) => e.displayName))];
 
   async function retire() {
     if (
@@ -579,6 +587,25 @@ function RoleDetail({
         />
       )}
 
+      {extras.length > 0 && (
+        <div className="nmbm-alert nmbm-alert--info mt-4 flex-col !items-stretch !gap-1">
+          <p className="font-medium">
+            {new Set(extras.map((e) => e.userId)).size === 1 ? "One person" : `${new Set(extras.map((e) => e.userId)).size} people`} with
+            this role can do more than it says, through extra permissions given to them alone:
+          </p>
+          <ul className="list-disc pl-5 text-sm">
+            {extras.map((e) => (
+              <li key={e.id}>
+                {e.displayName}: {PERMISSION_INFO[e.permission].label}, {e.expiresOn ? `through ${e.expiresOn}` : "no end date"}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs">
+            Changed on the <Link to="/admin/users" className="underline">Staff page</Link>. A change to this role doesn't touch them.
+          </p>
+        </div>
+      )}
+
       {warnings.length > 0 && (
         <div className="nmbm-alert nmbm-alert--warn mt-4">
           <p className="font-medium">Some of what this role has won't work on its own:</p>
@@ -628,6 +655,11 @@ function RoleDetail({
                             {pending && <span className="text-xs font-normal text-ds-muted">Not saved yet</span>}
                           </span>
                           <span className="block text-xs text-ds-muted">{permission.description}</span>
+                          {!granted && extraNames(permission.code).length > 0 && (
+                            <span className="mt-0.5 block text-xs text-ds-ink">
+                              Also given as an extra to {extraNames(permission.code).join(", ")}
+                            </span>
+                          )}
                         </span>
                       </Row>
                     );
@@ -1085,6 +1117,65 @@ function Confirmation({
         </button>
       </div>
     </div>
+  );
+}
+
+function extraHolders(grid: PermissionGrid, role: string) {
+  return new Set(grid.extras.filter((e) => e.roles.includes(role)).map((e) => e.userId)).size;
+}
+
+// Every extra that applies today, soonest to end first: what a review of
+// who can do more than their role says starts from. Ones with no end date
+// last, since nothing will end them but somebody deciding to.
+function ExtrasList({ grid }: { grid: PermissionGrid }) {
+  const roleLabel = (code: string) => grid.roles.find((r) => r.code === code)?.label ?? code;
+  return (
+    <section className="mt-10" aria-labelledby="extras-heading">
+      <h2 id="extras-heading" className="ds-section-heading">
+        Extra permissions given to individuals
+      </h2>
+      <p className="mt-1 max-w-3xl text-sm text-ds-muted">
+        Things one person can do on top of their roles, given on the Staff page with a reason. They apply until their last
+        day or until somebody removes them. Review the ones with no end date now and then.
+      </p>
+      {grid.extras.length === 0 ? (
+        <p className="mt-3 text-sm text-ds-muted">None. Everyone can do exactly what their roles say.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="ds-table w-full text-sm">
+            <thead>
+              <tr>
+                <th className="text-left">Person</th>
+                <th className="text-left">Their roles</th>
+                <th className="text-left">Extra</th>
+                <th className="text-left">Through</th>
+                <th className="text-left">Why</th>
+                <th className="text-left">Given by</th>
+              </tr>
+            </thead>
+            <tbody>
+              {grid.extras.map((e) => (
+                <tr key={e.id}>
+                  <td>{e.displayName}</td>
+                  <td>{e.roles.length === 0 ? "None" : e.roles.map(roleLabel).join(", ")}</td>
+                  <td>{PERMISSION_INFO[e.permission].label}</td>
+                  <td className="ds-num whitespace-nowrap">{e.expiresOn ?? "No end date"}</td>
+                  <td>{e.reason}</td>
+                  <td>
+                    {e.grantedByName}, {formatDay(e.grantedAt)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-sm">
+        <Link to="/admin/users" className="underline">
+          Give or remove extras on the Staff page
+        </Link>
+      </p>
+    </section>
   );
 }
 

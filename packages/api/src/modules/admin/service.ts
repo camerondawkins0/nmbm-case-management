@@ -4,6 +4,8 @@ import { eq, and, isNull, sql, desc } from "drizzle-orm";
 import { conflict, notFound, badRequest } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { assertActorHoldsRole, assertNotLockedOut } from "./permissions.js";
+import { assertActorMayRestoreExtras, listExtras, rolePermissionsByUser } from "./extras.js";
+import type { Permission } from "@nmbm/shared";
 
 // M31: "Dayna and myself until we get an IT." Until this existed, roles
 // could only be granted by running the seed script against the database,
@@ -35,6 +37,7 @@ export async function listUsers(db: Db) {
     deactivatedAt: Date | null;
     roles: { code: string; label: string }[];
   }>();
+  const [extras, fromRoles] = await Promise.all([listExtras(db), rolePermissionsByUser(db)]);
 
   for (const row of rows) {
     const existing = byUser.get(row.id) ?? {
@@ -50,7 +53,14 @@ export async function listUsers(db: Db) {
     }
     byUser.set(row.id, existing);
   }
-  return [...byUser.values()];
+  // Each person's extras beside their roles, so a role is never mistaken
+  // for everything somebody can do; and what their roles give, so the
+  // page offers only what an extra would add.
+  return [...byUser.values()].map((u) => ({
+    ...u,
+    rolePermissions: (fromRoles.get(u.id) ?? []) as Permission[],
+    extras: extras.filter((e) => e.userId === u.id).map(({ userId: _u, ...e }) => e),
+  }));
 }
 
 // The roles that can be given to somebody: retired ones can't.
@@ -177,6 +187,7 @@ export async function reactivateUser(db: Db, userId: string, actorId: string) {
     .innerJoin(roles, and(eq(roles.id, userRoles.roleId), eq(roles.active, true)))
     .where(eq(userRoles.userId, userId));
   for (const role of theirRoles) await assertActorHoldsRole(db, actorId, role.id, role.label);
+  await assertActorMayRestoreExtras(db, actorId, userId);
   await db
     .update(users)
     .set({ active: true, deactivatedAt: null })
