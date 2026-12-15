@@ -147,6 +147,7 @@ first is behind the session check.
 | `/admin/forms` | `admin/forms-page.tsx` | NMBM's forms: which exist, which version is live |
 | `/admin/forms/:id` | `admin/form-builder-page.tsx` | Build a draft — questions, options, sections, show-if rules — preview it, publish it; past versions read-only |
 | `/admin/intake` | `admin/intake-forms-page.tsx` | The intake forms (also Settings → Intake): which version is live, which is the default |
+| `/admin/note-templates/new` | `admin/new-note-template-page.tsx` | Adding a note template, opened by "Add a template" on Settings → Note templates: built from questions (blank or from a clinical form's fields, then on to its questions) or starting text (then back to the list), with its service, outcome and who it's offered to |
 | `/admin/note-templates/:id` | `admin/note-template-builder-page.tsx` | A built note template's questions: sections, questions (the forms' kinds and a time of day) with help, an example in the box and a starting answer, guidance, required-when-shown, a show-if rule on the outcome or an earlier answer; live preview with the outcome to try; publish; edit a published version as a new draft |
 | `/admin/intake/:id` | `admin/intake-builder-page.tsx` | Build a draft: sections, questions, uploads, consents and information, each with a show-if rule; live preview with a health plan and age to try; publish; default; retire |
 | `/admin/feedback` | `admin/feedback-admin-page.tsx` | The triage queue |
@@ -172,7 +173,7 @@ is the new-note page's form.
 `breadcrumbs.tsx` is the trail above a page that sits under another
 (a record, a note, a form being filled, export, intake, a referral, a
 cohort and its participation records, a case manager's review queue, a
-form being built); top-level pages have none. `app-shell.tsx`'s `UNDER`
+form or note template being built or added); top-level pages have none. `app-shell.tsx`'s `UNDER`
 keeps the nav lit for pages outside their area's address (a note under
 Clients, a cohort under Programs).
 `housing-section.tsx` is the record's Housing section (situation,

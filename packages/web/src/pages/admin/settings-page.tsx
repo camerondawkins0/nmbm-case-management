@@ -4,7 +4,7 @@ import { api, ApiError } from "../../lib/api.js";
 import type { AppSetting } from "../../lib/types.js";
 import { formatDay } from "../../components/dates.js";
 import { TabList, TabPanel } from "../../components/tabs.js";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { FixedLists, ListEditor, TemplateEditor, type AdminConfig } from "./config-panels.js";
 import { IntakeFormsPanel } from "./intake-forms-page.js";
 
@@ -39,6 +39,8 @@ const CONFIG_TABS = [
 // system's rules fix shown alongside, read-only.
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
+  // A text template made on the new-template page comes back here with word of it.
+  const notice = (useLocation().state as { notice?: string } | null)?.notice ?? null;
   const tab = CONFIG_TABS.some((t) => t.id === params.get("tab")) ? params.get("tab")! : "limits";
   const [settings, setSettings] = useState<AppSetting[] | null>(null);
   const [config, setConfig] = useState<AdminConfig | null>(null);
@@ -101,6 +103,7 @@ export default function SettingsPage() {
           roles={config.roles}
           tags={config.lists.client_tags.items}
           onChanged={loadConfig}
+          notice={notice}
         />
       </TabPanel>
       <TabPanel id="goals" active={tab} idPrefix="config">
