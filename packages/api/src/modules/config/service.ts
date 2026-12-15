@@ -1,6 +1,6 @@
 import type { Db } from "@nmbm/db";
-import { configListItems, noteTemplates } from "@nmbm/db";
-import { and, asc, count, eq, isNull, max, sql } from "drizzle-orm";
+import { configListItems, noteTemplates, roles } from "@nmbm/db";
+import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import {
   CONFIG_LISTS,
   CONSENT_TYPE_LABELS,
@@ -13,9 +13,11 @@ import {
   type NoteTemplateInput,
   type NoteTemplateUpdate,
   ICD10_PATTERN,
+  startingItems,
 } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import * as builder from "./note-template-builder.js";
 
 // The lists other pages offer, and note templates, kept by NMBM's
 // administrator. Nothing is deleted: retiring takes an item off the forms
@@ -75,7 +77,13 @@ export async function adminView(db: Db) {
   const lists = Object.fromEntries(
     Object.entries(CONFIG_LISTS).map(([key, def]) => [key, { ...def, items: items.filter((i) => i.listKey === key) }]),
   );
-  return { lists, templates: await templates(db, { includeRetired: true }) };
+  // The roles a template can be kept to, by name: the administrator
+  // keeping templates needn't be the one who manages people.
+  const roleList = await db
+    .select({ id: roles.id, label: roles.label, active: roles.active })
+    .from(roles)
+    .orderBy(asc(roles.label));
+  return { lists, templates: await adminTemplates(db), roles: roleList };
 }
 
 async function findItem(db: Db, id: string) {
@@ -309,8 +317,15 @@ async function templates(db: Db, { includeRetired }: { includeRetired: boolean }
       serviceRetired: sql<boolean>`${configListItems.retiredAt} is not null`,
       contactResult: noteTemplates.contactResult,
       form: noteTemplates.form,
+      built: noteTemplates.built,
+      description: noteTemplates.description,
+      roleIds: noteTemplates.roleIds,
+      tagIds: noteTemplates.tagIds,
+      clinicalStaffOnly: noteTemplates.clinicalStaffOnly,
+      goalRequired: noteTemplates.goalRequired,
       sortOrder: noteTemplates.sortOrder,
       retiredAt: noteTemplates.retiredAt,
+      notesUsing: sql<number>`(select count(*)::int from "notes" n where n.template_id = "note_templates"."id")`,
     })
     .from(noteTemplates)
     .leftJoin(configListItems, eq(configListItems.id, noteTemplates.serviceId))
@@ -318,7 +333,36 @@ async function templates(db: Db, { includeRetired }: { includeRetired: boolean }
     .orderBy(asc(noteTemplates.sortOrder), asc(noteTemplates.createdAt));
 }
 
-export const activeTemplates = (db: Db) => templates(db, { includeRetired: false });
+// The administrator's list: every template, and for a built one which
+// version notes use now and whether a draft is waiting.
+async function adminTemplates(db: Db) {
+  const rows = await templates(db, { includeRetired: true });
+  const builtIds = rows.filter((t) => t.built).map((t) => t.id);
+  const [current, drafts] = await Promise.all([builder.currentVersions(db, builtIds), builder.draftVersions(db, builtIds)]);
+  return rows.map((t) => ({
+    ...t,
+    currentVersionNumber: current.get(t.id)?.versionNumber ?? null,
+    draftVersionId: drafts.get(t.id)?.id ?? null,
+  }));
+}
+
+// What the note form offers this person: templates offered to their
+// roles, to clinical staff if they are, and on this record's client tags
+// when a record is named. A built template only once a version is
+// published, with that version's questions.
+export async function activeTemplates(db: Db, viewer: builder.TemplateViewer) {
+  const rows = await templates(db, { includeRetired: false });
+  const notOffered = await builder.offeredFilter(db, viewer);
+  const offered = rows.filter((t) => notOffered(t) === null);
+  const current = await builder.currentVersions(db, offered.filter((t) => t.built).map((t) => t.id));
+  const items = await builder.itemsForVersions(db, [...current.values()].map((v) => v.id));
+  return offered
+    .filter((t) => !t.built || current.has(t.id))
+    .map(({ roleIds: _r, tagIds: _t, notesUsing: _n, ...t }) => {
+      const version = t.built ? current.get(t.id)! : null;
+      return { ...t, versionId: version?.id ?? null, versionNumber: version?.versionNumber ?? null, items: version ? items.get(version.id)! : null };
+    });
+}
 
 async function findTemplate(db: Db, id: string) {
   const [row] = await db.select().from(noteTemplates).where(eq(noteTemplates.id, id));
@@ -326,41 +370,143 @@ async function findTemplate(db: Db, id: string) {
   return row;
 }
 
-// The template a new note says it was started from: an offered one. A
-// retired clinical form is one the administrator stopped offering.
-export async function assertNoteTemplate(db: Db, templateId: string | null | undefined) {
+// The template a new note says it was started from: an offered one, to
+// this author on this record. A retired clinical form is one the
+// administrator stopped offering. A built one comes with the version
+// the note is written on: the latest published.
+export async function assertNoteTemplate(db: Db, templateId: string | null | undefined, viewer: builder.TemplateViewer) {
   if (!templateId) return null;
   const [row] = await db
-    .select({ id: noteTemplates.id, form: noteTemplates.form, retiredAt: noteTemplates.retiredAt })
+    .select({
+      id: noteTemplates.id,
+      name: noteTemplates.name,
+      form: noteTemplates.form,
+      built: noteTemplates.built,
+      retiredAt: noteTemplates.retiredAt,
+      roleIds: noteTemplates.roleIds,
+      tagIds: noteTemplates.tagIds,
+      clinicalStaffOnly: noteTemplates.clinicalStaffOnly,
+      goalRequired: noteTemplates.goalRequired,
+    })
     .from(noteTemplates)
     .where(eq(noteTemplates.id, templateId));
   if (!row) throw unprocessable("Choose one of the note templates");
   if (row.retiredAt) throw unprocessable("That template is no longer offered. Choose another.");
-  return row;
+  const why = (await builder.offeredFilter(db, viewer))(row);
+  if (why) throw unprocessable(`${why}. Choose another.`);
+  const version = row.built ? await builder.currentVersion(db, row.id) : null;
+  if (row.built && !version) throw unprocessable("That template isn't published yet. Choose another.");
+  return { ...row, version: version ? { id: version.id, templateName: row.name } : null };
 }
 
 const templateTaken = (name: string) => conflict(`There's already a template called "${name}"`);
 
+// Roles and client tags a template is offered to. Keeping one it already
+// names is fine even once it's retired; naming one anew needs it current.
+async function assertAvailability(
+  db: Db,
+  input: { roleIds?: string[]; tagIds?: string[] },
+  kept: { roleIds: string[]; tagIds: string[] } = { roleIds: [], tagIds: [] },
+) {
+  const roleIds = input.roleIds === undefined ? undefined : [...new Set(input.roleIds)];
+  const tagIds = input.tagIds === undefined ? undefined : [...new Set(input.tagIds)];
+  if (roleIds?.length) {
+    const found = await db.select({ id: roles.id, active: roles.active }).from(roles).where(inArray(roles.id, roleIds));
+    if (found.length !== roleIds.length) throw unprocessable("Choose roles from the list");
+    if (found.some((r) => !r.active && !kept.roleIds.includes(r.id))) throw unprocessable("That role has been retired. Choose another.");
+  }
+  if (tagIds?.length) {
+    const found = await db
+      .select({ id: configListItems.id, listKey: configListItems.listKey, retiredAt: configListItems.retiredAt })
+      .from(configListItems)
+      .where(inArray(configListItems.id, tagIds));
+    if (found.length !== tagIds.length || found.some((t) => t.listKey !== "client_tags")) throw unprocessable("Choose client tags from the list");
+    if (found.some((t) => t.retiredAt && !kept.tagIds.includes(t.id))) throw unprocessable("That client tag has been retired. Choose another.");
+  }
+  return { roleIds, tagIds };
+}
+
 export async function addTemplate(db: Db, input: NoteTemplateInput, actorId: string) {
   const serviceId = await assertNoteService(db, input.serviceId);
+  const { roleIds, tagIds } = await assertAvailability(db, input);
   const [{ last }] = await db.select({ last: max(noteTemplates.sortOrder) }).from(noteTemplates);
   try {
-    const [row] = await db
-      .insert(noteTemplates)
-      .values({
-        name: input.name,
-        body: input.body,
-        form: input.form ?? null,
-        serviceId,
-        contactResult: input.contactResult ?? null,
-        sortOrder: (last ?? 0) + 1,
-        createdById: actorId,
-      })
-      .returning();
-    await writeAudit(db, { actorUserId: actorId, action: "config.template_added", entityType: "note_template", entityId: row.id, detail: `"${row.name}"` });
-    return row;
+    return await db.transaction(async (raw) => {
+      const tx = raw as unknown as Db;
+      const [row] = await tx
+        .insert(noteTemplates)
+        .values({
+          name: input.name,
+          body: input.built ? "" : input.body,
+          form: input.built ? null : (input.form ?? null),
+          built: input.built ?? false,
+          description: input.description ?? null,
+          roleIds: roleIds ?? [],
+          tagIds: tagIds ?? [],
+          clinicalStaffOnly: input.clinicalStaffOnly ?? false,
+          goalRequired: input.goalRequired ?? false,
+          serviceId,
+          contactResult: input.contactResult ?? null,
+          sortOrder: (last ?? 0) + 1,
+          createdById: actorId,
+        })
+        .returning();
+      // A built template starts with a draft: empty, or a copy of a
+      // clinical form's fields to change.
+      const draft = row.built
+        ? await builder.startDraft(tx, row.id, actorId, input.startFrom ? startingItems(input.startFrom) : [])
+        : null;
+      await writeAudit(tx, { actorUserId: actorId, action: "config.template_added", entityType: "note_template", entityId: row.id, detail: `"${row.name}"` });
+      return { ...row, draftVersionId: draft?.id ?? null };
+    });
   } catch (e) {
     if (isUniqueViolation(e)) throw templateTaken(input.name);
+    throw e;
+  }
+}
+
+// A new built template as a copy of any template: a built one's latest
+// version, a clinical form's sections, or a text template's text. The
+// copy is offered to the same people, starts as a draft, and goes on the
+// note form only once it's published; the original is left as it is.
+export async function duplicateTemplate(db: Db, id: string, name: string, actorId: string) {
+  const source = await findTemplate(db, id);
+  const items = await builder.itemsToCopy(db, source);
+  const [{ last }] = await db.select({ last: max(noteTemplates.sortOrder) }).from(noteTemplates);
+  // A retired service isn't carried onto a new template.
+  const serviceId = source.serviceId ? await assertNoteService(db, source.serviceId).catch(() => null) : null;
+  try {
+    return await db.transaction(async (raw) => {
+      const tx = raw as unknown as Db;
+      const [row] = await tx
+        .insert(noteTemplates)
+        .values({
+          name,
+          body: "",
+          built: true,
+          description: source.description,
+          roleIds: source.roleIds,
+          tagIds: source.tagIds,
+          clinicalStaffOnly: source.clinicalStaffOnly,
+          goalRequired: source.goalRequired,
+          serviceId,
+          contactResult: source.contactResult,
+          sortOrder: (last ?? 0) + 1,
+          createdById: actorId,
+        })
+        .returning();
+      const draft = await builder.startDraft(tx, row.id, actorId, items);
+      await writeAudit(tx, {
+        actorUserId: actorId,
+        action: "config.template_added",
+        entityType: "note_template",
+        entityId: row.id,
+        detail: `"${row.name}", copied from "${source.name}"`,
+      });
+      return { ...row, draftVersionId: draft.id };
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) throw templateTaken(name);
     throw e;
   }
 }
@@ -368,10 +514,12 @@ export async function addTemplate(db: Db, input: NoteTemplateInput, actorId: str
 export async function updateTemplate(db: Db, id: string, input: NoteTemplateUpdate, actorId: string) {
   const template = await findTemplate(db, id);
   if (template.retiredAt) throw conflict("This template is retired. Restore it before changing it.");
-  // What a template is — text, or one of the clinical forms — is fixed.
+  // What a template is — text, a clinical form, or built — is fixed.
   if (template.form) {
     if (input.body) throw unprocessable("A clinical form template has its sections, not text");
     if (input.contactResult === "no_contact") throw unprocessable("A clinical form is for a session that happened");
+  } else if (template.built) {
+    if (input.body) throw unprocessable("A built template has its fields, not text");
   } else if (input.body !== undefined && !input.body) {
     throw unprocessable("A template needs some text");
   }
@@ -381,13 +529,19 @@ export async function updateTemplate(db: Db, id: string, input: NoteTemplateUpda
     input.serviceId === undefined || input.serviceId === template.serviceId
       ? template.serviceId
       : await assertNoteService(db, input.serviceId);
+  const { roleIds, tagIds } = await assertAvailability(db, input, template);
   try {
     const [row] = await db
       .update(noteTemplates)
       .set({
         ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.body !== undefined ? { body: input.body } : {}),
+        ...(input.body !== undefined && !template.built && !template.form ? { body: input.body } : {}),
         ...(input.contactResult !== undefined ? { contactResult: input.contactResult ?? null } : {}),
+        ...(input.description !== undefined ? { description: input.description || null } : {}),
+        ...(roleIds !== undefined ? { roleIds } : {}),
+        ...(tagIds !== undefined ? { tagIds } : {}),
+        ...(input.clinicalStaffOnly !== undefined ? { clinicalStaffOnly: input.clinicalStaffOnly } : {}),
+        ...(input.goalRequired !== undefined ? { goalRequired: input.goalRequired } : {}),
         serviceId,
         updatedById: actorId,
         updatedAt: new Date(),

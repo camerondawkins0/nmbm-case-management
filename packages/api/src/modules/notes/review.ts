@@ -1,7 +1,8 @@
 import type { Db } from "@nmbm/db";
 import { notes, participants, users } from "@nmbm/db";
 import { eq, desc, and, inArray, sql } from "drizzle-orm";
-import type { NoteRevise, Permission } from "@nmbm/shared";
+import type { ContactResult, NoteRevise, Permission } from "@nmbm/shared";
+import { builtNoteContent, versionForNote } from "../config/note-template-builder.js";
 import { assertServiceDate, noteContent } from "./service.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 import { keepVisible } from "../../lib/caseload.js";
@@ -47,6 +48,8 @@ export async function listAwaitingReview(db: Db, held: Set<Permission>, visible:
       body: notes.body,
       clinicalForm: notes.clinicalForm,
       clinicalContent: notes.clinicalContent,
+      templateVersionId: notes.templateVersionId,
+      templateAnswers: notes.templateAnswers,
       contactResult: notes.contactResult,
       createdAt: notes.createdAt,
       authorName: users.displayName,
@@ -163,13 +166,18 @@ export async function reviseAndResubmit(db: Db, id: string, authorId: string, in
   // A clinical note stays the form it was written in, even once its
   // template is retired: it is revised section by section, and its text
   // written again from them.
-  const { body, clinicalContent } = noteContent(note.clinicalForm, input);
+  // A built note likewise stays on the version it was written on, with
+  // its outcome, and is revised answer by answer.
+  const { body, clinicalContent, templateAnswers } = note.templateVersionId
+    ? await builtRevision(db, note, input)
+    : { ...noteContent(note.clinicalForm, input), templateAnswers: undefined };
 
   const [row] = await db
     .update(notes)
     .set({
       body,
       clinicalContent,
+      ...(templateAnswers !== undefined ? { templateAnswers } : {}),
       ...(input.serviceDate ? { serviceDate: input.serviceDate } : {}),
       ...(goalId !== undefined ? { goalId } : {}),
       status: "pending_review",
@@ -190,4 +198,15 @@ export async function reviseAndResubmit(db: Db, id: string, authorId: string, in
       : {}),
   });
   return row;
+}
+
+async function builtRevision(
+  db: Db,
+  note: { templateVersionId: string | null; contactResult: ContactResult },
+  input: NoteRevise,
+) {
+  const version = await versionForNote(db, note.templateVersionId!);
+  if (!version) throw conflict("This note's template version is missing");
+  const built = await builtNoteContent(db, version, input, note.contactResult);
+  return { body: built.body, clinicalContent: null, templateAnswers: built.templateAnswers };
 }

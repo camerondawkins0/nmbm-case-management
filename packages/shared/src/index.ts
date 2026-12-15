@@ -20,3 +20,4 @@ export * from "./clinical-notes.js";
 export * from "./intake-forms.js";
 export * from "./client-tags.js";
 export * from "./billing.js";
+export * from "./note-templates.js";

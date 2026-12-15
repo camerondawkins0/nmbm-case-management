@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
 import { users } from "./users.js";
 import { consentTypeEnum, contactResultEnum } from "./enums.js";
 import type { ClinicalNoteForm } from "@nmbm/shared";
@@ -37,6 +37,16 @@ export const noteTemplates = pgTable("note_templates", {
   // A clinical form (SOAP, DAP, GIRP) instead of text (migration 0030):
   // the body is then empty. Fixed when the template is made.
   form: text("form").$type<ClinicalNoteForm>(),
+  // Built in Settings from fields, with versions (migration 0040): the
+  // body is then empty, as for a form. Fixed when the template is made.
+  built: boolean("built").notNull().default(false),
+  description: text("description"),
+  // Who it's offered to (migration 0040), on every kind of template.
+  // Empty arrays mean everyone / every record.
+  roleIds: uuid("role_ids").array().notNull().default([]),
+  tagIds: uuid("tag_ids").array().notNull().default([]),
+  clinicalStaffOnly: boolean("clinical_staff_only").notNull().default(false),
+  goalRequired: boolean("goal_required").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   createdById: uuid("created_by_id").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

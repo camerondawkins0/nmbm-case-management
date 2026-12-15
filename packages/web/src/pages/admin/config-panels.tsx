@@ -1,8 +1,12 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   CLINICAL_NOTE_FORMS,
   CLINICAL_NOTE_FORM_DEFS,
   type ClinicalNoteForm,
+  NOTE_TEMPLATE_STARTS,
+  NOTE_TEMPLATE_START_LABELS,
+  type NoteTemplateStart,
   CONSENT_TYPE_LABELS,
   CONSENT_TYPES,
   CS_SERVICE_LABELS,
@@ -49,23 +53,37 @@ export type AdminTemplate = {
   serviceRetired: boolean;
   contactResult: ContactResult | null;
   form: ClinicalNoteForm | null;
+  built: boolean;
+  description: string | null;
+  roleIds: string[];
+  tagIds: string[];
+  clinicalStaffOnly: boolean;
+  goalRequired: boolean;
+  // A built template: the version notes use now, and a draft waiting.
+  currentVersionNumber: number | null;
+  draftVersionId: string | null;
+  notesUsing: number;
   retiredAt: string | null;
 };
-export type AdminConfig = { lists: Record<ConfigListKey, AdminList>; templates: AdminTemplate[] };
+export type AdminRole = { id: string; label: string; active: boolean };
+export type AdminConfig = { lists: Record<ConfigListKey, AdminList>; templates: AdminTemplate[]; roles: AdminRole[] };
 
 // Every change: send it, tell the forms their copy is stale, reload this
 // page's view, and say what happened, or why not, beside the list.
 function useChange(onChanged: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "alert"; text: string } | null>(null);
-  async function change(path: string, method: string, body: unknown, done: string) {
+  // `then` gets what the server answered, for a change that goes on to
+  // another page (a new built template opens its builder).
+  async function change(path: string, method: string, body: unknown, done: string, then?: (result: unknown) => void) {
     setBusy(true);
     setMessage(null);
     try {
-      await api(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+      const result = await api(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
       forgetConfig();
       await onChanged();
       setMessage({ tone: "ok", text: done });
+      then?.(result);
       return true;
     } catch (e) {
       setMessage({ tone: "alert", text: e instanceof ApiError ? e.message : "That didn't go through. Nothing was changed." });
@@ -367,27 +385,42 @@ function ItemForm({
   );
 }
 
-// Note templates: a named starting text, and the service and outcome it
-// fills in when chosen on the note form. A template can instead open one
-// of the clinical forms (SOAP, DAP, GIRP), which are offered and stopped
-// from the box at the top.
+// Note templates. Three kinds: a named starting text; one of the clinical
+// forms (SOAP, DAP, GIRP), offered and stopped from the box at the top;
+// and templates built from fields, laid out on a page of their own with
+// versions. Any of them can be kept to some roles, to clinical staff, or
+// to clients with some client tags, and can require a care plan goal.
 export function TemplateEditor({
   templates,
   services,
+  roles,
+  tags,
   onChanged,
 }: {
   templates: AdminTemplate[];
   services: AdminItem[];
+  roles: AdminRole[];
+  tags: AdminItem[];
   onChanged: () => Promise<void>;
 }) {
   const { busy, message, change } = useChange(onChanged);
+  const navigate = useNavigate();
   const active = templates.filter((t) => !t.retiredAt);
   const retired = templates.filter((t) => t.retiredAt);
   const [editing, setEditing] = useState<string | null>(null);
+  const [copying, setCopying] = useState<{ id: string; name: string } | null>(null);
+  const [adding, setAdding] = useState<"text" | "built">("built");
+  const [startFrom, setStartFrom] = useState<NoteTemplateStart | "">("");
   const current = services.filter((s) => !s.retiredAt);
+  const choices = { services: current, roles, tags };
 
   const reorder = (from: number, to: number) =>
     change("/api/admin/note-templates/order", "PUT", { ids: moved(active, from, to).map((t) => t.id) }, `Moved "${active[from].name}".`);
+
+  const openBuilder = (body: unknown) => {
+    const made = body as { id?: string } | null;
+    if (made?.id) navigate(`/admin/note-templates/${made.id}`);
+  };
 
   return (
     <section className="nmbm-card nmbm-card--dense" aria-labelledby="templates-heading">
@@ -395,8 +428,9 @@ export function TemplateEditor({
         Note templates
       </h2>
       <p className="mt-1 text-sm text-ds-muted">
-        Starting points for a note. Choosing one when adding a note fills in its text, and its service and outcome when it has them; the
-        worker still edits the note and saves it as their own.
+        Starting points for a note. A text template fills in the note's text; a built template asks its own questions, some required, some
+        shown only when an earlier answer calls for them. Either can fill in the service and outcome, and be offered only to some roles,
+        clinical staff, or clients with a client tag.
       </p>
       <Message message={message} />
 
@@ -411,7 +445,7 @@ export function TemplateEditor({
               <li key={t.id} className="p-3">
                 <TemplateForm
                   initial={t}
-                  services={current}
+                  choices={choices}
                   busy={busy}
                   submitLabel="Save"
                   onCancel={() => setEditing(null)}
@@ -424,7 +458,16 @@ export function TemplateEditor({
               <li key={t.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2">
                 <span className="ds-num w-6 pt-0.5 text-right text-xs text-ds-muted">{i + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-ds-ink">{t.name}</span>
+                  <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-ds-ink">
+                    {t.name}
+                    {t.built &&
+                      (t.currentVersionNumber ? (
+                        <span className="nmbm-pill nmbm-pill--ok">Built · v{t.currentVersionNumber}</span>
+                      ) : (
+                        <span className="nmbm-pill nmbm-pill--warn">Draft, not offered yet</span>
+                      ))}
+                    {t.built && t.currentVersionNumber && t.draftVersionId && <span className="nmbm-pill nmbm-pill--muted">Draft waiting</span>}
+                  </span>
                   <span className="block text-xs text-ds-muted">
                     {[
                       t.serviceName && `${t.serviceName}${t.serviceRetired ? " (retired)" : ""}`,
@@ -433,11 +476,47 @@ export function TemplateEditor({
                       .filter(Boolean)
                       .join(" · ") || "No service or outcome set"}
                   </span>
-                  <span className="mt-1 block truncate text-xs text-ds-secondary">
-                    {t.form
-                      ? `${CLINICAL_NOTE_FORM_DEFS[t.form].label} form: ${CLINICAL_NOTE_FORM_DEFS[t.form].sections.map((s) => s.label).join(", ")}`
-                      : t.body}
-                  </span>
+                  <span className="block text-xs text-ds-secondary">{availabilityWords(t, roles, tags)}</span>
+                  {!t.built && (
+                    <span className="mt-1 block truncate text-xs text-ds-secondary">
+                      {t.form
+                        ? `${CLINICAL_NOTE_FORM_DEFS[t.form].label} form: ${CLINICAL_NOTE_FORM_DEFS[t.form].sections.map((s) => s.label).join(", ")}`
+                        : t.body}
+                    </span>
+                  )}
+                  {copying?.id === t.id && (
+                    <form
+                      className="mt-2 flex flex-wrap items-end gap-2"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        await change(
+                          `/api/admin/note-templates/${t.id}/duplicate`,
+                          "POST",
+                          { name: copying.name.trim() },
+                          `Copied "${t.name}" as "${copying.name.trim()}". Change it, then publish it to offer it.`,
+                          openBuilder,
+                        );
+                      }}
+                    >
+                      <label className="ds-field">
+                        Name of the copy
+                        <input
+                          autoFocus
+                          required
+                          maxLength={80}
+                          value={copying.name}
+                          onChange={(e) => setCopying({ ...copying, name: e.target.value })}
+                          className="nmbm-control"
+                        />
+                      </label>
+                      <button disabled={busy || !copying.name.trim()} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+                        Make the copy
+                      </button>
+                      <button type="button" onClick={() => setCopying(null)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+                        Cancel
+                      </button>
+                    </form>
+                  )}
                 </span>
                 <span className="flex flex-wrap gap-1">
                   <button type="button" disabled={busy || i === 0} onClick={() => reorder(i, i - 1)} className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm" aria-label={`Move "${t.name}" up`}>
@@ -452,8 +531,22 @@ export function TemplateEditor({
                   >
                     ↓
                   </button>
+                  {t.built && (
+                    <Link to={`/admin/note-templates/${t.id}`} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+                      Fields<span className="nmbm-sr"> of {t.name}</span>
+                    </Link>
+                  )}
                   <button type="button" disabled={busy} onClick={() => setEditing(t.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-                    Edit<span className="nmbm-sr"> {t.name}</span>
+                    Settings<span className="nmbm-sr"> of {t.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setCopying({ id: t.id, name: `${t.name} (copy)`.slice(0, 80) })}
+                    className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
+                    title="Make a built template from this one, to change"
+                  >
+                    Copy<span className="nmbm-sr"> {t.name}</span>
                   </button>
                   <button
                     type="button"
@@ -472,13 +565,49 @@ export function TemplateEditor({
 
       <details className="mt-3">
         <summary className="cursor-pointer text-sm font-medium text-ds-ink">Add a template</summary>
-        <div className="mt-2">
+        <div className="mt-2 flex flex-col gap-3">
+          <fieldset className="flex flex-wrap gap-4 text-sm">
+            <legend className="nmbm-sr">Kind of template</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={adding === "built"} onChange={() => setAdding("built")} />
+              Built from questions
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={adding === "text"} onChange={() => setAdding("text")} />
+              Starting text
+            </label>
+          </fieldset>
+          {adding === "built" && (
+            <label className="ds-field max-w-sm">
+              Start from
+              <select value={startFrom} onChange={(e) => setStartFrom(e.target.value as NoteTemplateStart | "")} className="nmbm-control">
+                <option value="">A blank page</option>
+                {NOTE_TEMPLATE_STARTS.map((f) => (
+                  <option key={f} value={f}>
+                    {NOTE_TEMPLATE_START_LABELS[f]}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-ds-muted">To start from another template instead, use Copy beside it.</span>
+            </label>
+          )}
           <TemplateForm
-            key={templates.length}
-            services={current}
+            key={`${templates.length}-${adding}`}
+            built={adding === "built"}
+            choices={choices}
             busy={busy}
-            submitLabel="Add template"
-            onSubmit={(v) => change("/api/admin/note-templates", "POST", v, `Added "${v.name}".`)}
+            submitLabel={adding === "built" ? "Add and lay out its questions" : "Add template"}
+            onSubmit={(v) =>
+              adding === "built"
+                ? change(
+                    "/api/admin/note-templates",
+                    "POST",
+                    { ...v, built: true, ...(startFrom ? { startFrom } : {}) },
+                    `Added "${v.name}". Lay out its questions, then publish it to offer it.`,
+                    openBuilder,
+                  )
+                : change("/api/admin/note-templates", "POST", v, `Added "${v.name}".`)
+            }
           />
         </div>
       </details>
@@ -507,6 +636,16 @@ export function TemplateEditor({
   );
 }
 
+// Who a template is offered to, in words.
+function availabilityWords(t: AdminTemplate, roles: AdminRole[], tags: AdminItem[]) {
+  const parts: string[] = [];
+  if (t.clinicalStaffOnly) parts.push("Clinical staff only");
+  if (t.roleIds.length) parts.push(`Roles: ${t.roleIds.map((id) => roles.find((r) => r.id === id)?.label ?? "a removed role").join(", ")}`);
+  if (t.tagIds.length) parts.push(`Clients tagged ${t.tagIds.map((id) => tags.find((x) => x.id === id)?.label ?? "a removed tag").join(" or ")}`);
+  if (t.goalRequired) parts.push("Names a care plan goal");
+  return parts.length ? parts.join(" · ") : "Offered to everyone who writes notes, on every client";
+}
+
 // SOAP, DAP and GIRP, each offered on the note form or not. Offering one
 // makes a template for it (or brings back the one retired); stopping it
 // retires every template that opens it. Notes already written keep their
@@ -530,7 +669,7 @@ function ClinicalForms({
       <h3 className="text-sm font-medium text-ds-ink">Clinical note forms</h3>
       <p className="mt-0.5 text-xs text-ds-muted">
         Structured session notes from the clinicians' templates. Each opens with the client, session times, risk assessment, progress and mental
-        status, then its own sections.
+        status, then its own sections. Offered to clinical staff only, unless you change that in its Settings.
       </p>
       <ul className="mt-2 flex flex-col gap-2">
         {CLINICAL_NOTE_FORMS.map((form) => {
@@ -557,7 +696,7 @@ function ClinicalForms({
                     onClick={() =>
                       retired
                         ? change(`/api/admin/note-templates/${retired.id}/restore`, "POST", undefined, `Offering the ${def.label} form again as "${retired.name}".`)
-                        : change("/api/admin/note-templates", "POST", { name: def.name, form }, `Offering the ${def.label} form as "${def.name}".`)
+                        : change("/api/admin/note-templates", "POST", { name: def.name, form, clinicalStaffOnly: true }, `Offering the ${def.label} form as "${def.name}", to clinical staff. Settings beside it can change who sees it.`)
                     }
                     className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
                   >
@@ -573,48 +712,95 @@ function ClinicalForms({
   );
 }
 
+type TemplateValues = {
+  name: string;
+  body?: string;
+  description: string | null;
+  serviceId: string | null;
+  contactResult: ContactResult | null;
+  roleIds: string[];
+  tagIds: string[];
+  clinicalStaffOnly: boolean;
+  goalRequired: boolean;
+};
+
 function TemplateForm({
   initial,
-  services,
+  built: builtNew = false,
+  choices,
   busy,
   submitLabel,
   onSubmit,
   onCancel,
 }: {
   initial?: AdminTemplate;
-  services: AdminItem[];
+  // A new built template: no text here, its questions are laid out next.
+  built?: boolean;
+  choices: { services: AdminItem[]; roles: AdminRole[]; tags: AdminItem[] };
   busy: boolean;
   submitLabel: string;
-  onSubmit: (v: { name: string; body?: string; serviceId: string | null; contactResult: ContactResult | null }) => Promise<unknown>;
+  onSubmit: (v: TemplateValues) => Promise<unknown>;
   onCancel?: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [body, setBody] = useState(initial?.body ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
   // A template can keep a service that has since been retired; it is shown
   // as such, and choosing another replaces it.
   const [serviceId, setServiceId] = useState(initial?.serviceId ?? "");
   const [contactResult, setContactResult] = useState<ContactResult | "">(initial?.contactResult ?? "");
+  const [roleIds, setRoleIds] = useState<string[]>(initial?.roleIds ?? []);
+  const [tagIds, setTagIds] = useState<string[]>(initial?.tagIds ?? []);
+  const [clinicalStaffOnly, setClinicalStaffOnly] = useState(initial?.clinicalStaffOnly ?? false);
+  const [goalRequired, setGoalRequired] = useState(initial?.goalRequired ?? false);
   const keptRetired = initial?.serviceId && initial.serviceRetired ? initial : null;
   // A clinical form template: no text, and always a session that happened.
   const form = initial?.form ?? null;
+  const built = initial?.built ?? builtNew;
+  const hasText = !form && !built;
+  // Roles and tags offered: current ones, and any retired one it already names.
+  const roleChoices = choices.roles.filter((r) => r.active || roleIds.includes(r.id));
+  const tagChoices = choices.tags.filter((t) => !t.retiredAt || tagIds.includes(t.id));
+  const toggle = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id));
+
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSubmit({ name: name.trim(), ...(form ? {} : { body: body.trim() }), serviceId: serviceId || null, contactResult: contactResult || null });
+        void onSubmit({
+          name: name.trim(),
+          ...(hasText ? { body: body.trim() } : {}),
+          description: description.trim() || null,
+          serviceId: serviceId || null,
+          contactResult: contactResult || null,
+          roleIds,
+          tagIds,
+          clinicalStaffOnly,
+          goalRequired,
+        });
       }}
     >
       <label className="ds-field sm:col-span-2">
         Name
         <input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className="nmbm-control" placeholder="e.g. Home visit" />
       </label>
+      <label className="ds-field sm:col-span-2">
+        Description (optional)
+        <input
+          maxLength={500}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          className="nmbm-control"
+          placeholder="Shown under the template's name on the note form, e.g. For in-person visits at home or in the field"
+        />
+      </label>
       <label className="ds-field">
         Fills in the service
         <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="nmbm-control">
           <option value="">No — the worker chooses</option>
           {keptRetired && <option value={keptRetired.serviceId!}>{keptRetired.serviceName} (retired)</option>}
-          {services.map((s) => (
+          {choices.services.map((s) => (
             <option key={s.id} value={s.id}>
               {s.label}
             </option>
@@ -633,22 +819,71 @@ function TemplateForm({
         <p className="text-xs text-ds-muted sm:col-span-2">
           Opens the {CLINICAL_NOTE_FORM_DEFS[form].label} form: {CLINICAL_NOTE_FORM_DEFS[form].sections.map((s) => s.label).join(", ")}.
         </p>
+      ) : built ? (
+        <p className="text-xs text-ds-muted sm:col-span-2">
+          Its questions are laid out on its own page, with versions: {initial ? "use Fields beside it." : "you'll go there next."}
+        </p>
       ) : (
-      <label className="ds-field sm:col-span-2">
-        Text
-        <textarea
-          required
-          maxLength={4000}
-          rows={5}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          className="nmbm-control"
-          placeholder={"e.g.\nVisited at: \nDiscussed: \nNext step: "}
-        />
-      </label>
+        <label className="ds-field sm:col-span-2">
+          Text
+          <textarea
+            required
+            maxLength={4000}
+            rows={5}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            className="nmbm-control"
+            placeholder={"e.g.\nVisited at: \nDiscussed: \nNext step: "}
+          />
+        </label>
       )}
+
+      <fieldset className="ds-inset flex flex-col gap-2 sm:col-span-2">
+        <legend className="text-sm font-medium text-ds-ink">Who it's offered to</legend>
+        <p className="text-xs text-ds-muted">
+          Leave everything unticked to offer it to everyone who writes notes, on every client. Ticking narrows it; the server refuses a note
+          from it to anyone else.
+        </p>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={clinicalStaffOnly} onChange={(e) => setClinicalStaffOnly(e.target.checked)} />
+          Clinical staff only (people with the Clinical staff permission)
+        </label>
+        {roleChoices.length > 0 && (
+          <div>
+            <p className="text-xs font-medium text-ds-secondary">Only these roles</p>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              {roleChoices.map((r) => (
+                <label key={r.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={roleIds.includes(r.id)} onChange={(e) => setRoleIds(toggle(roleIds, r.id, e.target.checked))} />
+                  {r.label}
+                  {!r.active && " (retired)"}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+        {tagChoices.length > 0 && (
+          <div>
+            <p className="text-xs font-medium text-ds-secondary">Only clients with one of these client tags today</p>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              {tagChoices.map((t) => (
+                <label key={t.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={tagIds.includes(t.id)} onChange={(e) => setTagIds(toggle(tagIds, t.id, e.target.checked))} />
+                  {t.label}
+                  {t.retiredAt && " (retired)"}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={goalRequired} onChange={(e) => setGoalRequired(e.target.checked)} />
+          A note from it has to name the care plan goal it was for
+        </label>
+      </fieldset>
+
       <span className="flex gap-2 sm:col-span-2">
-        <button type="submit" disabled={busy || !name.trim() || (!form && !body.trim())} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+        <button type="submit" disabled={busy || !name.trim() || (hasText && !body.trim())} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
           {submitLabel}
         </button>
         {onCancel && (

@@ -174,6 +174,20 @@ describe("what an extra does", () => {
   });
 });
 
+describe("note templates for clinical staff", () => {
+  it("are offered to somebody whose clinical staff mark is an extra, and only while it applies", async () => {
+    const { user, as } = await worker();
+    const t = await admin.post("/api/admin/note-templates", { name: `Clinical only ${Date.now()}`, body: "Session.", clinicalStaffOnly: true });
+    expect(t.status).toBe(201);
+    const offered = async () => ((await as.get("/api/note-templates")).body as { id: string }[]).some((x) => x.id === t.body.id);
+    expect(await offered()).toBe(false);
+    const given = await give(user.id, "notes.clinical_staff");
+    expect(await offered()).toBe(true);
+    await take(given.body.id);
+    expect(await offered()).toBe(false);
+  });
+});
+
 describe("the record of them", () => {
   it("gives again by closing the standing one, keeping both", async () => {
     const { user } = await worker();

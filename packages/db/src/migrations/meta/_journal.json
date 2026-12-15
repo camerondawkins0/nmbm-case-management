@@ -276,6 +276,13 @@
       "breakpoints": true
     },
     {
+      "idx": 40,
+      "version": "7",
+      "when": 1766361600000,
+      "tag": "0040_note_template_builder",
+      "breakpoints": true
+    },
+    {
       "idx": 41,
       "version": "7",
       "when": 1766448000000,

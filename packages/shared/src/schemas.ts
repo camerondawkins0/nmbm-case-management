@@ -126,6 +126,9 @@ export const noteCreateSchema = z.object({
   // `clinical` is then its content, checked against that form.
   templateId: z.string().uuid().nullish(),
   clinical: z.unknown().optional(),
+  // A built template's answers, by question (note-templates.ts), checked
+  // against the version the template offers now.
+  answers: z.unknown().optional(),
   // The day the contact happened. Left out, it's today (Pacific time).
   // Not in the future, and not before the stay began.
   serviceDate: z.string().date().optional(),
@@ -146,6 +149,8 @@ export type NoteCreate = z.infer<typeof noteCreateSchema>;
 export const noteReviseSchema = z.object({
   body: z.string().optional(),
   clinical: z.unknown().optional(),
+  // A built note's answers, checked against the version it was written on.
+  answers: z.unknown().optional(),
   serviceDate: z.string().date().optional(),
   // Left out, the note keeps its goal; null takes it off.
   goalId: z.string().uuid().nullish(),

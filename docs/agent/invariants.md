@@ -208,6 +208,25 @@ and they behave the same way on purpose:
   queueing it would park it forever. Whether NMBM wants that is flagged
   in `docs/DISCOVERY_FOLLOWUP.md`.
 
+## A note's template is offered, and a built note keeps its version
+
+- A note names a template only if that template is offered to its author
+  on that record when it's written: not retired, the author holding one
+  of its roles (if it names any), clinical staff if it's for them, and
+  the client carrying one of its client tags today (if it names any).
+  The note form's list and `recordNote` decide this the same way
+  (`offeredFilter`); hiding a template on the form is not the rule.
+- A built template is offered only once a version is published, and a
+  note is written on the latest published one. The note keeps that
+  version (`notes.template_version_id`) and its answers for good: a
+  returned note is revised against its own version, never a newer one.
+  A published version never changes; changing a template is a new draft.
+- A built note's `body` is written by the server from its answers, as a
+  clinical note's is from its content. Nothing else writes it, so the
+  review queue, the export and the reports read it whole.
+- The outcome (reached or not) is something a rule can follow, so one
+  template can log a missed attempt without its session questions.
+
 ## One care plan per stay, on the client's own stay (M9)
 
 The record, the caseload list and both M9 clocks read "the" plan of an
