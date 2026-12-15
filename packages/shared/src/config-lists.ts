@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CONSENT_TYPES, CONTACT_RESULTS } from "./enums.js";
 import { EXIT_OUTCOME_COUNTS } from "./interim-housing.js";
 import { CLINICAL_NOTE_FORMS } from "./clinical-notes.js";
+import { NOTE_TEMPLATE_STARTS } from "./note-templates.js";
 
 // The lists other pages offer as choices, kept by NMBM's administrator
 // rather than in code: what a contact was for, what a client is referred
@@ -165,7 +166,7 @@ export const noteTemplateSchema = z
     form: z.enum(CLINICAL_NOTE_FORMS).nullish(),
     built: z.boolean().optional(),
     // A built template can start as a copy of a clinical form's fields.
-    startFrom: z.enum(CLINICAL_NOTE_FORMS).nullish(),
+    startFrom: z.enum(NOTE_TEMPLATE_STARTS).nullish(),
   })
   .superRefine((v, ctx) => {
     const issue = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });

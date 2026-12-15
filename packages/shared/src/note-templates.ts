@@ -391,6 +391,34 @@ export function clinicalFormAsItems(form: ClinicalNoteForm): NoteTemplateItemInp
   return items;
 }
 
+// GIRP for case managers (NMBM staff feedback, 2026-12-15: "only the
+// diagnosis and the safety risk assessment before the GIRP note"): the
+// clinical form's opening page cut to those two, then its four sections.
+export function caseManagementGirpItems(): NoteTemplateItemInput[] {
+  const full = clinicalFormAsItems("girp");
+  const keep = new Set(["Diagnosis", "Danger to"]);
+  const opening = full.filter((i) => i.kind === "question" && keep.has(i.title));
+  const firstGirpSection = full.findIndex((i) => i.kind === "section" && i.title.startsWith("Goal"));
+  return [
+    { stableId: uuid(), kind: "section", title: "Diagnosis and safety", required: false, options: [] },
+    ...opening,
+    ...full.slice(firstGirpSection),
+  ];
+}
+
+// What a new built template can start from, beside a blank page.
+export const NOTE_TEMPLATE_STARTS = ["soap", "dap", "girp", "girp_cm"] as const;
+export type NoteTemplateStart = (typeof NOTE_TEMPLATE_STARTS)[number];
+export const NOTE_TEMPLATE_START_LABELS: Record<NoteTemplateStart, string> = {
+  soap: "A copy of the SOAP form's fields",
+  dap: "A copy of the DAP form's fields",
+  girp: "A copy of the GIRP form's fields",
+  girp_cm: "GIRP for case managers: diagnosis and risk assessment, then G, I, R and P",
+};
+export function startingItems(start: NoteTemplateStart): NoteTemplateItemInput[] {
+  return start === "girp_cm" ? caseManagementGirpItems() : clinicalFormAsItems(start);
+}
+
 // A text template as built items: its text becomes the starting answer
 // of one paragraph question, so nothing it said is lost.
 export function textTemplateAsItems(body: string): NoteTemplateItemInput[] {

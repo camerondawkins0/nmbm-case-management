@@ -13,7 +13,7 @@ import {
   type NoteTemplateInput,
   type NoteTemplateUpdate,
   ICD10_PATTERN,
-  clinicalFormAsItems,
+  startingItems,
 } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
@@ -454,7 +454,7 @@ export async function addTemplate(db: Db, input: NoteTemplateInput, actorId: str
       // A built template starts with a draft: empty, or a copy of a
       // clinical form's fields to change.
       const draft = row.built
-        ? await builder.startDraft(tx, row.id, actorId, input.startFrom ? clinicalFormAsItems(input.startFrom) : [])
+        ? await builder.startDraft(tx, row.id, actorId, input.startFrom ? startingItems(input.startFrom) : [])
         : null;
       await writeAudit(tx, { actorUserId: actorId, action: "config.template_added", entityType: "note_template", entityId: row.id, detail: `"${row.name}"` });
       return { ...row, draftVersionId: draft?.id ?? null };

@@ -21,6 +21,11 @@ ALTER TABLE "note_templates" ADD COLUMN "tag_ids" uuid[] NOT NULL DEFAULT '{}';
 ALTER TABLE "note_templates" ADD COLUMN "clinical_staff_only" boolean NOT NULL DEFAULT false;
 ALTER TABLE "note_templates" ADD COLUMN "goal_required" boolean NOT NULL DEFAULT false;
 
+-- Cameron, 2026-12-15, from staff feedback: the clinical forms (SOAP,
+-- DAP, GIRP) are for clinical staff only, reversing the 2026-12-07 "anyone
+-- can use them". Set on the ones offered now; Settings can untick it.
+UPDATE "note_templates" SET "clinical_staff_only" = true WHERE "form" IS NOT NULL;
+
 -- A template is text, a clinical form, or built: never two. Only a text
 -- template has text of its own.
 ALTER TABLE "note_templates" ADD CONSTRAINT "note_templates_built_not_form" CHECK (NOT ("built" AND "form" IS NOT NULL));

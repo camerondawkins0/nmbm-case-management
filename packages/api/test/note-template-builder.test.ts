@@ -5,6 +5,7 @@ import { roles } from "@nmbm/db";
 import { eq, sql } from "drizzle-orm";
 import {
   NOTE_CORE_FIELDS,
+  caseManagementGirpItems,
   clinicalFormAsItems,
   noteAnswerProblems,
   noteTemplatePublishProblems,
@@ -126,7 +127,9 @@ describe("the engine (no database)", () => {
     ]);
   });
 
-  it("copies a clinical form into fields that publish as they are", () => {
+  it("copies a clinical form, or the case manager's GIRP, into fields that publish as they are", () => {
+    const cm = caseManagementGirpItems().map((x, i) => ({ ...x, sortOrder: i })) as NoteTemplateItem[];
+    expect(noteTemplatePublishProblems(cm)).toEqual([]);
     for (const form of ["soap", "dap", "girp"] as const) {
       const copy = clinicalFormAsItems(form).map((x, i) => ({ ...x, sortOrder: i })) as NoteTemplateItem[];
       expect(noteTemplatePublishProblems(copy)).toEqual([]);
@@ -193,6 +196,28 @@ describe("building a template in Settings", () => {
     const res = await admin.post(`/api/admin/note-template-versions/${draft.body.id}/publish`);
     expect(res.status).toBe(422);
     expect(res.body.message).toMatch(/"Minutes" changed kind/);
+  });
+
+  it("starts a case manager's GIRP with only the diagnosis and the risk assessment before G, I, R and P", async () => {
+    const made = await admin.post("/api/admin/note-templates", { name: unique("CM GIRP "), built: true, startFrom: "girp_cm" });
+    expect(made.status).toBe(201);
+    const items = (await admin.get(`/api/note-template-versions/${made.body.draftVersionId}`)).body.items as NoteTemplateItem[];
+    expect(items.map((i) => i.title)).toEqual([
+      "Diagnosis and safety",
+      "Diagnosis",
+      "Danger to",
+      "Goal (G)",
+      "Goal",
+      "Intervention (I)",
+      "Intervention",
+      "Response (R)",
+      "Response",
+      "Plan (P)",
+      "Plan",
+    ]);
+    expect(items.find((i) => i.title === "Danger to")).toMatchObject({ required: true, questionType: "multi_choice" });
+    expect((await admin.post(`/api/admin/note-template-versions/${made.body.draftVersionId}/publish`)).status).toBe(200);
+    expect((await admin.post("/api/admin/note-templates", { name: unique("X "), body: "x", startFrom: "girp_cm" })).status).toBe(400);
   });
 
   it("starts a built template from a clinical form's fields, and copies any template into a new draft", async () => {

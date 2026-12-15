@@ -4,6 +4,9 @@ import {
   CLINICAL_NOTE_FORMS,
   CLINICAL_NOTE_FORM_DEFS,
   type ClinicalNoteForm,
+  NOTE_TEMPLATE_STARTS,
+  NOTE_TEMPLATE_START_LABELS,
+  type NoteTemplateStart,
   CONSENT_TYPE_LABELS,
   CONSENT_TYPES,
   CS_SERVICE_LABELS,
@@ -407,7 +410,7 @@ export function TemplateEditor({
   const [editing, setEditing] = useState<string | null>(null);
   const [copying, setCopying] = useState<{ id: string; name: string } | null>(null);
   const [adding, setAdding] = useState<"text" | "built">("built");
-  const [startFrom, setStartFrom] = useState<ClinicalNoteForm | "">("");
+  const [startFrom, setStartFrom] = useState<NoteTemplateStart | "">("");
   const current = services.filter((s) => !s.retiredAt);
   const choices = { services: current, roles, tags };
 
@@ -577,11 +580,11 @@ export function TemplateEditor({
           {adding === "built" && (
             <label className="ds-field max-w-sm">
               Start from
-              <select value={startFrom} onChange={(e) => setStartFrom(e.target.value as ClinicalNoteForm | "")} className="nmbm-control">
+              <select value={startFrom} onChange={(e) => setStartFrom(e.target.value as NoteTemplateStart | "")} className="nmbm-control">
                 <option value="">A blank page</option>
-                {CLINICAL_NOTE_FORMS.map((f) => (
+                {NOTE_TEMPLATE_STARTS.map((f) => (
                   <option key={f} value={f}>
-                    A copy of the {CLINICAL_NOTE_FORM_DEFS[f].label} form's fields
+                    {NOTE_TEMPLATE_START_LABELS[f]}
                   </option>
                 ))}
               </select>
@@ -666,7 +669,7 @@ function ClinicalForms({
       <h3 className="text-sm font-medium text-ds-ink">Clinical note forms</h3>
       <p className="mt-0.5 text-xs text-ds-muted">
         Structured session notes from the clinicians' templates. Each opens with the client, session times, risk assessment, progress and mental
-        status, then its own sections.
+        status, then its own sections. Offered to clinical staff only, unless you change that in its Settings.
       </p>
       <ul className="mt-2 flex flex-col gap-2">
         {CLINICAL_NOTE_FORMS.map((form) => {
@@ -693,7 +696,7 @@ function ClinicalForms({
                     onClick={() =>
                       retired
                         ? change(`/api/admin/note-templates/${retired.id}/restore`, "POST", undefined, `Offering the ${def.label} form again as "${retired.name}".`)
-                        : change("/api/admin/note-templates", "POST", { name: def.name, form }, `Offering the ${def.label} form as "${def.name}".`)
+                        : change("/api/admin/note-templates", "POST", { name: def.name, form, clinicalStaffOnly: true }, `Offering the ${def.label} form as "${def.name}", to clinical staff. Settings beside it can change who sees it.`)
                     }
                     className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
                   >
