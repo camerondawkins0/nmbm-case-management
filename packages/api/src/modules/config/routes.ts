@@ -8,6 +8,7 @@ import {
   noteTemplateSchema,
   noteTemplateUpdateSchema,
   saveNoteTemplateItemsSchema,
+  publishDraftSchema,
 } from "@nmbm/shared";
 import { z } from "zod";
 import { authorize, authorizeAny, getPermissions, CAN_READ_PARTICIPANTS } from "../../plugins/authorize.js";
@@ -187,8 +188,8 @@ export default async function configRoutes(fastify: FastifyInstance, opts: { db:
     { preHandler: authorize("admin.settings.manage") },
     async (request) => {
       if (!isUuid(request.params.id)) throw notFound("Template version not found");
-      const { items } = saveNoteTemplateItemsSchema.parse(request.body);
-      return builder.saveDraftItems(db, request.params.id, items, request.currentUser!.id);
+      const { items, revision } = saveNoteTemplateItemsSchema.parse(request.body);
+      return builder.saveDraftItems(db, request.params.id, items, request.currentUser!.id, revision);
     },
   );
 
@@ -197,7 +198,8 @@ export default async function configRoutes(fastify: FastifyInstance, opts: { db:
     { preHandler: authorize("admin.settings.manage") },
     async (request) => {
       if (!isUuid(request.params.id)) throw notFound("Template version not found");
-      return builder.publish(db, request.params.id, request.currentUser!.id);
+      const { revision } = publishDraftSchema.parse(request.body ?? undefined);
+      return builder.publish(db, request.params.id, request.currentUser!.id, revision);
     },
   );
 }

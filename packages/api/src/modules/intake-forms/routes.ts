@@ -6,6 +6,7 @@ import {
   intakeFormActiveSchema,
   intakeFormSubmissionSchema,
   saveIntakeItemsSchema,
+  publishDraftSchema,
 } from "@nmbm/shared";
 import { z } from "zod";
 import { authorize, authorizeAny, CAN_READ_PARTICIPANTS } from "../../plugins/authorize.js";
@@ -76,13 +77,14 @@ export default async function intakeFormRoutes(fastify: FastifyInstance, opts: {
   );
 
   fastify.put("/api/intake-versions/:id/items", { preHandler: authorize("intake.manage") }, async (request) => {
-    const { items } = saveIntakeItemsSchema.parse(request.body);
-    return service.saveDraftItems(db, parseId(request.params, "Intake form version"), items);
+    const { items, revision } = saveIntakeItemsSchema.parse(request.body);
+    return service.saveDraftItems(db, parseId(request.params, "Intake form version"), items, request.currentUser!.id, revision);
   });
 
-  fastify.post("/api/intake-versions/:id/publish", { preHandler: authorize("intake.manage") }, async (request) =>
-    service.publish(db, parseId(request.params, "Intake form version"), request.currentUser!.id),
-  );
+  fastify.post("/api/intake-versions/:id/publish", { preHandler: authorize("intake.manage") }, async (request) => {
+    const { revision } = publishDraftSchema.parse(request.body ?? undefined);
+    return service.publish(db, parseId(request.params, "Intake form version"), request.currentUser!.id, revision);
+  });
 
   /* ------------------------ on a record ------------------------- */
 

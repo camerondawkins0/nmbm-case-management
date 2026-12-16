@@ -33,6 +33,7 @@ import {
 } from "@nmbm/shared";
 import { AppError, conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { checkPublishRevision, claimDraft, markPublished, notADraft } from "../../lib/draft-saves.js";
 import { opaqueKey, type StorageProvider } from "../../lib/storage.js";
 import { effectiveStatus } from "../consents/service.js";
 import { exampleIntakeItems } from "./example.js";
@@ -164,13 +165,19 @@ export async function getVersion(db: Db, versionId: string) {
       versionNumber: intakeFormVersions.versionNumber,
       status: intakeFormVersions.status,
       publishedAt: intakeFormVersions.publishedAt,
+      revision: intakeFormVersions.revision,
+      savedAt: intakeFormVersions.savedAt,
+      savedByName: users.displayName,
     })
     .from(intakeFormVersions)
     .innerJoin(intakeForms, eq(intakeForms.id, intakeFormVersions.formId))
+    .leftJoin(users, eq(users.id, intakeFormVersions.savedById))
     .where(eq(intakeFormVersions.id, versionId));
   if (!version) throw notFound("Intake form version not found");
   return { ...version, items: await itemsFor(db, versionId) };
 }
+
+const PUBLISHED_INTAKE = "A published version can't be changed — start a new draft of the intake form instead";
 
 async function requireDraft(db: Db, versionId: string) {
   const [version] = await db.select().from(intakeFormVersions).where(eq(intakeFormVersions.id, versionId));
@@ -178,9 +185,7 @@ async function requireDraft(db: Db, versionId: string) {
   // A published version is what people were asked and what they agreed
   // to. Changing it would put different words beside their answers and
   // their signatures.
-  if (version.status !== "draft") {
-    throw conflict("A published version can't be changed — start a new draft of the intake form instead");
-  }
+  if (version.status !== "draft") throw notADraft(PUBLISHED_INTAKE);
   return version;
 }
 
@@ -212,8 +217,9 @@ async function writeItems(tx: Db, versionId: string, items: IntakeItemInput[]) {
   );
 }
 
-export async function saveDraftItems(db: Db, versionId: string, items: IntakeItemInput[]) {
-  await requireDraft(db, versionId);
+// Saved as the administrator types; see the forms' builder and
+// lib/draft-saves.ts for the revision.
+export async function saveDraftItems(db: Db, versionId: string, items: IntakeItemInput[], actorId: string, revision?: number) {
   const ids = items.map((i) => i.stableId);
   if (new Set(ids).size !== ids.length) throw unprocessable("Two items have the same id");
   const missing = items.filter(
@@ -224,12 +230,24 @@ export async function saveDraftItems(db: Db, versionId: string, items: IntakeIte
       `${missing.map((i) => `"${i.title.slice(0, 60)}"`).join(", ")} needs ${missing[0].kind === "question" ? "a kind of answer" : "a kind of consent"}`,
     );
   }
-  await db.transaction(async (tx) => writeItems(tx as unknown as Db, versionId, items));
+  await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    const claimed = await claimDraft(tx, intakeFormVersions, versionId, actorId, revision, {
+      notFound: "Intake form version not found",
+      published: PUBLISHED_INTAKE,
+    });
+    if (claimed.audit) {
+      const [{ formId }] = await tx.select({ formId: intakeFormVersions.formId }).from(intakeFormVersions).where(eq(intakeFormVersions.id, versionId));
+      await audit(tx, actorId, "intake_form.draft_saved", formId, `version ${claimed.versionNumber}`);
+    }
+    await writeItems(tx, versionId, items);
+  });
   return getVersion(db, versionId);
 }
 
-export async function publish(db: Db, versionId: string, actorId: string) {
+export async function publish(db: Db, versionId: string, actorId: string, revision?: number) {
   const version = await requireDraft(db, versionId);
+  checkPublishRevision(version, revision);
   const items = await itemsFor(db, versionId);
   const problems = intakePublishProblems(items);
 
@@ -256,12 +274,7 @@ export async function publish(db: Db, versionId: string, actorId: string) {
     throw unprocessable(`This version can't be published yet: ${problems.map((p) => p.message).join("; ")}`);
   }
 
-  const [published] = await db
-    .update(intakeFormVersions)
-    .set({ status: "published", publishedAt: new Date(), publishedById: actorId })
-    .where(and(eq(intakeFormVersions.id, versionId), eq(intakeFormVersions.status, "draft")))
-    .returning();
-  if (!published) throw conflict("This version was published by somebody else just now");
+  const published = await markPublished(db, intakeFormVersions, versionId, version.revision, actorId);
   const counts = (kind: IntakeItem["kind"]) => items.filter((i) => i.kind === kind).length;
   await audit(
     db,

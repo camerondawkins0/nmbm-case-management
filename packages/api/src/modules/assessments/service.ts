@@ -19,6 +19,7 @@ import {
 } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { checkPublishRevision, claimDraft, markPublished, notADraft } from "../../lib/draft-saves.js";
 
 /* ------------------------------------------------------------------ *
  * Forms and versions.
@@ -125,13 +126,19 @@ export async function getVersion(db: Db, versionId: string) {
       versionNumber: assessmentFormVersions.versionNumber,
       status: assessmentFormVersions.status,
       publishedAt: assessmentFormVersions.publishedAt,
+      revision: assessmentFormVersions.revision,
+      savedAt: assessmentFormVersions.savedAt,
+      savedByName: users.displayName,
     })
     .from(assessmentFormVersions)
     .innerJoin(assessmentForms, eq(assessmentForms.id, assessmentFormVersions.formId))
+    .leftJoin(users, eq(users.id, assessmentFormVersions.savedById))
     .where(eq(assessmentFormVersions.id, versionId));
   if (!version) throw notFound("Form version not found");
   return { ...version, questions: await questionsFor(db, versionId) };
 }
+
+const PUBLISHED_FORM = "A published version can't be changed — start a new draft of the form instead";
 
 async function requireDraft(db: Db, versionId: string) {
   const [version] = await db
@@ -141,9 +148,7 @@ async function requireDraft(db: Db, versionId: string) {
   if (!version) throw notFound("Form version not found");
   // A published version is what somebody was asked. Changing it would
   // put different words next to answers already given.
-  if (version.status !== "draft") {
-    throw conflict("A published version can't be changed — start a new draft of the form instead");
-  }
+  if (version.status !== "draft") throw notADraft(PUBLISHED_FORM);
   return version;
 }
 
@@ -152,11 +157,38 @@ async function requireDraft(db: Db, versionId: string) {
 // so its rows are authoring state, not a record of anything that
 // happened — the nothing-is-deleted rule is about records, and a
 // published version's rows are never touched.
-export async function saveDraftQuestions(db: Db, versionId: string, questions: FormQuestionInput[]) {
-  await requireDraft(db, versionId);
+//
+// The builder saves as the administrator types (lib/draft-saves.ts):
+// `revision` is the one it last saw, and a save over somebody else's is
+// refused.
+export async function saveDraftQuestions(
+  db: Db,
+  versionId: string,
+  questions: FormQuestionInput[],
+  actorId: string,
+  revision?: number,
+) {
   const ids = questions.map((q) => q.stableId);
   if (new Set(ids).size !== ids.length) throw unprocessable("Two questions have the same id");
-  await db.transaction(async (tx) => {
+  await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    const claimed = await claimDraft(tx, assessmentFormVersions, versionId, actorId, revision, {
+      notFound: "Form version not found",
+      published: PUBLISHED_FORM,
+    });
+    if (claimed.audit) {
+      const [{ formId }] = await tx
+        .select({ formId: assessmentFormVersions.formId })
+        .from(assessmentFormVersions)
+        .where(eq(assessmentFormVersions.id, versionId));
+      await writeAudit(tx, {
+        actorUserId: actorId,
+        action: "assessment_form.draft_saved",
+        entityType: "assessment_form",
+        entityId: formId,
+        detail: `version ${claimed.versionNumber}`,
+      });
+    }
     await tx.delete(assessmentQuestions).where(eq(assessmentQuestions.versionId, versionId));
     if (questions.length === 0) return;
     await tx.insert(assessmentQuestions).values(
@@ -193,8 +225,9 @@ function asInput(row: typeof assessmentQuestions.$inferSelect): FormQuestionInpu
   };
 }
 
-export async function publish(db: Db, versionId: string, actorId: string) {
+export async function publish(db: Db, versionId: string, actorId: string, revision?: number) {
   const version = await requireDraft(db, versionId);
+  checkPublishRevision(version, revision);
   const questions = (await questionsFor(db, versionId)).map(asInput);
   const problems = publishProblems(questions);
 
@@ -221,12 +254,7 @@ export async function publish(db: Db, versionId: string, actorId: string) {
     throw unprocessable(`This version can't be published yet: ${problems.map((p) => p.message).join("; ")}`);
   }
 
-  const [published] = await db
-    .update(assessmentFormVersions)
-    .set({ status: "published", publishedAt: new Date(), publishedById: actorId })
-    .where(and(eq(assessmentFormVersions.id, versionId), eq(assessmentFormVersions.status, "draft")))
-    .returning();
-  if (!published) throw conflict("This version was published by somebody else just now");
+  const published = await markPublished(db, assessmentFormVersions, versionId, version.revision, actorId);
   await writeAudit(db, {
     actorUserId: actorId,
     action: "assessment_form.published",

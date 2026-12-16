@@ -26,6 +26,12 @@ export const intakeFormVersions = pgTable("intake_form_versions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   publishedById: uuid("published_by_id").references(() => users.id),
   publishedAt: timestamp("published_at", { withTimezone: true }),
+  // Autosave (migration 0042): up by one on every save of a draft, so
+  // a save made from an older revision is refused instead of
+  // overwriting someone else's (lib/draft-saves.ts).
+  revision: integer("revision").notNull().default(0),
+  savedAt: timestamp("saved_at", { withTimezone: true }),
+  savedById: uuid("saved_by_id").references(() => users.id),
 });
 
 export const intakeItems = pgTable("intake_items", {

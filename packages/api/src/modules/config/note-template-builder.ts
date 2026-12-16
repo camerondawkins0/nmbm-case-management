@@ -16,6 +16,7 @@ import {
 } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { checkPublishRevision, claimDraft, markPublished, notADraft } from "../../lib/draft-saves.js";
 
 /* ------------------------------------------------------------------ *
  * Built note templates: versions and their items. Shaped like the
@@ -104,20 +105,26 @@ export async function getVersion(db: Db, versionId: string) {
       versionNumber: noteTemplateVersions.versionNumber,
       status: noteTemplateVersions.status,
       publishedAt: noteTemplateVersions.publishedAt,
+      revision: noteTemplateVersions.revision,
+      savedAt: noteTemplateVersions.savedAt,
+      savedByName: users.displayName,
     })
     .from(noteTemplateVersions)
     .innerJoin(noteTemplates, eq(noteTemplates.id, noteTemplateVersions.templateId))
+    .leftJoin(users, eq(users.id, noteTemplateVersions.savedById))
     .where(eq(noteTemplateVersions.id, versionId));
   if (!version) throw notFound("Template version not found");
   return { ...version, items: await itemsFor(db, versionId) };
 }
+
+const PUBLISHED_TEMPLATE = "A published version can't be changed — start a new draft of the template instead";
 
 async function requireDraft(db: Db, versionId: string) {
   const [version] = await db.select().from(noteTemplateVersions).where(eq(noteTemplateVersions.id, versionId));
   if (!version) throw notFound("Template version not found");
   // A published version is what notes were written on. Changing it would
   // put different questions beside answers already given.
-  if (version.status !== "draft") throw conflict("A published version can't be changed — start a new draft of the template instead");
+  if (version.status !== "draft") throw notADraft(PUBLISHED_TEMPLATE);
   return version;
 }
 
@@ -165,19 +172,28 @@ export async function startDraft(tx: Db, templateId: string, actorId: string, it
   return draft;
 }
 
-export async function saveDraftItems(db: Db, versionId: string, items: NoteTemplateItemInput[], actorId: string) {
-  const version = await requireDraft(db, versionId);
+// Saved as the administrator types; see lib/draft-saves.ts for the
+// revision, and for why a run of saves is one line in the audit log.
+export async function saveDraftItems(db: Db, versionId: string, items: NoteTemplateItemInput[], actorId: string, revision?: number) {
   checkItems(items);
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    const claimed = await claimDraft(tx, noteTemplateVersions, versionId, actorId, revision, {
+      notFound: "Template version not found",
+      published: PUBLISHED_TEMPLATE,
+    });
+    if (claimed.audit) {
+      const [{ templateId }] = await tx.select({ templateId: noteTemplateVersions.templateId }).from(noteTemplateVersions).where(eq(noteTemplateVersions.id, versionId));
+      await audit(tx, actorId, "config.template_draft_saved", templateId, `version ${claimed.versionNumber}`);
+    }
     await writeItems(tx, versionId, items);
-    await audit(tx, actorId, "config.template_draft_saved", version.templateId, `version ${version.versionNumber}`);
   });
   return getVersion(db, versionId);
 }
 
-export async function publish(db: Db, versionId: string, actorId: string) {
+export async function publish(db: Db, versionId: string, actorId: string, revision?: number) {
   const version = await requireDraft(db, versionId);
+  checkPublishRevision(version, revision);
   const items = await itemsFor(db, versionId);
   const problems = noteTemplatePublishProblems(items);
 
@@ -200,12 +216,7 @@ export async function publish(db: Db, versionId: string, actorId: string) {
 
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
-    const [published] = await tx
-      .update(noteTemplateVersions)
-      .set({ status: "published", publishedAt: new Date(), publishedById: actorId })
-      .where(and(eq(noteTemplateVersions.id, versionId), eq(noteTemplateVersions.status, "draft")))
-      .returning();
-    if (!published) throw conflict("This version was published a moment ago");
+    const published = await markPublished(tx, noteTemplateVersions, versionId, version.revision, actorId);
     await audit(tx, actorId, "config.template_published", version.templateId, `version ${version.versionNumber}`);
     return published;
   });

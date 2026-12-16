@@ -1,11 +1,12 @@
 import { PageLoading } from "../../components/page-loading.js";
 import { Breadcrumbs } from "../../components/breadcrumbs.js";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   CHOICE_TYPES,
   QUESTION_TYPES,
   YES_NO_OPTIONS,
+  saveQuestionsSchema,
   visibleQuestionIds,
   type AnswerValue,
   type Answers,
@@ -17,6 +18,8 @@ import { QUESTION_TYPE_LABELS } from "../../lib/labels.js";
 import type { AssessmentFormDetail, FormQuestion, FormVersion } from "../../lib/types.js";
 import { Pill } from "../../components/flags.js";
 import { QuestionField } from "../../components/question-field.js";
+import { AutosaveStatus } from "../../components/autosave-status.js";
+import { saveProblem, useDraftAutosave } from "../../lib/draft-autosave.js";
 
 const inputClass = "nmbm-control";
 
@@ -69,12 +72,31 @@ export default function FormBuilderPage() {
   const [form, setForm] = useState<AssessmentFormDetail | null>(null);
   const [version, setVersion] = useState<FormVersion | null>(null);
   const [questions, setQuestions] = useState<FormQuestion[]>([]);
-  const [changed, setChanged] = useState(false);
   const [preview, setPreview] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<Answers>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // What a save sends: the questions in order. Saved as the
+  // administrator types (lib/draft-autosave.ts), and only ever to a draft.
+  const isDraftNow = version?.status === "draft";
+  const payload = useMemo(
+    () => (isDraftNow ? { questions: questions.map(({ sortOrder: _s, ...q }) => q) } : null),
+    [isDraftNow, questions],
+  );
+  const problem = useMemo(
+    () => (payload ? saveProblem(saveQuestionsSchema.safeParse(payload), (i) => `question ${i + 1}`) : null),
+    [payload],
+  );
+  const reloadRef = useRef(() => {});
+  const autosave = useDraftAutosave({
+    saveUrl: isDraftNow ? `/api/assessment-versions/${version!.id}/questions` : null,
+    versionUrl: version ? `/api/assessment-versions/${version.id}` : null,
+    payload,
+    problem,
+    reload: () => reloadRef.current(),
+  });
 
   const load = useCallback(
     async (versionId?: string) => {
@@ -88,21 +110,34 @@ export default function FormBuilderPage() {
           const v = await api<FormVersion>(`/api/assessment-versions/${pick}`);
           setVersion(v);
           setQuestions(v.questions);
-          setChanged(false);
+          autosave.reset(v, { questions: v.questions.map(({ sortOrder: _s, ...q }) => q) });
         }
       } catch (e) {
         setError(e instanceof ApiError ? e.message : "Could not load the form");
       }
     },
+    // autosave.reset is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [id],
   );
+  reloadRef.current = () => void load(version?.id);
   useEffect(() => {
     load();
   }, [load]);
 
+  // Another version chosen: what's typed here is saved first.
+  async function switchTo(versionId: string) {
+    try {
+      await autosave.flush();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Something went wrong");
+      return;
+    }
+    await load(versionId);
+  }
+
   function update(index: number, patch: Partial<FormQuestion>) {
     setQuestions((qs) => qs.map((q, i) => (i === index ? { ...q, ...patch } : q)));
-    setChanged(true);
   }
 
   function move(index: number, by: -1 | 1) {
@@ -112,7 +147,6 @@ export default function FormBuilderPage() {
       next.splice(index + by, 0, q);
       return next;
     });
-    setChanged(true);
   }
 
   async function run(fn: () => Promise<unknown>, message: string) {
@@ -128,14 +162,6 @@ export default function FormBuilderPage() {
       setBusy(false);
     }
   }
-
-  const save = () =>
-    api(`/api/assessment-versions/${version!.id}/questions`, {
-      method: "PUT",
-      body: JSON.stringify({
-        questions: questions.map(({ sortOrder: _s, ...q }) => q),
-      }),
-    }).then(() => setChanged(false));
 
   if (error && !form) return <p className="text-sm text-state-alert">{error}</p>;
   if (!form || !version) return <PageLoading />;
@@ -186,7 +212,7 @@ export default function FormBuilderPage() {
           <select
             aria-label="Version"
             value={version.id}
-            onChange={(e) => load(e.target.value)}
+            onChange={(e) => void switchTo(e.target.value)}
             className={inputClass}
           >
             {form.versions.map((v) => (
@@ -299,10 +325,7 @@ export default function FormBuilderPage() {
                             ↓
                           </button>
                           <button
-                            onClick={() => {
-                              setQuestions((qs) => qs.filter((_, j) => j !== i));
-                              setChanged(true);
-                            }}
+                            onClick={() => setQuestions((qs) => qs.filter((_, j) => j !== i))}
                             className="nmbm-btn nmbm-btn--danger nmbm-btn--sm"
                           >
                             Remove
@@ -491,20 +514,10 @@ export default function FormBuilderPage() {
           {isDraft && (
             <div className="sticky bottom-0 mt-4 flex flex-wrap items-center gap-2 border-t border-ds-border bg-ds-surface py-3">
               <button
-                onClick={() => {
-                  setQuestions((qs) => [...qs, blankQuestion(qs[qs.length - 1]?.section ?? null)]);
-                  setChanged(true);
-                }}
+                onClick={() => setQuestions((qs) => [...qs, blankQuestion(qs[qs.length - 1]?.section ?? null)])}
                 className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
               >
                 Add a question
-              </button>
-              <button
-                disabled={busy || !changed}
-                onClick={() => run(save, "Draft saved.")}
-                className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
-              >
-                Save draft
               </button>
               <button
                 disabled={busy}
@@ -516,8 +529,13 @@ export default function FormBuilderPage() {
                   )
                     return;
                   run(async () => {
-                    if (changed) await save();
-                    await api(`/api/assessment-versions/${version.id}/publish`, { method: "POST" });
+                    // Published as last saved, which is everything typed:
+                    // the server refuses if another tab has saved since.
+                    const revision = await autosave.flush();
+                    await api(`/api/assessment-versions/${version.id}/publish`, {
+                      method: "POST",
+                      body: JSON.stringify({ revision }),
+                    });
                     await load(version.id);
                   }, `Version ${version.versionNumber} published.`);
                 }}
@@ -525,7 +543,7 @@ export default function FormBuilderPage() {
               >
                 Publish
               </button>
-              {changed && <span className="text-xs text-ds-muted">Unsaved changes</span>}
+              <AutosaveStatus autosave={autosave} />
             </div>
           )}
 
@@ -534,6 +552,7 @@ export default function FormBuilderPage() {
               disabled={busy}
               onClick={() =>
                 run(async () => {
+                  await autosave.flush();
                   await api(`/api/assessment-forms/${form.id}/active`, {
                     method: "POST",
                     body: JSON.stringify({ active: !form.active }),
