@@ -43,7 +43,7 @@ export const csAuthorizations = pgTable("cs_authorizations", {
   endedDate: date("ended_date"),
   endedReason: text("ended_reason"),
   note: text("note"),
-  // The contract its work is billed under (0042). Optional: an
+  // The contract its work is billed under (0043). Optional: an
   // authorization is recorded before anyone bills it.
   contractId: uuid("contract_id").references(() => fundingSources.id),
   recordedById: uuid("recorded_by_id").notNull().references(() => users.id),

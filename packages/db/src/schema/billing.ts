@@ -88,7 +88,7 @@ export const ecmInvoices = pgTable("ecm_invoices", {
   invoiceDate: date("invoice_date").notNull(),
   status: ecmInvoiceStatusEnum("status").notNull().default("submitted"),
   totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
-  // ECM or Community Supports (0042): an invoice carries one program's
+  // ECM or Community Supports (0043): an invoice carries one program's
   // work. encounterCount counts its lines either way.
   program: hcpcsProgramEnum("program").notNull().default("ecm"),
   encounterCount: smallint("encounter_count").notNull(),
@@ -139,7 +139,7 @@ export const ecmEncounters = pgTable("ecm_encounters", {
   voidReason: text("void_reason"),
 });
 
-// A contract's rate for one Community Supports code (0042). A new rate
+// A contract's rate for one Community Supports code (0043). A new rate
 // retires the old: at most one live per contract and code.
 export const csRates = pgTable("cs_rates", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -152,7 +152,7 @@ export const csRates = pgTable("cs_rates", {
   retiredById: uuid("retired_by_id").references(() => users.id),
 });
 
-// The billing of one piece of Community Supports work (0042): a logged
+// The billing of one piece of Community Supports work (0043): a logged
 // housing service or a paid deposit, exactly one. Its day, client and
 // rendering staff member are the work's, read through it; the contract
 // it bills under is its authorization's, read at invoice time. The

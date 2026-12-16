@@ -6,7 +6,7 @@ import * as billing from "../../modules/billing/service.js";
 import * as cs from "../../modules/billing/community-supports.js";
 import { findProfile } from "../../modules/billing/repository.js";
 
-// Community Supports billing (migration 0042) on the demo data: a Kaiser
+// Community Supports billing (migration 0043) on the demo data: a Kaiser
 // ILS contract with a rate for each housing code, every approved
 // housing authorization put under it, the logged work and paid deposits
 // billed, and an invoice for everything before this month, so staging

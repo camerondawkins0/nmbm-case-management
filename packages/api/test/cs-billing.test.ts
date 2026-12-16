@@ -6,7 +6,7 @@ import { csPeriodOf, csUnitsFor, type CsService } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
 import { staff, admit, unique, isoDaysAgo } from "./support/fixtures.js";
 
-// Community Supports billing (migration 0042): housing work logged under
+// Community Supports billing (migration 0043): housing work logged under
 // an authorization, and paid deposits, billed to the contract the
 // authorization is under, on the same invoices as ECM. Over HTTP as
 // several people, since who may do what is most of it.
