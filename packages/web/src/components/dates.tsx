@@ -22,6 +22,11 @@ export function formatDayTime(at: string | Date): string {
   return `${formatDay(at)} ${time.format(new Date(at))}`;
 }
 
+/** "2:05 PM" for an instant today in Long Beach, the day and time otherwise. */
+export function formatWhen(at: string | Date): string {
+  return formatDay(at) === todayInOrg() ? time.format(new Date(at)) : formatDayTime(at);
+}
+
 /** A date that is already a day ("2026-11-18"): a date of service, a lease end. */
 // Null renders nothing, as the bare value did before, so a missing date
 // leaves the sentence around it to say so.

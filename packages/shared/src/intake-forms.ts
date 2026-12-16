@@ -9,6 +9,7 @@ import {
   questionOptionSchema,
   ruleHolds,
   showIfSchema,
+  draftRevisionSchema,
   type AnswerValue,
   type Answers,
   type QuestionOption,
@@ -154,7 +155,7 @@ export const intakeItemSchema = z.object({
 export type IntakeItemInput = z.infer<typeof intakeItemSchema>;
 export type IntakeItem = IntakeItemInput & { sortOrder: number };
 
-export const saveIntakeItemsSchema = z.object({ items: z.array(intakeItemSchema).max(300) });
+export const saveIntakeItemsSchema = z.object({ items: z.array(intakeItemSchema).max(300), revision: draftRevisionSchema });
 
 export const createIntakeFormSchema = z.object({
   name: z.string().trim().min(1).max(200),

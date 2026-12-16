@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   CHOICE_TYPES,
@@ -13,6 +13,7 @@ import {
   QUESTION_TYPES,
   YES_NO_OPTIONS,
   intakePublishProblems,
+  saveIntakeItemsSchema,
   type Answers,
   type IntakeItemKind,
   type QuestionOption,
@@ -25,6 +26,8 @@ import { QUESTION_TYPE_LABELS } from "../../lib/labels.js";
 import type { IntakeFormDetail, IntakeItem, IntakeVersion } from "../../lib/types.js";
 import { Breadcrumbs } from "../../components/breadcrumbs.js";
 import { PageLoading } from "../../components/page-loading.js";
+import { AutosaveStatus } from "../../components/autosave-status.js";
+import { saveProblem, useDraftAutosave } from "../../lib/draft-autosave.js";
 import { Pill } from "../../components/flags.js";
 import {
   IntakeFormFields,
@@ -115,12 +118,17 @@ function describeRule(rule: ShowIf, targets: Target[], kind: IntakeItemKind) {
   return `${kind === "section" ? "Asked only when" : "Shown only when"} ${parts.join(rule.mode === "any" ? " or " : " and ")}`;
 }
 
+// What a save sends: the items in order, each with a title (a blank one
+// is saved as "Untitled" rather than holding the whole draft back).
+const toPayload = (items: IntakeItem[]) => ({
+  items: items.map(({ sortOrder: _s, ...x }) => ({ ...x, title: x.title || "Untitled" })),
+});
+
 export default function IntakeBuilderPage() {
   const { id } = useParams();
   const [form, setForm] = useState<IntakeFormDetail | null>(null);
   const [version, setVersion] = useState<IntakeVersion | null>(null);
   const [items, setItems] = useState<IntakeItem[]>([]);
-  const [changed, setChanged] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -135,6 +143,28 @@ export default function IntakeBuilderPage() {
   // takes the page instead, as on the forms builder.
   const [previewOnly, setPreviewOnly] = useState(false);
 
+  // Saved as the administrator types (lib/draft-autosave.ts), and only
+  // ever to a draft: publishing stays the button below.
+  const isDraftNow = version?.status === "draft";
+  const payload = useMemo(() => (isDraftNow ? toPayload(items) : null), [isDraftNow, items]);
+  const problem = useMemo(
+    () =>
+      payload
+        ? saveProblem(saveIntakeItemsSchema.safeParse(payload), (i) =>
+            items[i]?.title ? `“${items[i].title.slice(0, 60)}”` : `${KIND_LABELS[items[i]?.kind ?? "question"].toLowerCase()} ${i + 1}`,
+          )
+        : null,
+    [payload, items],
+  );
+  const reloadRef = useRef(() => {});
+  const autosave = useDraftAutosave({
+    saveUrl: isDraftNow ? `/api/intake-versions/${version!.id}/items` : null,
+    versionUrl: version ? `/api/intake-versions/${version.id}` : null,
+    payload,
+    problem,
+    reload: () => reloadRef.current(),
+  });
+
   const load = useCallback(
     async (versionId?: string) => {
       try {
@@ -145,21 +175,34 @@ export default function IntakeBuilderPage() {
           const v = await api<IntakeVersion>(`/api/intake-versions/${pick}`);
           setVersion(v);
           setItems(v.items);
-          setChanged(false);
+          autosave.reset(v, toPayload(v.items));
         }
       } catch (e) {
         setError(e instanceof ApiError ? e.message : "Could not load the intake form");
       }
     },
+    // autosave.reset is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [id],
   );
+  reloadRef.current = () => void load(version?.id);
   useEffect(() => {
     void load();
   }, [load]);
 
+  // Another version chosen: what's typed here is saved first.
+  async function switchTo(versionId: string) {
+    try {
+      await autosave.flush();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Something went wrong");
+      return;
+    }
+    await load(versionId);
+  }
+
   function update(index: number, patch: Partial<IntakeItem>) {
     setItems((xs) => xs.map((x, i) => (i === index ? { ...x, ...patch } : x)));
-    setChanged(true);
   }
 
   function move(index: number, by: -1 | 1) {
@@ -169,7 +212,6 @@ export default function IntakeBuilderPage() {
       next.splice(index + by, 0, x);
       return next;
     });
-    setChanged(true);
   }
 
   async function run(fn: () => Promise<unknown>, message: string) {
@@ -185,12 +227,6 @@ export default function IntakeBuilderPage() {
       setBusy(false);
     }
   }
-
-  const save = () =>
-    api(`/api/intake-versions/${version!.id}/items`, {
-      method: "PUT",
-      body: JSON.stringify({ items: items.map(({ sortOrder: _s, ...x }) => ({ ...x, title: x.title || "Untitled" })) }),
-    }).then(() => setChanged(false));
 
   if (error && !form) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;
   if (!form || !version) return <PageLoading />;
@@ -273,7 +309,7 @@ export default function IntakeBuilderPage() {
         <div className="flex flex-wrap items-center gap-2">
           {form.isDefault && <Pill tone="gold">default</Pill>}
           {!form.active && <Pill tone="alert">retired</Pill>}
-          <select aria-label="Version" value={version.id} onChange={(e) => load(e.target.value)} className={inputClass}>
+          <select aria-label="Version" value={version.id} onChange={(e) => void switchTo(e.target.value)} className={inputClass}>
             {form.versions.map((v) => (
               <option key={v.id} value={v.id}>
                 v{v.versionNumber} {v.status === "draft" ? "(draft)" : ""}
@@ -327,10 +363,7 @@ export default function IntakeBuilderPage() {
                       targets={targetsBefore(ordered, i)}
                       onChange={(patch) => update(i, patch)}
                       onMove={(by) => move(i, by)}
-                      onRemove={() => {
-                        setItems((xs) => xs.filter((_, j) => j !== i));
-                        setChanged(true);
-                      }}
+                      onRemove={() => setItems((xs) => xs.filter((_, j) => j !== i))}
                     />
                   ) : (
                     <ItemSummary item={item} targets={targetsBefore(ordered, i)} />
@@ -346,10 +379,7 @@ export default function IntakeBuilderPage() {
                   {(["section", "question", "document", "consent", "info"] as const).map((kind) => (
                     <button
                       key={kind}
-                      onClick={() => {
-                        setItems((xs) => [...xs, blank(kind)]);
-                        setChanged(true);
-                      }}
+                      onClick={() => setItems((xs) => [...xs, blank(kind)])}
                       className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
                     >
                       {KIND_LABELS[kind]}
@@ -357,13 +387,6 @@ export default function IntakeBuilderPage() {
                   ))}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    disabled={busy || !changed}
-                    onClick={() => run(save, "Draft saved.")}
-                    className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
-                  >
-                    Save draft
-                  </button>
                   <button
                     disabled={busy || problems.length > 0}
                     onClick={() => {
@@ -374,8 +397,10 @@ export default function IntakeBuilderPage() {
                       )
                         return;
                       run(async () => {
-                        if (changed) await save();
-                        await api(`/api/intake-versions/${version.id}/publish`, { method: "POST" });
+                        // Published as last saved, which is everything typed:
+                        // the server refuses if another tab has saved since.
+                        const revision = await autosave.flush();
+                        await api(`/api/intake-versions/${version.id}/publish`, { method: "POST", body: JSON.stringify({ revision }) });
                         await load(version.id);
                       }, `Version ${version.versionNumber} published.`);
                     }}
@@ -383,7 +408,7 @@ export default function IntakeBuilderPage() {
                   >
                     Publish
                   </button>
-                  {changed && <span className="text-xs text-ds-muted">Unsaved changes</span>}
+                  <AutosaveStatus autosave={autosave} />
                 </div>
                 {problems.length > 0 && (
                   <div className="text-xs text-ds-muted">
@@ -405,6 +430,7 @@ export default function IntakeBuilderPage() {
                     disabled={busy}
                     onClick={() =>
                       run(async () => {
+                        await autosave.flush();
                         await api(`/api/intake-forms/${form.id}/default`, { method: "POST" });
                         await load(version.id);
                       }, "This is now the intake form the new-client page opens with.")
@@ -424,6 +450,7 @@ export default function IntakeBuilderPage() {
                   onClick={() =>
                     run(
                       async () => {
+                        await autosave.flush();
                         await api(`/api/intake-forms/${form.id}/active`, {
                           method: "POST",
                           body: JSON.stringify({ active: !form.active }),

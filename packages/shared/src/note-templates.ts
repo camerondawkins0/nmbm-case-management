@@ -8,6 +8,7 @@ import {
   questionOptionSchema,
   ruleHolds,
   showIfSchema,
+  draftRevisionSchema,
   type AnswerValue,
   type Answers,
   type QuestionOption,
@@ -135,7 +136,7 @@ export const noteTemplateItemSchema = z.object({
 export type NoteTemplateItemInput = z.infer<typeof noteTemplateItemSchema>;
 export type NoteTemplateItem = NoteTemplateItemInput & { sortOrder: number };
 
-export const saveNoteTemplateItemsSchema = z.object({ items: z.array(noteTemplateItemSchema).max(200) });
+export const saveNoteTemplateItemsSchema = z.object({ items: z.array(noteTemplateItemSchema).max(200), revision: draftRevisionSchema });
 
 function answerShape(item: Pick<NoteTemplateItemInput, "kind" | "questionType" | "options">): {
   type: NoteFieldType;

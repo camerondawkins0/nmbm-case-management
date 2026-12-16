@@ -825,7 +825,15 @@ export type FormQuestion = {
   showIf: ShowIf | null;
 };
 
-export type FormVersion = {
+// Where a builder's draft has got to (migration 0042): the revision a
+// save names so it can't overwrite one it never saw, and who saved last.
+export type DraftSaveFields = {
+  revision: number;
+  savedAt: string | null;
+  savedByName: string | null;
+};
+
+export type FormVersion = DraftSaveFields & {
   id: string;
   formId: string;
   formName: string;
@@ -1013,7 +1021,7 @@ export type IntakeFormSummary = {
 
 export type IntakeFormDetail = AssessmentFormDetail & { isDefault: boolean };
 
-export type IntakeVersion = {
+export type IntakeVersion = DraftSaveFields & {
   id: string;
   formId: string;
   formName: string;
