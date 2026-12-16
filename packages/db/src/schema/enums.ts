@@ -3,6 +3,7 @@ import {
   ECM_STAFF_TYPES,
   ECM_MODALITIES,
   ECM_EVENT_TYPES,
+  HCPCS_PROGRAMS,
   ECM_OUTREACH_OUTCOMES,
   ECM_INVOICE_STATUSES,
   INCOMING_REFERRAL_SOURCES,
@@ -102,5 +103,6 @@ export const intakeItemKindEnum = pgEnum("intake_item_kind", INTAKE_ITEM_KINDS);
 export const ecmStaffTypeEnum = pgEnum("ecm_staff_type", ECM_STAFF_TYPES);
 export const ecmModalityEnum = pgEnum("ecm_modality", ECM_MODALITIES);
 export const ecmEventTypeEnum = pgEnum("ecm_event_type", ECM_EVENT_TYPES);
+export const hcpcsProgramEnum = pgEnum("hcpcs_program", HCPCS_PROGRAMS);
 export const ecmOutreachOutcomeEnum = pgEnum("ecm_outreach_outcome", ECM_OUTREACH_OUTCOMES);
 export const ecmInvoiceStatusEnum = pgEnum("ecm_invoice_status", ECM_INVOICE_STATUSES);

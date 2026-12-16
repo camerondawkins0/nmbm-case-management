@@ -760,3 +760,18 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 .ds-side__nav::-webkit-scrollbar { width: 6px; }
 .ds-side__nav::-webkit-scrollbar-thumb { border-width: 1px; }
 .ds-side__nav::-webkit-scrollbar-thumb:hover, .ds-side__nav::-webkit-scrollbar-thumb:active { border-width: 0; }
+
+/* A list that drops from a search box (the diagnosis codes, and any
+   combobox after it). It sat on a hard-coded white, so in the dark theme
+   the theme's light ink landed on white and only the hovered row, whose
+   background did follow the theme, could be read. Everything here is a
+   token. One row is "active" at a time, by pointer or by arrow key, so
+   what Enter will pick is always the row that looks picked. */
+.ds-listbox { position: absolute; left: 0; right: 0; z-index: 30; margin: 0; padding: var(--space-1) 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-md); }
+.ds-listbox--below { top: calc(100% + 4px); }
+.ds-listbox--above { bottom: calc(100% + 4px); }
+.ds-listbox__option { display: block; width: 100%; padding: 8px 12px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; line-height: 18px; text-align: left; cursor: pointer; box-shadow: inset 3px 0 0 transparent; }
+.ds-listbox__option.is-active { background: color-mix(in srgb, var(--gold) 14%, var(--surface-raised)); box-shadow: inset 3px 0 0 var(--gold); }
+.ds-listbox__hint { color: var(--ink-secondary); }
+.ds-listbox__option.is-active .ds-listbox__hint { color: var(--ink); }
+[data-theme="high-contrast"] .ds-listbox__option.is-active { background: var(--surface-subtle); box-shadow: inset 4px 0 0 var(--ink); text-decoration: underline; }

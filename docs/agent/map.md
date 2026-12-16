@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0037`.
+Where things are. Current as of migration `0043`.
 
 ## Packages
 
@@ -37,7 +37,7 @@ splits out `audit.ts` for the same reason.
 
 ## API routes
 
-221 routes across 24 modules, plus five on the auth plugin and two on the
+223 routes across 24 modules, plus five on the auth plugin and two on the
 local storage stand-in. Every route outside `PUBLIC_BY_DESIGN` carries
 an `authorize()` or `authorizeAny()` preHandler, and the permission it
 requires is named in the file. `test/routes-authorized.test.ts` reads
@@ -64,11 +64,11 @@ the source and fails on any route that has neither — see testing.md.
 | `dashboard` | `GET /api/dashboard` |
 | `reports` | `GET /api/reports/subjects` (the catalog, as the caller may use it), `POST /api/reports/run` (on screen, first 500 rows), `POST /api/reports/export` (CSV, audited). Saved: `GET /api/saved-reports` (own and shared), `POST /api/saved-reports`, `PATCH /api/saved-reports/:id` (owner only), `POST /api/saved-reports/:id/retire`, `POST /api/saved-reports/:id/run`, `POST /api/saved-reports/:id/export`. The catalog itself is `lib/reporting.ts` |
 | `client-tags` | Tags on a client: the contract or funded program they're served under (`participants.tag`, and the client the caller's to change). `POST /api/participants/:id/tags` (`{ tagId, startsOn?, endsOn? }`), `PATCH /api/participant-tags/:id` (the days only), `POST /api/participant-tags/:id/remove`. Read through `GET /api/participants/:id` (`tags`: every live one with its derived `state`) and `GET /api/participants` (`tags`: chips for the ones current today, closed list too) |
-| `billing` | ECM invoices to a health plan (DHCS file layout, ported from WSL). On a record (`billing.view`, caseload checked): `GET /api/participants/:id/billing` (enrollments, billed notes with their derived state); `POST /api/participants/:id/ecm-enrollments` and `POST /api/ecm-enrollments/:id/disenroll` (`billing.enroll`). On a note: `GET /api/notes/:id/billing`, `POST /api/notes/:id/billing` (`billing.encounters.record`; day, staff type, contract and HCPCS code are derived, never sent), `PATCH /api/ecm-encounters/:id` (until invoiced), `POST /api/ecm-encounters/:id/void` (`billing.encounters.void`). Invoices (`billing.invoice`, and every client visible): `GET /api/billing/invoices`, `POST /api/billing/invoices/preview`, `POST /api/billing/invoices`, `PATCH /api/billing/invoices/:id` (paid, rejected, voided — voiding frees its lines), `POST /api/billing/invoices/:id/file` (the CSV, audited). Setup (`billing.configure`): `GET /api/billing/setup`, `PUT /api/billing/profile`, `POST /api/billing/contracts`, `PATCH /api/billing/contracts/:id`, `PUT /api/billing/staff/:id/npi`. `GET /api/billing/contracts` for anyone holding a billing permission |
-| `config` | The lists other pages offer, kept by the administrator (`CONFIG_LISTS` in `@nmbm/shared`: note services, care plan goal categories, referral services, partner agencies, consent forms, the four interim housing lists, and the needs a partner can tick on a referral link — exit outcomes carry `exit_counts`, what each counts as in the figures) and note templates. Read: `GET /api/config/lists` (any form-filler, `participants.tag`, and `housing.beds.manage`), `GET /api/note-templates` (note writers). Admin (`admin.settings.manage`): `GET /api/admin/config`, `POST /api/admin/config/lists/:list/items`, `PUT /api/admin/config/lists/:list/order`, `PATCH /api/admin/config/items/:id`, `POST /api/admin/config/items/:id/retire`, `…/restore`; templates `POST /api/admin/note-templates`, `PUT /api/admin/note-templates/order`, `PATCH /api/admin/note-templates/:id`, `…/retire`, `…/restore` |
+| `billing` | ECM invoices to a health plan (DHCS file layout, ported from WSL). On a record (`billing.view`, caseload checked): `GET /api/participants/:id/billing` (enrollments, billed notes with their derived state); `POST /api/participants/:id/ecm-enrollments` and `POST /api/ecm-enrollments/:id/disenroll` (`billing.enroll`). On a note: `GET /api/notes/:id/billing` (with `codes`, the ECM codes that fit the note for its billing code dropdown, and `diagnosisCodes`, NMBM's Settings list), `POST /api/notes/:id/billing` (`billing.encounters.record`; day, staff type, contract and HCPCS code are derived, never sent), `PATCH /api/ecm-encounters/:id` (until invoiced), `POST /api/ecm-encounters/:id/void` (`billing.encounters.void`). Invoices (`billing.invoice`, and every client visible): `GET /api/billing/invoices`, `POST /api/billing/invoices/preview`, `POST /api/billing/invoices`, `PATCH /api/billing/invoices/:id` (paid, rejected, voided — voiding frees its lines), `POST /api/billing/invoices/:id/file` (the CSV, audited). Invoices carry a `program` (`ecm` default, or `community_supports`), one program each. Community Supports (`community-supports.ts`, migration 0043): `GET`/`POST /api/housing-services/:id/billing` and `/api/housing-deposits/:id/billing` (the DHCS codes for the authorization's service with the units and rate each would bill; units and a deposit's charge are derived, never sent), `PATCH /api/cs-billing-lines/:id` (until invoiced), `POST /api/cs-billing-lines/:id/void`, `PUT /api/cs-authorizations/:id/contract` (`billing.enroll`); the record's `GET /api/participants/:id/billing` also returns `csLines`. Rates by code: `POST /api/billing/cs-rates`, `POST /api/billing/cs-rates/:id/retire` (`billing.configure`), listed in setup as `csRates`. Setup (`billing.configure`): `GET /api/billing/setup`, `PUT /api/billing/profile`, `POST /api/billing/contracts`, `PATCH /api/billing/contracts/:id`, `PUT /api/billing/staff/:id/npi`. `GET /api/billing/contracts` for anyone holding a billing permission |
+| `config` | The lists other pages offer, kept by the administrator (`CONFIG_LISTS` in `@nmbm/shared`: note services, care plan goal categories, referral services, partner agencies, consent forms, the four interim housing lists, and the needs a partner can tick on a referral link — exit outcomes carry `exit_counts`, what each counts as in the figures) and note templates. Read: `GET /api/config/lists` (any form-filler, `participants.tag`, and `housing.beds.manage`), `GET /api/note-templates?participantId=` (note writers: only the templates offered to them on that record, built ones with their published questions), `GET /api/note-template-versions/:id` (a built template's questions, for showing a note). Admin (`admin.settings.manage`): `GET /api/admin/config`, `POST /api/admin/config/lists/:list/items`, `PUT /api/admin/config/lists/:list/order`, `PATCH /api/admin/config/items/:id`, `POST /api/admin/config/items/:id/retire`, `…/restore`; templates `POST /api/admin/note-templates` (`built` for one built from questions, `startFrom` a clinical form's fields), `PUT /api/admin/note-templates/order`, `PATCH /api/admin/note-templates/:id` (also who it's offered to: `roleIds`, `tagIds`, `clinicalStaffOnly`, `goalRequired`), `…/retire`, `…/restore`, `…/duplicate` (any template into a new built draft); built templates (`config/note-template-builder.ts`) `GET /api/admin/note-templates/:id`, `POST …/:id/drafts`, `PUT /api/admin/note-template-versions/:id/items` (draft only), `POST …/:id/publish` |
 | `housing` | Read: `GET /api/participants/:id/housing`, `GET /api/housing/overview`. Situation: `POST /api/participants/:id/housing-statuses`, `POST /api/housing-statuses/:id/void`. Authorizations: `POST /api/participants/:id/cs-authorizations`, `POST /api/cs-authorizations/:id/decision`, `…/end`, `…/void`. Work: `POST /api/participants/:id/housing-services`, `POST /api/housing-services/:id/void`. Homes: `POST /api/participants/:id/tenancies`, `POST /api/tenancies/:id/move-out`, `…/void`. Deposits: `POST /api/participants/:id/housing-deposits`, `POST /api/housing-deposits/:id/decision`, `…/paid`, `…/void`. `POST /api/housing/service-export` (CSV, audited) |
 | `interim-housing` | The bed board (`housing.beds.view` to read). Read: `GET /api/housing/sites`, `GET /api/housing/sites/:id/board` (beds, who is in each — a client off the viewer's caseload shows as taken, unnamed — and the reviews and calls due), `…/placements` (with `notShown`), `…/utilization` (monthly and quarterly; `?type=` for one bed type), `…/setup`, `GET /api/housing/placements/:id`; on a record, `GET /api/participants/:id/housing-placements`. Placements (`housing.beds.manage`, and the client on the caller's caseload): `POST /api/housing/placements`, `PATCH /api/housing/placements/:id` (rent, details, hold), `…/exit`, `…/move`, `…/void`. Reviews and calls (`housing.beds.follow_up`): `POST /api/housing/placements/:id/reviews`, `…/follow-ups`, `POST /api/housing/placement-reviews/:id/void`, `POST /api/housing/placement-follow-ups/:id/void`. `POST /api/housing/placements-export` (`housing.export`, CSV, audited). Setup (`housing.beds.configure`): `POST /api/housing/sites`, `PATCH /api/housing/sites/:id`, `POST /api/housing/rooms`, `PATCH /api/housing/rooms/:id`, `POST /api/housing/rooms/:id/beds`, `PATCH /api/housing/beds/:id`, `POST /api/housing/beds/:id/outages`, `POST /api/housing/outages/:id/end`, `…/void`, `PUT /api/housing/month-notes` |
-| `admin` | `GET /api/admin/users`, `GET /api/admin/roles`, `POST /api/admin/users/:id/roles`, `DELETE /api/admin/users/:id/roles/:roleCode`, `POST /api/admin/users/:id/deactivate`, `POST /api/admin/users/:id/reactivate`, `GET /api/admin/staff-invites` (with the Workspace domain), `POST /api/admin/staff-invites`, `PATCH /api/admin/staff-invites/:id`, `POST /api/admin/staff-invites/:id/withdraw` (`admin/invites.ts`, which also holds `findOrProvisionUser`, the first sign-in), `GET /api/admin/audit`, `GET /api/admin/settings`, `PUT /api/admin/settings/:key`, `GET /api/admin/permissions`, `PUT /api/admin/roles/:role/permissions/:permission`, `POST /api/admin/roles`, `PATCH /api/admin/roles/:role`, `POST /api/admin/roles/:role/retire` (`admin/permissions.ts`) |
+| `admin` | `GET /api/admin/users`, `GET /api/admin/roles`, `POST /api/admin/users/:id/roles`, `DELETE /api/admin/users/:id/roles/:roleCode`, `POST /api/admin/users/:id/deactivate`, `POST /api/admin/users/:id/reactivate`, `POST /api/admin/users/:id/permission-extras` (`{ permission, reason, expiresOn? }`) and `POST /api/admin/permission-extras/:id/revoke` (`admin/extras.ts`; each person's extras come with `GET /api/admin/users`, current ones with `GET /api/admin/permissions`), `GET /api/admin/staff-invites` (with the Workspace domain), `POST /api/admin/staff-invites`, `PATCH /api/admin/staff-invites/:id`, `POST /api/admin/staff-invites/:id/withdraw` (`admin/invites.ts`, which also holds `findOrProvisionUser`, the first sign-in), `GET /api/admin/audit`, `GET /api/admin/settings`, `PUT /api/admin/settings/:key`, `GET /api/admin/permissions`, `PUT /api/admin/roles/:role/permissions/:permission`, `POST /api/admin/roles`, `PATCH /api/admin/roles/:role`, `POST /api/admin/roles/:role/retire` (`admin/permissions.ts`) |
 | `feedback` | `POST /api/feedback`, `GET /api/feedback/mine`, `GET /api/feedback`, `PATCH /api/feedback/:id/status` |
 | `plugins/auth.ts` | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout`, and in non-production with `ALLOW_DEV_LOGIN` only: `GET /auth/dev-login`, `GET /auth/dev-login/accounts` |
 | `lib/storage.ts` | `PUT /api/local-storage/*`, `GET /api/local-storage/*` — registered only when there's no `DOCUMENTS_BUCKET` (development and tests); a signed query string is the gate |
@@ -88,6 +88,7 @@ except in the context of one person's record.
 | `lib/rate-limit.ts` | `fixedWindowLimiter` — per-instance, in-memory request counts for the public partner routes. A speed bump only; the real cap is in the database |
 | `lib/csv.ts` | `csvCell`, `toCsv` — RFC 4180 quoting plus the formula-injection guard. Any CSV export goes through this |
 | `lib/settings.ts` | `getSetting`, `listSettings`, `updateSetting` — admin-changeable values, declared with defaults and bounds in `@nmbm/shared` (`APP_SETTINGS`) |
+| `lib/draft-saves.ts` | `claimDraft`, `markPublished` — a builder's draft saved at the revision the page saw (row locked, so two saves at once can't both pass), published only at the revision checked; a run of one person's saves is one audit line (`DRAFT_SAVE_AUDIT_GAP_MS`) |
 
 ## API plugins
 
@@ -128,7 +129,7 @@ first is behind the session check.
 | `/referrals-in` | `incoming-referrals-page.tsx` | Intake's queue of people referred to NMBM: to deal with, referrer still to be told, all |
 | `/referrals-in/:id` | `incoming-referral-page.tsx` | One referral: notes, matching records, admit / readmit / add to current stay / close, referrer told |
 | `/notes/:id` | `note-page.tsx` | One note on its own page: a clinical note section by section, a plain one in full, its particulars beside it, print; the author revises a returned note here. The record's contact history is a row per note that opens it |
-| `/participants/:id/notes/new` | `new-note-page.tsx` | Writing any note (plain, or SOAP, DAP, GIRP from a template), one centered column; reached from "Add a note" on the record's contact history. `?template=&date=&service=&goal=` start it from those. Saved, it returns to the record's overview with what was saved and the new note marked |
+| `/participants/:id/notes/new` | `new-note-page.tsx` | Writing any note (plain, from a text or built template, or SOAP, DAP, GIRP), one centered column; reached from "Add a note" on the record's contact history. `?template=&date=&service=&goal=` start it from those. Saved, it returns to the record's overview with what was saved and the new note marked |
 | `/notes/review` | `note-review-page.tsx` | The U6 queue: each case manager with notes awaiting approval, how many, and the oldest (closed cases last) |
 | `/notes/review/:caseManagerId` | `note-review-page.tsx` (`CaseManagerNotesPage`) | One case manager's notes (`none` for closed cases), a row each; a row opens the note in a dialog to approve or return (the reason box appears on Return), and the dialog moves on to the next note after each decision |
 | `/care-plans/review` | `care-plan-review-page.tsx` | The same, for care plans |
@@ -137,16 +138,18 @@ first is behind the session check.
 | `/follow-ups` | `follow-ups-page.tsx` | M12: QA's call queue, and who asked to come back (intake sees only the latter) |
 | `/cohorts/:id` | `cohort-page.tsx` | The M14 grid — sessions across, people down — and the take-attendance panel; flags anyone whose NMBM services have ended. For `programs.manage` (`components/cohort-setup.tsx`): start / complete / cancel / reopen, add class dates, enroll by search, withdraw with a reason |
 | `/enrollments/:id/participation` | `participation-record-page.tsx` | The printable proof a probation officer receives |
-| `/admin/users` | `admin/users-page.tsx`, `admin/staff-invites.tsx` | Staff added before their first sign-in, with their roles (add, edit, remove); accounts, roles, deactivation |
+| `/admin/users` | `admin/users-page.tsx`, `admin/staff-invites.tsx`, `admin/staff-extras.tsx` | Staff added before their first sign-in, with their roles (add, edit, remove); accounts, roles, deactivation; each person's extra permissions (with reason and last day, locked until "Edit extras", read back and confirmed before saving; ended and removed ones kept) |
 | `/admin/audit` | `admin/audit-page.tsx` | The audit log, newest first: the latest 100 (500 on "Show older entries"), searchable by person, action and detail; an entry the server marks `redacted` (about a client, for a reader who can't see every client) shows as hidden |
-| `/admin/permissions` | `admin/permissions-page.tsx` | What each role can do, one role at a time or compared, locked until Edit (ticks are a draft, read back and confirmed before anything is sent, gains before removals, stopping at the first refusal); search, area and changes-only filters; new, renamed and retired custom roles. Gold dot = differs from the default |
-| `/admin/settings` | `admin/settings-page.tsx`, `admin/config-panels.tsx` | Where the rest of the system is configured, in tabs (`?tab=`): Limits (the numeric settings, each locked until Edit and confirmed before saving), Note services, Note templates, Care plan goals (the categories), Client tags, Referrals (partners and services), Consent forms, Housing lists (exit outcomes with what each counts as, agreements, referral sources, target populations), and Set by the system (the lists rules depend on, read-only, with why) |
-| `/billing` | `billing-page.tsx` | Health plan billing: Invoices (`billing.invoice`; a period and contract, a live preview of what's ready and what's waiting, download, mark paid, rejected or voided) and Setup (`billing.configure`; the organization's billing profile, contracts with their invoice payer and unit rate, staff NPIs, the DHCS codes read-only). Enrollments sit on the record's Case tab, and billing a note on the note page (`components/billing/billing-section.tsx`) |
+| `/admin/permissions` | `admin/permissions-page.tsx` | What each role can do, one role at a time or compared, locked until Edit (ticks are a draft, read back and confirmed before anything is sent, gains before removals, stopping at the first refusal); search, area and changes-only filters; new, renamed and retired custom roles. Gold dot = differs from the default. People in a role who hold extra permissions are named on it and on each permission row, and every current extra is listed at the bottom, soonest to end first |
+| `/admin/settings` | `admin/settings-page.tsx`, `admin/config-panels.tsx` | Where the rest of the system is configured, in tabs (`?tab=`): Limits (the numeric settings, each locked until Edit and confirmed before saving), Note services, Note templates, Care plan goals (the categories), Client tags, Diagnosis codes (the ICD-10 codes billing offers), Referrals (partners and services), Consent forms, Housing lists (exit outcomes with what each counts as, agreements, referral sources, target populations), and Set by the system (the lists rules depend on, read-only, with why) |
+| `/billing` | `billing-page.tsx` | Health plan billing: Invoices (`billing.invoice`; a period and contract, a live preview of what's ready and what's waiting, download, mark paid, rejected or voided) and Setup (`billing.configure`; the organization's billing profile, contracts with their invoice payer and unit rate, staff NPIs, Community Supports rates by contract and code, DHCS's codes read-only, ECM and Community Supports apart). An invoice is raised for ECM or Community Supports. Enrollments sit on the record's Case tab, billing a note on the note page (`components/billing/billing-section.tsx`), and Community Supports billing beside each housing service and paid deposit, with each authorization's contract, in the Housing section (`components/billing/cs-billing.tsx`) |
 | `/reports` | `reports-page.tsx` | The report builder: subject, columns or counts, dates, filters; run, print, download, save and share |
 | `/feedback` | `feedback-page.tsx` | Report an issue |
 | `/admin/forms` | `admin/forms-page.tsx` | NMBM's forms: which exist, which version is live |
 | `/admin/forms/:id` | `admin/form-builder-page.tsx` | Build a draft — questions, options, sections, show-if rules — preview it, publish it; past versions read-only |
 | `/admin/intake` | `admin/intake-forms-page.tsx` | The intake forms (also Settings → Intake): which version is live, which is the default |
+| `/admin/note-templates/new` | `admin/new-note-template-page.tsx` | Adding a note template, opened by "Add a template" on Settings → Note templates: built from questions (blank or from a clinical form's fields, then on to its questions) or starting text (then back to the list), with its service, outcome and who it's offered to |
+| `/admin/note-templates/:id` | `admin/note-template-builder-page.tsx` | A built note template's questions: sections, questions (the forms' kinds and a time of day) with help, an example in the box and a starting answer, guidance, required-when-shown, a show-if rule on the outcome or an earlier answer; live preview with the outcome to try; publish; edit a published version as a new draft |
 | `/admin/intake/:id` | `admin/intake-builder-page.tsx` | Build a draft: sections, questions, uploads, consents and information, each with a show-if rule; live preview with a health plan and age to try; publish; default; retire |
 | `/admin/feedback` | `admin/feedback-admin-page.tsx` | The triage queue |
 | `/admin/partner-links` | `admin/partner-links-page.tsx` | Make a partner's referral link (shown once), replace or revoke it; how many referrals each has sent |
@@ -171,7 +174,7 @@ is the new-note page's form.
 `breadcrumbs.tsx` is the trail above a page that sits under another
 (a record, a note, a form being filled, export, intake, a referral, a
 cohort and its participation records, a case manager's review queue, a
-form being built); top-level pages have none. `app-shell.tsx`'s `UNDER`
+form or note template being built or added); top-level pages have none. `app-shell.tsx`'s `UNDER`
 keeps the nav lit for pages outside their area's address (a note under
 Clients, a cohort under Programs).
 `housing-section.tsx` is the record's Housing section (situation,
@@ -183,6 +186,13 @@ staff page, the builder's preview and the participant's link.
 link's state with its replace and withdraw actions; `kiosk-handover.tsx`
 does the same for a kiosk code. `participant-form.tsx` is the form as a
 participant sees it, with its autosave, shared by the link and the kiosk.
+
+`lib/draft-autosave.ts` is the three builders' autosave (forms, intake
+forms, note templates): a save after each pause in typing, only ever to
+a draft, with the revision it was made from; other tabs' saves picked
+up when this one has nothing unsaved and a choice offered when it has;
+`components/autosave-status.tsx` says where it's got to, beside Publish.
+The server half is the API's `lib/draft-saves.ts`.
 
 `lib/use-me.ts` tells signed out, session expired and server
 unreachable apart; `lib/api.ts` handles a session ending mid-page;
@@ -216,7 +226,7 @@ convention as the WSL system this was adapted from.
 | `referrals.ts` | `referrals` |
 | `programs.ts` | `programs`, `program_cohorts`, `cohort_sessions`, `cohort_enrollments`, `session_attendance` |
 | `funding.ts` | `funding_sources` (a row is a health plan contract: payer, invoice payer name and ID, unit rate, retired not deleted), `services` (still a placeholder) |
-| `billing.ts` | `billing_profile` (one row), `ecm_hcpcs_codes` (DHCS's table, seeded), `ecm_enrollments` (one covering any day), `ecm_encounters` (one live per note; charge checked in the database; voided, never deleted), `ecm_invoices` (the file kept with the invoice) |
+| `billing.ts` | `billing_profile` (one row), `ecm_hcpcs_codes` (DHCS's HCPCS coding guidance in full: ECM codes a note is coded as, and every Community Supports code for reference), `ecm_enrollments` (one covering any day), `ecm_encounters` (one live per note; charge checked in the database; voided, never deleted), `ecm_invoices` (the file kept with the invoice; `program` since 0043), `cs_rates` (a contract's rate per Community Supports code, one live), `cs_billing_lines` (a housing service or paid deposit billed, one live per piece of work) |
 | `feedback.ts` | `feedback_items` |
 | `settings.ts` | `app_settings` — one row per setting somebody has changed |
 | `follow-ups.ts` | `follow_up_calls` — one row per call attempt; the schedule isn't stored |
@@ -265,6 +275,12 @@ in order in `meta/_journal.json`:
 | `0035_client_ids` | `participants.client_number` from `participants_client_number_seq` (unique, and a trigger refuses any change), existing clients numbered in order of `created_at`; `client_id` generated from it (`NMBM-0001`, four digits at least); `external_id` (optional, not unique, searched by lower-case prefix). Its journal `when` follows 0034 |
 | `0036_prior_authorization_number` | `participants.prior_authorization_number` (optional, 100 characters). Its journal `when` follows 0035 |
 | `0037_health_plan_billing` | `billing_profile`, `ecm_hcpcs_codes` (seeded with DHCS's nine codes), `ecm_enrollments`, `ecm_encounters`, `ecm_invoices` and their enums; `users.npi`; on `funding_sources`, the invoice payer, unit rate, `active`, who added it and when; `ecm_encounters_same_client` trigger (a line's client is its note's). Its journal `when` follows 0036 |
+| `0038_dhcs_hcpcs_codes` | On `ecm_hcpcs_codes`, `program` (ECM or Community Supports), DHCS's `service` name, `unit` and `billing_note`; `event_type` only on ECM codes; one live row per code and modifiers; DHCS's 42 Community Supports codes (guidance v1.3, January 2026). Its journal `when` follows 0037 |
+| `0039_diagnosis_codes_list` | `diagnosis_codes` as a list key; such an item's label must be an ICD-10 code in capitals. Its journal `when` follows 0038 |
+| `0040_note_template_builder` | Built note templates: `note_templates.built`, `description`, and who a template is offered to (`role_ids`, `tag_ids`, `clinical_staff_only`, `goal_required`) on every kind; `note_template_versions` (one draft each) and `note_template_items`; on `notes`, `template_version_id` and `template_answers`, both or neither, only from a template, never with a clinical form. Its journal `when` follows 0039 |
+| `0041_user_permission_grants` | Extra permissions for one person on top of their roles: grant-only, with a reason and an optional last day; removal stamped, never deleted |
+| `0042_builder_autosave` | `revision`, `saved_at`, `saved_by_id` on `assessment_form_versions`, `intake_form_versions` and `note_template_versions`: a save or publish naming a revision somebody else has saved past is refused (`draft_changed`), and a published version answers `not_a_draft`. Its journal `when` follows 0041 |
+| `0043_community_supports_billing` | `cs_authorizations.contract_id`; `ecm_invoices.program` (default `ecm`); `cs_rates`; `cs_billing_lines` (exactly one of a housing service or deposit, charge checked, voided never deleted); triggers holding a line to its work's client and authorization, a paid deposit, a Community Supports code, and each program's lines to its own invoices. Its journal `when` follows 0042 (builder autosave, PR #47) |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds
@@ -300,6 +316,23 @@ in order in `meta/_journal.json`:
   Jamal's finished stay with all three calls made. The four housing
   lists are filled in, exit outcomes with what each counts as.
   Nothing in it is real.
+- `packages/api/src/synthetic/` is the synthetic data migrations: more
+  demo data in numbered steps (`steps/`), applied once each on dev and
+  staging, recorded in `synthetic_data.applied`; `guard.ts` keeps them
+  out of production (`docs/DEPLOY.md`, "Synthetic data"). They live in
+  the api package so a step can write through the pages' own services.
+  `0001_every_area` adds 24 clients (NMBM-0013 to NMBM-0036 on a fresh
+  database) through the default intake form, two of them handed off to
+  the kiosk (Caleb) and a link (Yolanda); notes across each stay, some
+  entered days late, SOAP/DAP/GIRP from Jordan Reyes and Renee Alvarez,
+  one returned; care plans and goals; Kofi Osei (CHW) and Mei Tanaka;
+  staff invites waiting, accepted and withdrawn; two demo ECM contracts
+  with enrollments, billing on each note, one void, and invoices for
+  the last two months (the older paid); assessments with staff and on
+  the kiosk; Example Commons with six placements, reviews and month
+  notes; three in the Anger Management cohort; referrals in, one
+  through the partner link; four saved reports and four support
+  tickets.
 
 ## Deployment
 

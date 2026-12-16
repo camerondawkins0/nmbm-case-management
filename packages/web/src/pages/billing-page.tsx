@@ -6,11 +6,15 @@ import {
   ECM_INVOICE_STATUSES,
   ECM_MODALITY_LABELS,
   ECM_STAFF_TYPE_LABELS,
+  CS_SERVICE_DHCS_NAMES,
+  HCPCS_PROGRAM_LABELS,
+  HCPCS_PROGRAMS,
   PAYER_LABELS,
   PAYERS,
   todayInOrg,
   addDays,
   type EcmInvoiceStatus,
+  type HcpcsProgram,
   type Payer,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
@@ -20,7 +24,7 @@ import { TabList, TabPanel, type TabDef } from "../components/tabs.js";
 import { DateText, Timestamp } from "../components/dates.js";
 import { Pill } from "../components/flags.js";
 import { money } from "../components/housing-section.js";
-import type { BillingContract, BillingProfile, BillingSetup, EcmInvoice } from "../components/billing/types.js";
+import type { BillingContract, BillingProfile, BillingSetup, CsRate, EcmInvoice, HcpcsCode } from "../components/billing/types.js";
 
 const field = "nmbm-control";
 const label = "ds-field";
@@ -34,7 +38,7 @@ const STATUS_TONE: Record<EcmInvoiceStatus, "ok" | "warn" | "alert" | "muted" | 
   voided: "muted",
 };
 
-// Health plan billing (CalAIM ECM): raising invoices, and setting up the
+// Health plan billing (CalAIM ECM and Community Supports): raising invoices, and setting up the
 // contracts and NMBM's billing details. Each tab is offered to whoever
 // holds its permission; the server checks every request regardless.
 export default function BillingPage({ me }: { me: Me }) {
@@ -51,8 +55,9 @@ export default function BillingPage({ me }: { me: Me }) {
     <div>
       <h1 className="ds-display">Billing</h1>
       <p className="mt-1 max-w-3xl text-sm text-ds-secondary">
-        CalAIM Enhanced Care Management, billed to health plans. Clients are enrolled and notes are billed on the client's
-        record; invoices are raised here.
+        CalAIM Enhanced Care Management and Community Supports, billed to health plans. Clients are enrolled and notes
+        billed on the client's record, and housing work is billed beside it in the Housing section; invoices are raised
+        here.
       </p>
       {tabs.length > 1 && (
         <div className="mt-4">
@@ -89,7 +94,7 @@ function Invoices({ me }: { me: Me }) {
   useEffect(load, [load]);
 
   async function setStatus(invoice: EcmInvoice, status: EcmInvoiceStatus) {
-    if (status === "voided" && !window.confirm(`Void invoice ${invoice.invoiceNumber}? Its ${invoice.encounterCount} billed notes go back to be invoiced again. This can't be undone.`)) return;
+    if (status === "voided" && !window.confirm(`Void invoice ${invoice.invoiceNumber}? Its ${invoice.encounterCount} billed ${invoice.program === "ecm" ? "notes" : "lines"} go back to be invoiced again. This can't be undone.`)) return;
     setError(null);
     try {
       await api(`/api/billing/invoices/${invoice.id}`, { method: "PATCH", body: JSON.stringify({ status }) });
@@ -111,7 +116,7 @@ function Invoices({ me }: { me: Me }) {
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = `ecm-invoice-${invoice.invoiceNumber}.csv`;
+      a.download = `${invoice.program === "ecm" ? "ecm" : "community-supports"}-invoice-${invoice.invoiceNumber}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
@@ -127,7 +132,7 @@ function Invoices({ me }: { me: Me }) {
         <NewInvoice
           contracts={contracts.filter((c) => c.active)}
           onMade={(invoice) => {
-            setNotice(`Invoice ${invoice.invoiceNumber} raised: ${invoice.encounterCount} billed notes, ${money(invoice.totalAmount)}. Download it to send to the plan.`);
+            setNotice(`Invoice ${invoice.invoiceNumber} raised: ${invoice.encounterCount} billed ${invoice.program === "ecm" ? "notes" : "lines"}, ${money(invoice.totalAmount)}. Download it to send to the plan.`);
             load();
           }}
         />
@@ -151,7 +156,7 @@ function Invoices({ me }: { me: Me }) {
                   <th className="text-left">Invoice</th>
                   <th className="text-left">Contract</th>
                   <th className="text-left">Period</th>
-                  <th className="text-right">Notes</th>
+                  <th className="text-right">Lines</th>
                   <th className="text-right">Total</th>
                   <th className="text-left">Status</th>
                   <th className="text-left">
@@ -168,7 +173,10 @@ function Invoices({ me }: { me: Me }) {
                         <DateText value={i.invoiceDate} /> · {i.generatedByName}
                       </span>
                     </td>
-                    <td>{i.contractName}</td>
+                    <td>
+                      {i.contractName}
+                      <span className="block text-xs text-ds-muted">{i.program === "ecm" ? "ECM" : "Community Supports"}</span>
+                    </td>
                     <td>
                       <DateText value={i.periodStart} /> to <DateText value={i.periodEnd} />
                     </td>
@@ -213,7 +221,7 @@ function Invoices({ me }: { me: Me }) {
           </div>
         )}
         <p className="mt-3 text-xs text-ds-muted">
-          Each download is recorded in the audit log. Voiding an invoice sends its billed notes back to be invoiced again;
+          Each download is recorded in the audit log. Voiding an invoice sends what was on it back to be invoiced again;
           the file stays here as it was sent.
         </p>
       </section>
@@ -229,12 +237,15 @@ function lastMonth() {
   return { start: `${end.slice(0, 8)}01`, end };
 }
 
+type Preview = { encounterCount: number; totalAmount: string; awaitingNoteApproval: number; withoutContract: number };
+
 function NewInvoice({ contracts, onMade }: { contracts: BillingContract[]; onMade: (invoice: EcmInvoice) => void }) {
   const month = lastMonth();
+  const [program, setProgram] = useState<HcpcsProgram>("ecm");
   const [contractId, setContractId] = useState("");
   const [periodStart, setStart] = useState(month.start);
   const [periodEnd, setEnd] = useState(month.end);
-  const [preview, setPreview] = useState<{ encounterCount: number; totalAmount: string; awaitingNoteApproval: number } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const chosen = contractId || contracts[0]?.id || "";
@@ -243,16 +254,16 @@ function NewInvoice({ contracts, onMade }: { contracts: BillingContract[]; onMad
     setPreview(null);
     if (!chosen || !periodStart || !periodEnd || periodEnd < periodStart) return;
     let canceled = false;
-    api<{ encounterCount: number; totalAmount: string; awaitingNoteApproval: number }>("/api/billing/invoices/preview", {
+    api<Preview>("/api/billing/invoices/preview", {
       method: "POST",
-      body: JSON.stringify({ contractId: chosen, periodStart, periodEnd }),
+      body: JSON.stringify({ program, contractId: chosen, periodStart, periodEnd }),
     })
       .then((p) => !canceled && setPreview(p))
       .catch(() => undefined);
     return () => {
       canceled = true;
     };
-  }, [chosen, periodStart, periodEnd]);
+  }, [program, chosen, periodStart, periodEnd]);
 
   if (contracts.length === 0) {
     return (
@@ -273,7 +284,7 @@ function NewInvoice({ contracts, onMade }: { contracts: BillingContract[]; onMad
         try {
           const made = await api<EcmInvoice>("/api/billing/invoices", {
             method: "POST",
-            body: JSON.stringify({ contractId: chosen, periodStart, periodEnd }),
+            body: JSON.stringify({ program, contractId: chosen, periodStart, periodEnd }),
           });
           onMade(made);
           setPreview(null);
@@ -286,10 +297,22 @@ function NewInvoice({ contracts, onMade }: { contracts: BillingContract[]; onMad
     >
       <h2 className="ds-section-heading">Raise an invoice</h2>
       <p className="mt-1 text-xs text-ds-muted">
-        Every billed note on the contract in the period whose note is approved and isn't on an invoice yet, in DHCS's
-        invoice layout. Raising it marks it submitted.
+        {program === "ecm"
+          ? "Every billed note on the contract in the period whose note is approved and isn't on an invoice yet"
+          : "Every piece of billed Community Supports work in the period whose authorization is under the contract and isn't on an invoice yet"}
+        , in DHCS's invoice layout. Raising it marks it submitted.
       </p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-4">
+      <div className="mt-3 grid gap-3 sm:grid-cols-5">
+        <label className={label}>
+          Program
+          <select className={field} value={program} onChange={(e) => setProgram(e.target.value as HcpcsProgram)}>
+            {HCPCS_PROGRAMS.map((p) => (
+              <option key={p} value={p}>
+                {HCPCS_PROGRAM_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className={`${label} sm:col-span-2`}>
           Contract
           <select className={field} value={chosen} onChange={(e) => setContractId(e.target.value)}>
@@ -314,12 +337,19 @@ function NewInvoice({ contracts, onMade }: { contracts: BillingContract[]; onMad
           <>
             {preview.encounterCount === 0
               ? "Nothing ready to invoice in this period."
-              : `${preview.encounterCount} billed note${preview.encounterCount === 1 ? "" : "s"}, ${money(preview.totalAmount)}.`}
+              : `${preview.encounterCount} billed ${program === "ecm" ? "note" : "line"}${preview.encounterCount === 1 ? "" : "s"}, ${money(preview.totalAmount)}.`}
             {preview.awaitingNoteApproval > 0 && (
               <span className="text-ds-muted">
                 {" "}
                 {preview.awaitingNoteApproval} more {preview.awaitingNoteApproval === 1 ? "is" : "are"} waiting on note approval and
                 will be left out.
+              </span>
+            )}
+            {preview.withoutContract > 0 && (
+              <span className="text-ds-muted">
+                {" "}
+                {preview.withoutContract} more in this period {preview.withoutContract === 1 ? "is" : "are"} under an authorization
+                with no contract chosen, so no invoice can take {preview.withoutContract === 1 ? "it" : "them"} yet.
               </span>
             )}
           </>
@@ -361,41 +391,114 @@ function Setup() {
       <ProfileForm profile={setup.profile} onSaved={() => saved("NMBM's billing details saved.")} onError={failed} />
       <Contracts contracts={setup.contracts} onSaved={saved} onError={failed} />
       <StaffNpis staff={setup.staff} onSaved={saved} onError={failed} />
-      <section className="nmbm-card nmbm-card--dense">
-        <h2 className="ds-section-heading">DHCS codes</h2>
-        <p className="mt-1 text-xs text-ds-muted">
-          What a billed note is coded as, worked out from its kind, how it was delivered and whether clinical staff wrote
-          it. From DHCS's guidance; changed only when DHCS changes it.
-        </p>
-        <div className="mt-3 overflow-x-auto">
-          <table className="ds-table w-full text-sm">
-            <thead>
-              <tr>
-                <th className="text-left">Code</th>
-                <th className="text-left">Kind</th>
-                <th className="text-left">Delivered</th>
-                <th className="text-left">Staff</th>
-                <th className="text-left">Guidance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {setup.codes.map((c) => (
-                <tr key={c.id} className={c.active ? "" : "text-ds-muted line-through"}>
-                  <td className="font-mono">
-                    {c.hcpcsCode}
-                    {c.modifier && `-${c.modifier.replace(/,/g, "-")}`}
-                  </td>
-                  <td>{ECM_EVENT_TYPE_LABELS[c.eventType]}</td>
-                  <td>{c.modality ? ECM_MODALITY_LABELS[c.modality] : "Either"}</td>
-                  <td>{c.staffType ? ECM_STAFF_TYPE_LABELS[c.staffType] : "Anyone"}</td>
-                  <td>{c.dhcsGuidanceVersion}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <EcmCodes codes={setup.codes.filter((c) => c.program === "ecm")} />
+      <CsRates
+        rates={setup.csRates}
+        contracts={setup.contracts.filter((c) => c.active)}
+        // A deposit bills the amount paid, so its code takes no rate.
+        codes={setup.codes.filter(
+          (c) =>
+            c.program === "community_supports" &&
+            c.active &&
+            c.service !== CS_SERVICE_DHCS_NAMES.housing_deposits &&
+            Object.values(CS_SERVICE_DHCS_NAMES).includes(c.service),
+        )}
+        onSaved={saved}
+        onError={failed}
+      />
+      <CommunitySupportsCodes codes={setup.codes.filter((c) => c.program === "community_supports")} />
     </div>
+  );
+}
+
+function codeText(c: HcpcsCode) {
+  return c.hcpcsCode + (c.modifier ? `-${c.modifier.replace(/,/g, "-")}` : "");
+}
+
+function EcmCodes({ codes }: { codes: HcpcsCode[] }) {
+  return (
+    <section className="nmbm-card nmbm-card--dense">
+      <h2 className="ds-section-heading">DHCS codes: Enhanced Care Management</h2>
+      <p className="mt-1 text-xs text-ds-muted">
+        What a billed note is coded as, worked out from its kind, how it was delivered and whether clinical staff wrote
+        it. From DHCS's HCPCS coding guidance; changed only when DHCS changes it.
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="ds-table w-full text-sm">
+          <thead>
+            <tr>
+              <th className="text-left">Code</th>
+              <th className="text-left">Kind</th>
+              <th className="text-left">Delivered</th>
+              <th className="text-left">Staff</th>
+              <th className="text-left">Unit</th>
+              <th className="text-left">Guidance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {codes.map((c) => (
+              <tr key={c.id} className={c.active ? "" : "text-ds-muted line-through"}>
+                <td className="font-mono">{codeText(c)}</td>
+                <td>{c.eventType ? ECM_EVENT_TYPE_LABELS[c.eventType] : "—"}</td>
+                <td>{c.modality ? ECM_MODALITY_LABELS[c.modality] : "Either"}</td>
+                <td>{c.staffType ? ECM_STAFF_TYPE_LABELS[c.staffType] : "Anyone"}</td>
+                <td>{c.unit ?? "Set by the contract"}</td>
+                <td>{c.dhcsGuidanceVersion}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+// DHCS's whole Community Supports table. Only the housing services' codes
+// are billed so far, so the table says which.
+function CommunitySupportsCodes({ codes }: { codes: HcpcsCode[] }) {
+  const services = [...new Set(codes.map((c) => c.service))];
+  return (
+    <section className="nmbm-card nmbm-card--dense">
+      <h2 className="ds-section-heading">DHCS codes: Community Supports</h2>
+      <p className="mt-1 text-xs text-ds-muted">
+        Every Community Supports code in DHCS's HCPCS coding guidance. Housing Transition Navigation, Housing Deposits
+        and Housing Tenancy and Sustaining are billed from the Housing section of a client's record; the rest are here
+        for reference until NMBM provide those services.
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="ds-table w-full text-sm">
+          <thead>
+            <tr>
+              <th className="text-left">Code</th>
+              <th className="text-left">Description</th>
+              <th className="text-left">Unit</th>
+              <th className="text-left">DHCS asks for</th>
+              <th className="text-left">Guidance</th>
+            </tr>
+          </thead>
+          {services.map((service) => (
+            <tbody key={service}>
+              <tr>
+                <th colSpan={5} className="pt-4 text-left font-semibold">
+                  {service}
+                </th>
+              </tr>
+              {codes
+                .filter((c) => c.service === service)
+                .map((c) => (
+                  <tr key={c.id} className={c.active ? "" : "text-ds-muted line-through"}>
+                    <td className="font-mono whitespace-nowrap">{codeText(c)}</td>
+                    <td>{c.description}</td>
+                    <td>{c.unit ?? "Not given"}</td>
+                    <td>{c.billingNote ?? ""}</td>
+                    <td>{c.dhcsGuidanceVersion}</td>
+                  </tr>
+                ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -620,6 +723,141 @@ function StaffNpis({ staff, onSaved, onError }: { staff: BillingSetup["staff"]; 
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+// A contract's rate for each housing Community Supports code: offered when
+// work is billed under it, so the cost isn't typed each time. Setting a
+// new rate retires the old one; lines already billed keep theirs.
+function CsRates({
+  rates,
+  contracts,
+  codes,
+  onSaved,
+  onError,
+}: {
+  rates: CsRate[];
+  contracts: BillingContract[];
+  codes: HcpcsCode[];
+  onSaved: (message: string) => void;
+  onError: (e: unknown) => void;
+}) {
+  const [contractId, setContractId] = useState("");
+  const [codeId, setCodeId] = useState("");
+  const [rate, setRate] = useState("");
+  const [busy, setBusy] = useState(false);
+  const chosenContract = contractId || contracts[0]?.id || "";
+  const chosenCode = codeId || codes[0]?.id || "";
+
+  async function retire(r: CsRate) {
+    if (!window.confirm(`Take the ${money(r.rate)} rate for ${r.hcpcsCode} off ${r.contractName}? Work billed under it keeps its cost.`)) return;
+    try {
+      await api(`/api/billing/cs-rates/${r.id}/retire`, { method: "POST", body: "{}" });
+      onSaved("Rate taken off.");
+    } catch (e) {
+      onError(e);
+    }
+  }
+
+  return (
+    <section className="nmbm-card nmbm-card--dense">
+      <h2 className="ds-section-heading">Community Supports rates</h2>
+      <p className="mt-1 text-xs text-ds-muted">
+        What each contract pays for a unit of each housing code. Offered when work is billed under the contract; a cost
+        can still be typed where there's none. A new rate replaces the old one, and work already billed keeps its cost.
+      </p>
+      {rates.length > 0 && (
+        <div className="mt-3 overflow-x-auto">
+          <table className="ds-table w-full text-sm">
+            <thead>
+              <tr>
+                <th className="text-left">Contract</th>
+                <th className="text-left">Code</th>
+                <th className="text-left">Service</th>
+                <th className="text-right">Rate</th>
+                <th className="text-left">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rates.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.contractName}</td>
+                  <td className="font-mono">{r.hcpcsCode + (r.modifier ? `-${r.modifier.replace(/,/g, "-")}` : "")}</td>
+                  <td>
+                    {r.service}
+                    <span className="block text-xs text-ds-muted">
+                      {r.description}
+                      {r.unit && ` · ${r.unit.toLowerCase()}`}
+                    </span>
+                  </td>
+                  <td className="text-right">{money(r.rate)}</td>
+                  <td>
+                    <button className="text-xs underline" onClick={() => retire(r)}>
+                      Take off
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {contracts.length === 0 ? (
+        <p className="mt-2 text-sm text-ds-muted">Add a contract first.</p>
+      ) : (
+        <form
+          className="mt-3 grid gap-3 sm:grid-cols-5"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            try {
+              await api("/api/billing/cs-rates", {
+                method: "POST",
+                body: JSON.stringify({ contractId: chosenContract, hcpcsCodeId: chosenCode, rate: rate.trim() }),
+              });
+              setRate("");
+              onSaved("Rate saved.");
+            } catch (err) {
+              onError(err);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label className={`${label} sm:col-span-2`}>
+            Contract
+            <select className={field} value={chosenContract} onChange={(e) => setContractId(e.target.value)}>
+              {contracts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={`${label} sm:col-span-2`}>
+            Code
+            <select className={field} value={chosenCode} onChange={(e) => setCodeId(e.target.value)}>
+              {codes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {codeText(c)} · {c.service.replace(/ Services$/, "")} · {c.description} ({c.unit?.toLowerCase() ?? "no unit"})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={label}>
+            Rate per unit
+            <input className={field} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} required placeholder="e.g. 21.15" />
+          </label>
+          <div className="sm:col-span-5">
+            <button className={primary} disabled={busy}>
+              {busy ? "Saving…" : "Save rate"}
+            </button>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

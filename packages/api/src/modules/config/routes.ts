@@ -4,11 +4,22 @@ import {
   configItemCreateSchema,
   configItemUpdateSchema,
   configReorderSchema,
+  duplicateNoteTemplateSchema,
   noteTemplateSchema,
   noteTemplateUpdateSchema,
+  saveNoteTemplateItemsSchema,
+  publishDraftSchema,
 } from "@nmbm/shared";
-import { authorize, authorizeAny } from "../../plugins/authorize.js";
+import { z } from "zod";
+import { authorize, authorizeAny, getPermissions, CAN_READ_PARTICIPANTS } from "../../plugins/authorize.js";
+import { resolveScope } from "../../lib/caseload.js";
+import { assertCanSee } from "../participants/service.js";
+import { notFound } from "../../plugins/errors.js";
 import * as service from "./service.js";
+import * as builder from "./note-template-builder.js";
+
+const templatesQuerySchema = z.object({ participantId: z.string().uuid().optional() });
+const isUuid = (s: string) => z.string().uuid().safeParse(s).success;
 
 export default async function configRoutes(fastify: FastifyInstance, opts: { db: Db }) {
   const { db } = opts;
@@ -32,10 +43,31 @@ export default async function configRoutes(fastify: FastifyInstance, opts: { db:
     async () => service.activeLists(db),
   );
 
-  fastify.get(
+  // The templates the note form offers this person, on this record when
+  // one is named: a template can be kept to some roles, to clinical
+  // staff, or to clients with some client tags. Naming a record takes
+  // being able to see it, or the list would say which tags it has.
+  fastify.get<{ Querystring: { participantId?: string } }>(
     "/api/note-templates",
     { preHandler: authorizeAny(["notes.write", "admin.settings.manage"]) },
-    async () => service.activeTemplates(db),
+    async (request) => {
+      const { participantId } = templatesQuerySchema.parse(request.query);
+      const userId = request.currentUser!.id;
+      if (participantId) await assertCanSee(db, await resolveScope(db, userId), participantId);
+      return service.activeTemplates(db, { userId, held: await getPermissions(db, userId), participantId });
+    },
+  );
+
+  // A built template's version, for showing a note written on it: the
+  // questions its answers belong to. Template wording only, nothing about
+  // anyone, so whoever can read notes can read it.
+  fastify.get<{ Params: { id: string } }>(
+    "/api/note-template-versions/:id",
+    { preHandler: authorizeAny([...CAN_READ_PARTICIPANTS, "admin.settings.manage"]) },
+    async (request) => {
+      if (!isUuid(request.params.id)) throw notFound("Template version not found");
+      return builder.getVersion(db, request.params.id);
+    },
   );
 
   // --- Keeping the lists: the administrator's view and changes.
@@ -117,5 +149,57 @@ export default async function configRoutes(fastify: FastifyInstance, opts: { db:
     "/api/admin/note-templates/:id/restore",
     { preHandler: authorize("admin.settings.manage") },
     async (request) => service.restoreTemplate(db, request.params.id, request.currentUser!.id),
+  );
+
+  // --- Building a template from fields: versions, drafts, publishing.
+
+  fastify.get<{ Params: { id: string } }>(
+    "/api/admin/note-templates/:id",
+    { preHandler: authorize("admin.settings.manage") },
+    async (request) => {
+      if (!isUuid(request.params.id)) throw notFound("No such template");
+      return builder.getBuilder(db, request.params.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/admin/note-templates/:id/drafts",
+    { preHandler: authorize("admin.settings.manage") },
+    async (request, reply) => {
+      if (!isUuid(request.params.id)) throw notFound("No such template");
+      reply.code(201);
+      return builder.newDraft(db, request.params.id, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/admin/note-templates/:id/duplicate",
+    { preHandler: authorize("admin.settings.manage") },
+    async (request, reply) => {
+      if (!isUuid(request.params.id)) throw notFound("No such template");
+      const { name } = duplicateNoteTemplateSchema.parse(request.body);
+      reply.code(201);
+      return service.duplicateTemplate(db, request.params.id, name, request.currentUser!.id);
+    },
+  );
+
+  fastify.put<{ Params: { id: string } }>(
+    "/api/admin/note-template-versions/:id/items",
+    { preHandler: authorize("admin.settings.manage") },
+    async (request) => {
+      if (!isUuid(request.params.id)) throw notFound("Template version not found");
+      const { items, revision } = saveNoteTemplateItemsSchema.parse(request.body);
+      return builder.saveDraftItems(db, request.params.id, items, request.currentUser!.id, revision);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/admin/note-template-versions/:id/publish",
+    { preHandler: authorize("admin.settings.manage") },
+    async (request) => {
+      if (!isUuid(request.params.id)) throw notFound("Template version not found");
+      const { revision } = publishDraftSchema.parse(request.body ?? undefined);
+      return builder.publish(db, request.params.id, request.currentUser!.id, revision);
+    },
   );
 }

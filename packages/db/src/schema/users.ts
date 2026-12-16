@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, boolean, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, boolean, primaryKey, date } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -50,6 +50,23 @@ export const userRoles = pgTable(
   },
   (t) => ({ pk: primaryKey({ columns: [t.userId, t.roleId] }) }),
 );
+
+// A permission given to one person on top of their roles (migration
+// 0041). Grant-only: nothing here takes a permission away. Whether it
+// applies today is derived from expiresOn (the last day, NMBM's day) and
+// revokedAt at every request; nothing stores "expired".
+export const userPermissionGrants = pgTable("user_permission_grants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  permissionId: uuid("permission_id").notNull().references(() => permissions.id),
+  reason: text("reason").notNull(),
+  expiresOn: date("expires_on"),
+  grantedById: uuid("granted_by_id").notNull().references(() => users.id),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  revokedById: uuid("revoked_by_id").references(() => users.id),
+  revokeReason: text("revoke_reason"),
+});
 
 // Append-only. Nothing here is ever updated or deleted (CLAUDE.md hard rule 1).
 export const auditLog = pgTable("audit_log", {

@@ -21,6 +21,8 @@ type NavSection = { label: string | null; links: NavLink[] };
 const UNDER: Record<string, (pathname: string) => boolean> = {
   "/participants": (p) => (p.startsWith("/notes/") && !p.startsWith("/notes/review")) || p.startsWith("/assessments/"),
   "/programs": (p) => p.startsWith("/cohorts/") || p.startsWith("/enrollments/"),
+  // Note templates are kept under Settings, though their pages have their own addresses.
+  "/admin/settings": (p) => p.startsWith("/admin/note-templates/"),
 };
 const isActive = (pathname: string, to: string) =>
   to === "/"

@@ -2,6 +2,7 @@ import { pgTable, uuid, text, integer, timestamp, date, numeric } from "drizzle-
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
+import { fundingSources } from "./funding.js";
 import {
   csServiceEnum,
   csAuthorizationStatusEnum,
@@ -42,6 +43,9 @@ export const csAuthorizations = pgTable("cs_authorizations", {
   endedDate: date("ended_date"),
   endedReason: text("ended_reason"),
   note: text("note"),
+  // The contract its work is billed under (0043). Optional: an
+  // authorization is recorded before anyone bills it.
+  contractId: uuid("contract_id").references(() => fundingSources.id),
   recordedById: uuid("recorded_by_id").notNull().references(() => users.id),
   decidedById: uuid("decided_by_id").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

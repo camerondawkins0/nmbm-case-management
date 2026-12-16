@@ -13,7 +13,8 @@ import {
 } from "@nmbm/shared";
 import { conflict, forbidden, notFound } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
-import { getPermissions } from "../../plugins/authorize.js";
+import { getPermissions, holdsAnySql } from "../../plugins/authorize.js";
+import { currentExtrasForGrid } from "./extras.js";
 
 /* ------------------------------------------------------------------ *
  * Guardrails shared by everything that changes who can do what: this
@@ -21,16 +22,14 @@ import { getPermissions } from "../../plugins/authorize.js";
  * reactivating an account.
  * ------------------------------------------------------------------ */
 
-// Active people, holding an active role, that carries the permission.
+// Active people who hold the permission: by an active role, or by an
+// extra with no end date (one with an end date would leave nobody once
+// it runs out, with no change made that day for this guard to refuse).
 async function activeHolders(db: Db, code: Permission) {
   const [{ count }] = await db
-    .select({ count: sql<number>`count(distinct ${users.id})::int` })
+    .select({ count: sql<number>`count(*)::int` })
     .from(users)
-    .innerJoin(userRoles, eq(userRoles.userId, users.id))
-    .innerJoin(roles, eq(roles.id, userRoles.roleId))
-    .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
-    .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
-    .where(and(eq(users.active, true), eq(roles.active, true), eq(permissions.code, code)));
+    .where(and(eq(users.active, true), holdsAnySql(sql`"users"."id"`, [code], { standingOnly: true })));
   return count;
 }
 
@@ -129,6 +128,8 @@ export async function getGrid(db: Db) {
     // what NMBM gave it.
     defaults: Object.fromEntries(builtinRoles.map((r) => [r, DEFAULT_ROLE_PERMISSIONS[r] ?? []])),
     changes,
+    // Who can do more than their role says, and what (extras.ts).
+    extras: await currentExtrasForGrid(db),
   };
 }
 

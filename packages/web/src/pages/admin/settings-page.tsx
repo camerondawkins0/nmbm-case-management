@@ -4,7 +4,7 @@ import { api, ApiError } from "../../lib/api.js";
 import type { AppSetting } from "../../lib/types.js";
 import { formatDay } from "../../components/dates.js";
 import { TabList, TabPanel } from "../../components/tabs.js";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { FixedLists, ListEditor, TemplateEditor, type AdminConfig } from "./config-panels.js";
 import { IntakeFormsPanel } from "./intake-forms-page.js";
 
@@ -25,6 +25,7 @@ const CONFIG_TABS = [
   { id: "note-templates", label: "Note templates" },
   { id: "goals", label: "Care plan goals" },
   { id: "client-tags", label: "Client tags" },
+  { id: "diagnosis-codes", label: "Diagnosis codes" },
   { id: "referrals", label: "Referrals" },
   { id: "consent-forms", label: "Consent forms" },
   { id: "intake", label: "Intake" },
@@ -38,6 +39,8 @@ const CONFIG_TABS = [
 // system's rules fix shown alongside, read-only.
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
+  // A text template made on the new-template page comes back here with word of it.
+  const notice = (useLocation().state as { notice?: string } | null)?.notice ?? null;
   const tab = CONFIG_TABS.some((t) => t.id === params.get("tab")) ? params.get("tab")! : "limits";
   const [settings, setSettings] = useState<AppSetting[] | null>(null);
   const [config, setConfig] = useState<AdminConfig | null>(null);
@@ -94,13 +97,23 @@ export default function SettingsPage() {
         <ListEditor listKey="note_services" list={config.lists.note_services} onChanged={loadConfig} />
       </TabPanel>
       <TabPanel id="note-templates" active={tab} idPrefix="config">
-        <TemplateEditor templates={config.templates} services={config.lists.note_services.items} onChanged={loadConfig} />
+        <TemplateEditor
+          templates={config.templates}
+          services={config.lists.note_services.items}
+          roles={config.roles}
+          tags={config.lists.client_tags.items}
+          onChanged={loadConfig}
+          notice={notice}
+        />
       </TabPanel>
       <TabPanel id="goals" active={tab} idPrefix="config">
         <ListEditor listKey="care_plan_goal_categories" list={config.lists.care_plan_goal_categories} onChanged={loadConfig} />
       </TabPanel>
       <TabPanel id="client-tags" active={tab} idPrefix="config">
         <ListEditor listKey="client_tags" list={config.lists.client_tags} onChanged={loadConfig} />
+      </TabPanel>
+      <TabPanel id="diagnosis-codes" active={tab} idPrefix="config">
+        <ListEditor listKey="diagnosis_codes" list={config.lists.diagnosis_codes} onChanged={loadConfig} />
       </TabPanel>
       <TabPanel id="referrals" active={tab} idPrefix="config">
         <div className="ds-record-grid ds-record-grid--even">

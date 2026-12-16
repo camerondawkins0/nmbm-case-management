@@ -201,8 +201,17 @@ export const formQuestionSchema = z.object({
 });
 export type FormQuestionInput = z.infer<typeof formQuestionSchema>;
 
+// The revision of a draft a builder last saw (migration 0042). Sent with
+// a save or a publish, it makes the server refuse rather than overwrite
+// or publish a draft somebody else saved since — two tabs, or two
+// people. Optional, so a page loaded before the deploy that added it
+// still saves the way it always did.
+export const draftRevisionSchema = z.number().int().min(0).optional();
+export const publishDraftSchema = z.object({ revision: draftRevisionSchema }).default({});
+
 export const saveQuestionsSchema = z.object({
   questions: z.array(formQuestionSchema).max(300),
+  revision: draftRevisionSchema,
 });
 
 export const createFormSchema = z.object({

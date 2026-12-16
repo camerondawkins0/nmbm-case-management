@@ -123,6 +123,10 @@ export type ParticipantNote = {
   // A SOAP, DAP or GIRP note: shown section by section from its content.
   clinicalForm: ClinicalNoteForm | null;
   clinicalContent: ClinicalNoteContent | null;
+  // A note from a built template: the version it was written on and its
+  // answers, shown question by question.
+  templateVersionId: string | null;
+  templateAnswers: Answers | null;
   templateName: string | null;
   createdAt: string;
   clinicalReview: boolean;
@@ -185,6 +189,26 @@ export type AdminUser = {
   active: boolean;
   deactivatedAt: string | null;
   roles: { code: string; label: string }[];
+  // What their roles give, so an extra is only offered where it adds something.
+  rolePermissions: Permission[];
+  // Every extra they've been given, newest first: current, ended and removed.
+  extras: PermissionExtra[];
+};
+
+// A permission given to one person on top of their roles. `state` is
+// worked out by the server from the last day and removal, never stored.
+export type PermissionExtra = {
+  id: string;
+  permission: Permission;
+  label: string;
+  reason: string;
+  expiresOn: string | null;
+  grantedAt: string;
+  grantedByName: string;
+  revokedAt: string | null;
+  revokedByName: string | null;
+  revokeReason: string | null;
+  state: "current" | "ended" | "removed";
 };
 
 // Someone added on the Staff page who hasn't signed in yet.
@@ -216,6 +240,8 @@ export type PendingNote = {
   body: string;
   clinicalForm: ClinicalNoteForm | null;
   clinicalContent: ClinicalNoteContent | null;
+  templateVersionId: string | null;
+  templateAnswers: Answers | null;
   contactResult: ContactResult;
   serviceDate: string;
   serviceName: string | null;
@@ -700,6 +726,21 @@ export type PermissionGrid = {
   grants: Record<string, Permission[]>;
   defaults: Record<string, Permission[]>;
   changes: { role: string; permission: Permission; changedAt: string; changedByName: string }[];
+  // Extras that apply today, soonest to end first, with each holder's roles.
+  extras: GridExtra[];
+};
+
+export type GridExtra = {
+  id: string;
+  userId: string;
+  displayName: string;
+  email: string;
+  permission: Permission;
+  reason: string;
+  expiresOn: string | null;
+  grantedAt: string;
+  grantedByName: string;
+  roles: string[];
 };
 
 // A note a reviewer sent back to its author, with why (U6).
@@ -784,7 +825,15 @@ export type FormQuestion = {
   showIf: ShowIf | null;
 };
 
-export type FormVersion = {
+// Where a builder's draft has got to (migration 0042): the revision a
+// save names so it can't overwrite one it never saw, and who saved last.
+export type DraftSaveFields = {
+  revision: number;
+  savedAt: string | null;
+  savedByName: string | null;
+};
+
+export type FormVersion = DraftSaveFields & {
   id: string;
   formId: string;
   formName: string;
@@ -858,6 +907,7 @@ export type CsAuthorizationRow = Voidable & {
   state: CsAuthorizationState | "void";
   plan: Payer | null;
   authorizationNumber: string | null;
+  contractId: string | null;
   requestedDate: string;
   decisionDate: string | null;
   startDate: string | null;
@@ -971,7 +1021,7 @@ export type IntakeFormSummary = {
 
 export type IntakeFormDetail = AssessmentFormDetail & { isDefault: boolean };
 
-export type IntakeVersion = {
+export type IntakeVersion = DraftSaveFields & {
   id: string;
   formId: string;
   formName: string;

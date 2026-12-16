@@ -4,8 +4,10 @@ import { users } from "./users.js";
 import { participants } from "./participants.js";
 import { notes } from "./notes.js";
 import { fundingSources } from "./funding.js";
+import { csAuthorizations, housingDeposits, housingServices } from "./housing.js";
 import {
   ecmEventTypeEnum,
+  hcpcsProgramEnum,
   ecmInvoiceStatusEnum,
   ecmModalityEnum,
   ecmOutreachOutcomeEnum,
@@ -44,7 +46,16 @@ export const ecmHcpcsCodes = pgTable("ecm_hcpcs_codes", {
   modifier: text("modifier"),
   staffType: ecmStaffTypeEnum("staff_type"),
   modality: ecmModalityEnum("modality"),
-  eventType: ecmEventTypeEnum("event_type").notNull(),
+  // ECM codes are worked out for a billed note from these three; a
+  // Community Supports code has none (0038), and is never worked out.
+  eventType: ecmEventTypeEnum("event_type"),
+  program: hcpcsProgramEnum("program").notNull().default("ecm"),
+  // DHCS's name for the service (ECM, or the Community Support).
+  service: text("service").notNull(),
+  // DHCS's billing unit ("Per diem", "Per 15 minutes"), where it gives one.
+  unit: text("unit"),
+  // What DHCS asks for beyond the code, such as billed amounts.
+  billingNote: text("billing_note"),
   description: text("description").notNull(),
   dhcsGuidanceVersion: text("dhcs_guidance_version").notNull(),
   active: boolean("active").notNull().default(true),
@@ -77,6 +88,9 @@ export const ecmInvoices = pgTable("ecm_invoices", {
   invoiceDate: date("invoice_date").notNull(),
   status: ecmInvoiceStatusEnum("status").notNull().default("submitted"),
   totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
+  // ECM or Community Supports (0043): an invoice carries one program's
+  // work. encounterCount counts its lines either way.
+  program: hcpcsProgramEnum("program").notNull().default("ecm"),
   encounterCount: smallint("encounter_count").notNull(),
   // The file as it was sent, kept with the invoice: what the plan was
   // sent can be shown exactly, whatever has changed on the records since.
@@ -114,6 +128,49 @@ export const ecmEncounters = pgTable("ecm_encounters", {
   // ICD-10, up to ten, in order, per DHCS, SDOH Z-codes included. An array
   // on the row rather than rows of their own, so correcting them before
   // the invoice changes a value instead of deleting rows (hard rule 1).
+  diagnosisCodes: text("diagnosis_codes").array().notNull().default(sql`'{}'::text[]`),
+  invoiceId: uuid("invoice_id").references(() => ecmInvoices.id),
+  recordedById: uuid("recorded_by_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedById: uuid("updated_by_id").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidedById: uuid("voided_by_id").references(() => users.id),
+  voidReason: text("void_reason"),
+});
+
+// A contract's rate for one Community Supports code (0043). A new rate
+// retires the old: at most one live per contract and code.
+export const csRates = pgTable("cs_rates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  contractId: uuid("contract_id").notNull().references(() => fundingSources.id),
+  hcpcsCodeId: uuid("hcpcs_code_id").notNull().references(() => ecmHcpcsCodes.id),
+  rate: numeric("rate", { precision: 12, scale: 2 }).notNull(),
+  createdById: uuid("created_by_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  retiredAt: timestamp("retired_at", { withTimezone: true }),
+  retiredById: uuid("retired_by_id").references(() => users.id),
+});
+
+// The billing of one piece of Community Supports work (0043): a logged
+// housing service or a paid deposit, exactly one. Its day, client and
+// rendering staff member are the work's, read through it; the contract
+// it bills under is its authorization's, read at invoice time. The
+// migration's triggers hold it to its work's client and authorization.
+export const csBillingLines = pgTable("cs_billing_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  participantId: uuid("participant_id").notNull().references(() => participants.id),
+  authorizationId: uuid("authorization_id").notNull().references(() => csAuthorizations.id),
+  housingServiceId: uuid("housing_service_id").references(() => housingServices.id),
+  depositId: uuid("deposit_id").references(() => housingDeposits.id),
+  hcpcsCodeId: uuid("hcpcs_code_id").notNull().references(() => ecmHcpcsCodes.id),
+  placeOfService: text("place_of_service").notNull(),
+  homelessnessIndicator: boolean("homelessness_indicator").notNull().default(false),
+  // Worked out on the server from the work and the code's unit, never
+  // typed: what's billed is what was logged.
+  unitCount: numeric("unit_count", { precision: 8, scale: 2 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 12, scale: 2 }).notNull(),
+  chargeAmount: numeric("charge_amount", { precision: 12, scale: 2 }).notNull(),
   diagnosisCodes: text("diagnosis_codes").array().notNull().default(sql`'{}'::text[]`),
   invoiceId: uuid("invoice_id").references(() => ecmInvoices.id),
   recordedById: uuid("recorded_by_id").notNull().references(() => users.id),

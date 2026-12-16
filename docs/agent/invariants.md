@@ -208,6 +208,25 @@ and they behave the same way on purpose:
   queueing it would park it forever. Whether NMBM wants that is flagged
   in `docs/DISCOVERY_FOLLOWUP.md`.
 
+## A note's template is offered, and a built note keeps its version
+
+- A note names a template only if that template is offered to its author
+  on that record when it's written: not retired, the author holding one
+  of its roles (if it names any), clinical staff if it's for them, and
+  the client carrying one of its client tags today (if it names any).
+  The note form's list and `recordNote` decide this the same way
+  (`offeredFilter`); hiding a template on the form is not the rule.
+- A built template is offered only once a version is published, and a
+  note is written on the latest published one. The note keeps that
+  version (`notes.template_version_id`) and its answers for good: a
+  returned note is revised against its own version, never a newer one.
+  A published version never changes; changing a template is a new draft.
+- A built note's `body` is written by the server from its answers, as a
+  clinical note's is from its content. Nothing else writes it, so the
+  review queue, the export and the reports read it whole.
+- The outcome (reached or not) is something a rule can follow, so one
+  template can log a missed attempt without its session questions.
+
 ## One care plan per stay, on the client's own stay (M9)
 
 The record, the caseload list and both M9 clocks read "the" plan of an
@@ -493,6 +512,44 @@ the Permissions page (`admin.roles.manage`) changes it.
 - The page's warnings (`permissionWarnings`, e.g. "Write notes" with no
   way to see a client) are advice, not rules: the server already
   refuses each action on its own terms.
+
+**Extra permissions for one person** (`user_permission_grants`,
+`admin/extras.ts`, migration 0041; Cameron, 2026-12-15).
+
+- **Grant-only.** An extra adds a permission on top of a person's roles.
+  Nothing takes one away from what a role gives: a person quietly
+  exempt from their role is access nobody can read off a screen.
+- **Counted everywhere a permission is.** `getPermissions` is roles plus
+  extras that apply today; `holdsAnySql` (in `plugins/authorize.ts`) is
+  the same rule for questions about many people (who can hold a
+  caseload, the lockout count). Nothing else should join
+  `role_permissions` to `user_roles` to answer "can they": it would
+  miss extras.
+- **Whether one applies is derived.** `expires_on` is the last day it
+  applies, in NMBM's day (`todayInOrg`); removal stamps who, when and an
+  optional why. No "expired" column: the day passing is enough.
+- **A reason every time**, kept on the row and in the audit line, with
+  who gave it. Giving it again (a new last day or reason) closes the
+  standing row ("Given again") in the same transaction; one standing row
+  per person and permission, held by a partial unique index.
+- **Who gives them:** `admin.users.manage`, never to themselves, never
+  to a deactivated account, never a permission their roles already give,
+  and only what the giver holds (same rule and exemptions as giving a
+  role). Reactivating someone checks their current extras too.
+- **Lockout counts only extras with no end date.** One that runs out
+  next week would satisfy the guard today and leave nobody then, with no
+  change made that day for the guard to refuse. Removing an extra runs
+  the guard like any other change.
+- **Side effects follow the permission.** `notes.clinical_staff` as an
+  extra marks the notes written while it applies, exactly as through a
+  role; the mark is fixed on the note when written, so it survives the
+  extra ending. `notes.reviewed_clinically` routes notes the same way.
+  The Staff page says so when either is chosen
+  (`EXTRA_PERMISSION_EFFECTS`).
+- **Visible beside the role.** The Staff page lists each person's
+  extras (current, ended, removed); the Permissions page names who in a
+  role holds extras, notes them on each permission row, and lists every
+  current extra, soonest to end first, as the review list.
 ## Follow-up calls are derived from the closure, and settle once (M12)
 
 - **Nothing about the schedule is stored.** Due dates come from the
@@ -1047,8 +1104,55 @@ built; the rest wait on M23.
   rejected are statuses a person records.
 - **A line's state is derived**: voided, invoiced, not covered, awaiting
   note approval, ready. Nothing stores "ready".
+- **The code table is DHCS's guidance, in full.** ECM codes are what a
+  note is coded as; the Community Supports codes are there for reference
+  and are never a note's code (they have no kind, staff type or
+  delivery, which the database checks). One live row per code and
+  modifiers. A DHCS update is a new migration that retires rows
+  (`active = false`) and adds new ones, never an edit.
+- **The billing form offers, the server decides.** The billing code
+  dropdown lists the ECM codes that fit the note (its writer's staff type,
+  outreach only for no contact), but what's saved is worked out again on
+  the server from the kind and delivery. Diagnosis codes are picked from
+  NMBM's Settings list and the built-in social needs codes
+  (`SDOH_DIAGNOSIS_CODES`), primary first; any code of ICD-10's shape can
+  still be typed, because no list holds all of ICD-10.
 - **Invoicing needs every client visible** (`participants.read.all`),
   because an invoice is everyone's lines for a contract.
+
+## Community Supports billing: a line per piece of housing work
+
+Built December 2026 at Cameron's request, on the same invoices and
+DHCS layout as ECM. Only the three housing services NMBM authorize
+(`CS_SERVICE_DHCS_NAMES`); the other Community Supports wait until NMBM
+say they provide them.
+
+- **A line hangs off the work**: a logged housing service, or a deposit
+  once it's paid (the trigger checks paid). One live line per piece of
+  work. Its day, client and rendering staff member are the work's;
+  billed work can't be voided until its billing is.
+- **The contract is the authorization's**, chosen on the authorization
+  (`billing.enroll`) and read at invoice time, so un-invoiced lines
+  follow a change. A line under an authorization with no contract is
+  `no_contract` and no invoice takes it; the preview counts them.
+- **Codes are DHCS's for the authorization's service**, never another
+  service's. Housing outreach (T1016) isn't offered: DHCS bill it only
+  before services start, and work here is logged under a started
+  authorization.
+- **Units are the server's.** 15-minute codes use the 8-minute rule
+  (a unit per full 15 minutes, one more for 8 or more left over; under
+  8 bills nothing), deliberately unlike the authorization's units-used
+  count, which rounds every visit up so it never under-counts what's
+  left. Per diem bills once a day and per month once a month, per client
+  and code, checked under a lock on the client. A deposit is one unit of
+  the amount paid (H0044 U2).
+- **The rate** is the contract's live `cs_rates` row for the code unless
+  a cost is given; a new rate retires the old. Lines keep their cost.
+- **At least one diagnosis code**, as DHCS's invoice requires.
+- **The invoice file** is ECM's columns plus DHCS's optional
+  Authorization Number (the plan's number on the authorization). An
+  invoice is one program's, and triggers keep each program's lines off
+  the other's invoices.
 
 ## Some details have their own view permission
 

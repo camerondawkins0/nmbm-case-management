@@ -260,6 +260,48 @@
       "when": 1766102400000,
       "tag": "0037_health_plan_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1766188800000,
+      "tag": "0038_dhcs_hcpcs_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1766275200000,
+      "tag": "0039_diagnosis_codes_list",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1766361600000,
+      "tag": "0040_note_template_builder",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1766448000000,
+      "tag": "0041_user_permission_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1766534400000,
+      "tag": "0042_builder_autosave",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1766620800000,
+      "tag": "0043_community_supports_billing",
+      "breakpoints": true
     }
   ]
 }

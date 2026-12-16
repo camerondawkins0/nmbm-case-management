@@ -5,8 +5,11 @@ import { authorize } from "../../plugins/authorize.js";
 import * as service from "./service.js";
 import * as audit from "./audit.js";
 import * as invites from "./invites.js";
+import * as extras from "./extras.js";
 import {
   appSettingUpdateSchema,
+  permissionExtraCreateSchema,
+  permissionExtraRevokeSchema,
   roleCreateSchema,
   rolePermissionSchema,
   roleUpdateSchema,
@@ -59,6 +62,29 @@ export default async function adminRoutes(fastify: FastifyInstance, opts: { db: 
     "/api/admin/users/:id/reactivate",
     { preHandler: authorize("admin.users.manage") },
     async (request) => service.reactivateUser(db, request.params.id, request.currentUser!.id),
+  );
+
+  // Extra permissions for one person, on top of their roles (extras.ts).
+  // Same permission as giving a role; listed with each person by
+  // GET /api/admin/users.
+  fastify.post<{ Params: { id: string } }>(
+    "/api/admin/users/:id/permission-extras",
+    { preHandler: authorize("admin.users.manage") },
+    async (request, reply) => {
+      const input = permissionExtraCreateSchema.parse(request.body);
+      const created = await extras.grantExtra(db, request.params.id, input, request.currentUser!.id);
+      reply.code(201);
+      return created;
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/admin/permission-extras/:id/revoke",
+    { preHandler: authorize("admin.users.manage") },
+    async (request) => {
+      const { reason } = permissionExtraRevokeSchema.parse(request.body ?? {});
+      return extras.revokeExtra(db, request.params.id, reason, request.currentUser!.id);
+    },
   );
 
   // Staff added before their first sign-in, with their roles chosen

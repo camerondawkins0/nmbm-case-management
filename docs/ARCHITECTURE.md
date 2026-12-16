@@ -115,11 +115,15 @@ payer-specific batch export, times at least four channels — and **M23
 (each channel's required layout, and what happens on a rejected line) is
 still unanswered and is still the one item that swings the estimate
 most**, more so now that it's confirmed to be plural, not singular.
-**Built so far: ECM invoices to a health plan only** (`modules/billing`,
-December 2026, at Cameron's request): health plan contracts on
-`funding_sources`, ECM enrollments, a billed line per approved contact
-note, and invoices in DHCS's layout, ported from WSL. The other channels
-above still wait on M23.
+**Built so far: invoices to a health plan in DHCS's standard layout**
+(`modules/billing`, December 2026, at Cameron's request): health plan
+contracts on `funding_sources`, ECM enrollments, a billed line per
+approved contact note (ported from WSL), and Community Supports billing
+for the three housing services, a line per logged housing service or
+paid deposit under an authorization put under a contract
+(`community-supports.ts`). Plans must accept DHCS's layout from ECM and
+Community Supports providers; the other channels' own formats (Kaiser
+ILS's included) still wait on M23.
 
 **Automated prompts that don't exist in WSL, described specifically by
 NMBM.** All four below are built.
@@ -255,8 +259,9 @@ Two different reasons, and they shouldn't be reported as one number.
 
 **Blocked on an answer from NMBM:**
 
-- **Billing and claims (M22/M23).** ECM invoices to a health plan are
-  built (DHCS layout, ported from WSL); everything else is not.
+- **Billing and claims (M22/M23).** ECM and housing Community Supports
+  invoices to a health plan are built (DHCS layout); everything else is
+  not.
   Confirmed to be at least four submission channels rather than one,
   and neither the other file layouts nor the rejection-handling process
   have arrived. Still the largest single
