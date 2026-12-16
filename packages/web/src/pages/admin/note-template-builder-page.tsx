@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
   CHOICE_TYPES,
@@ -8,6 +8,7 @@ import {
   YES_NO_OPTIONS,
   noteTemplateDefaults,
   noteTemplatePublishProblems,
+  saveNoteTemplateItemsSchema,
   type AnswerValue,
   type Answers,
   type ContactResult,
@@ -20,9 +21,12 @@ import {
   type ShowIfCondition,
 } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
+import type { DraftSaveFields } from "../../lib/types.js";
 import { forgetConfig } from "../../lib/config.js";
 import { Breadcrumbs } from "../../components/breadcrumbs.js";
 import { PageLoading } from "../../components/page-loading.js";
+import { AutosaveStatus } from "../../components/autosave-status.js";
+import { saveProblem, useDraftAutosave } from "../../lib/draft-autosave.js";
 import { Pill } from "../../components/flags.js";
 import { IntakeText } from "../../components/intake-form-fields.js";
 import { NoteTemplateFields } from "../../components/note-template-fields.js";
@@ -39,7 +43,7 @@ type Builder = {
   retiredAt: string | null;
   versions: { id: string; versionNumber: number; status: "draft" | "published"; publishedAt: string | null; publishedByName: string | null }[];
 };
-type Version = { id: string; templateId: string; versionNumber: number; status: "draft" | "published"; items: NoteTemplateItem[] };
+type Version = DraftSaveFields & { id: string; templateId: string; versionNumber: number; status: "draft" | "published"; items: NoteTemplateItem[] };
 
 const inputClass = "nmbm-control";
 const newValue = () => crypto.randomUUID().slice(0, 8);
@@ -93,6 +97,12 @@ function describeRule(rule: ShowIf, targets: Target[], kind: NoteTemplateItemKin
   return `${kind === "section" ? "Asked only when" : "Shown only when"} ${parts.join(rule.mode === "any" ? " or " : " and ")}`;
 }
 
+// What a save sends: the items in order, each with a title (a blank one
+// is saved as "Untitled" rather than holding the whole draft back).
+const toPayload = (items: NoteTemplateItem[]) => ({
+  items: items.map(({ sortOrder: _s, ...x }) => ({ ...x, title: x.title || "Untitled" })),
+});
+
 export default function NoteTemplateBuilderPage() {
   const { id } = useParams();
   // The new-template page lands here once it has made the template.
@@ -100,7 +110,6 @@ export default function NoteTemplateBuilderPage() {
   const [template, setTemplate] = useState<Builder | null>(null);
   const [version, setVersion] = useState<Version | null>(null);
   const [items, setItems] = useState<NoteTemplateItem[]>([]);
-  const [changed, setChanged] = useState(false);
   const [notice, setNotice] = useState<string | null>(arrivedWith);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -108,6 +117,28 @@ export default function NoteTemplateBuilderPage() {
   const [previewAnswers, setPreviewAnswers] = useState<Answers>({});
   const [previewOutcome, setPreviewOutcome] = useState<ContactResult>("contacted");
   const [previewOnly, setPreviewOnly] = useState(false);
+
+  // Saved as the administrator types (lib/draft-autosave.ts), and only
+  // ever to a draft: publishing stays the button below.
+  const isDraftNow = version?.status === "draft";
+  const payload = useMemo(() => (isDraftNow ? toPayload(items) : null), [isDraftNow, items]);
+  const problem = useMemo(
+    () =>
+      payload
+        ? saveProblem(saveNoteTemplateItemsSchema.safeParse(payload), (i) =>
+            items[i]?.title ? `“${items[i].title.slice(0, 60)}”` : `${KIND_LABELS[items[i]?.kind ?? "question"].toLowerCase()} ${i + 1}`,
+          )
+        : null,
+    [payload, items],
+  );
+  const reloadRef = useRef(() => {});
+  const autosave = useDraftAutosave({
+    saveUrl: isDraftNow ? `/api/admin/note-template-versions/${version!.id}/items` : null,
+    versionUrl: version ? `/api/note-template-versions/${version.id}` : null,
+    payload,
+    problem,
+    reload: () => reloadRef.current(),
+  });
 
   const load = useCallback(
     async (versionId?: string) => {
@@ -119,22 +150,35 @@ export default function NoteTemplateBuilderPage() {
           const v = await api<Version>(`/api/note-template-versions/${pick}`);
           setVersion(v);
           setItems(v.items);
+          autosave.reset(v, toPayload(v.items));
           setPreviewAnswers(noteTemplateDefaults(v.items));
-          setChanged(false);
         }
       } catch (e) {
         setError(e instanceof ApiError ? e.message : "Could not load the template");
       }
     },
+    // autosave.reset is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [id],
   );
+  reloadRef.current = () => void load(version?.id);
   useEffect(() => {
     void load();
   }, [load]);
 
+  // Another version chosen: what's typed here is saved first.
+  async function switchTo(versionId: string) {
+    try {
+      await autosave.flush();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Something went wrong");
+      return;
+    }
+    await load(versionId);
+  }
+
   function update(index: number, patch: Partial<NoteTemplateItem>) {
     setItems((xs) => xs.map((x, i) => (i === index ? { ...x, ...patch } : x)));
-    setChanged(true);
   }
 
   function move(index: number, by: -1 | 1) {
@@ -144,7 +188,6 @@ export default function NoteTemplateBuilderPage() {
       next.splice(index + by, 0, x);
       return next;
     });
-    setChanged(true);
   }
 
   async function run(fn: () => Promise<unknown>, message: string) {
@@ -161,12 +204,6 @@ export default function NoteTemplateBuilderPage() {
       setBusy(false);
     }
   }
-
-  const save = () =>
-    api(`/api/admin/note-template-versions/${version!.id}/items`, {
-      method: "PUT",
-      body: JSON.stringify({ items: items.map(({ sortOrder: _s, ...x }) => ({ ...x, title: x.title || "Untitled" })) }),
-    }).then(() => setChanged(false));
 
   if (error && !template) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;
   if (!template || !version) return <PageLoading />;
@@ -222,7 +259,7 @@ export default function NoteTemplateBuilderPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {template.retiredAt && <Pill tone="alert">retired</Pill>}
-          <select aria-label="Version" value={version.id} onChange={(e) => load(e.target.value)} className={inputClass}>
+          <select aria-label="Version" value={version.id} onChange={(e) => void switchTo(e.target.value)} className={inputClass}>
             {template.versions.map((v) => (
               <option key={v.id} value={v.id}>
                 v{v.versionNumber} {v.status === "draft" ? "(draft)" : ""}
@@ -291,10 +328,7 @@ export default function NoteTemplateBuilderPage() {
                       targets={targetsBefore(ordered, i)}
                       onChange={(patch) => update(i, patch)}
                       onMove={(by) => move(i, by)}
-                      onRemove={() => {
-                        setItems((xs) => xs.filter((_, j) => j !== i));
-                        setChanged(true);
-                      }}
+                      onRemove={() => setItems((xs) => xs.filter((_, j) => j !== i))}
                     />
                   ) : (
                     <ItemSummary item={item} targets={targetsBefore(ordered, i)} />
@@ -310,10 +344,7 @@ export default function NoteTemplateBuilderPage() {
                   {(["section", "question", "info"] as const).map((kind) => (
                     <button
                       key={kind}
-                      onClick={() => {
-                        setItems((xs) => [...xs, blank(kind)]);
-                        setChanged(true);
-                      }}
+                      onClick={() => setItems((xs) => [...xs, blank(kind)])}
                       className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
                     >
                       {KIND_LABELS[kind]}
@@ -321,16 +352,15 @@ export default function NoteTemplateBuilderPage() {
                   ))}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button disabled={busy || !changed} onClick={() => run(save, "Draft saved.")} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
-                    Save draft
-                  </button>
                   <button
                     disabled={busy || problems.length > 0}
                     onClick={() => {
                       if (!window.confirm("Publish this version? New notes will use it from now on, and it can't be edited afterward.")) return;
                       run(async () => {
-                        if (changed) await save();
-                        await api(`/api/admin/note-template-versions/${version.id}/publish`, { method: "POST" });
+                        // Published as last saved, which is everything typed:
+                        // the server refuses if another tab has saved since.
+                        const revision = await autosave.flush();
+                        await api(`/api/admin/note-template-versions/${version.id}/publish`, { method: "POST", body: JSON.stringify({ revision }) });
                         await load(version.id);
                       }, `Version ${version.versionNumber} published. It's offered on the note form now.`);
                     }}
@@ -338,7 +368,7 @@ export default function NoteTemplateBuilderPage() {
                   >
                     Publish
                   </button>
-                  {changed && <span className="text-xs text-ds-muted">Unsaved changes</span>}
+                  <AutosaveStatus autosave={autosave} />
                 </div>
                 {problems.length > 0 && (
                   <div className="text-xs text-ds-muted">

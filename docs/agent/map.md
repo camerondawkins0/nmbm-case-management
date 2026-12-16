@@ -1,6 +1,6 @@
 # Map
 
-Where things are. Current as of migration `0041`.
+Where things are. Current as of migration `0042`.
 
 ## Packages
 
@@ -88,6 +88,7 @@ except in the context of one person's record.
 | `lib/rate-limit.ts` | `fixedWindowLimiter` — per-instance, in-memory request counts for the public partner routes. A speed bump only; the real cap is in the database |
 | `lib/csv.ts` | `csvCell`, `toCsv` — RFC 4180 quoting plus the formula-injection guard. Any CSV export goes through this |
 | `lib/settings.ts` | `getSetting`, `listSettings`, `updateSetting` — admin-changeable values, declared with defaults and bounds in `@nmbm/shared` (`APP_SETTINGS`) |
+| `lib/draft-saves.ts` | `claimDraft`, `markPublished` — a builder's draft saved at the revision the page saw (row locked, so two saves at once can't both pass), published only at the revision checked; a run of one person's saves is one audit line (`DRAFT_SAVE_AUDIT_GAP_MS`) |
 
 ## API plugins
 
@@ -186,6 +187,13 @@ link's state with its replace and withdraw actions; `kiosk-handover.tsx`
 does the same for a kiosk code. `participant-form.tsx` is the form as a
 participant sees it, with its autosave, shared by the link and the kiosk.
 
+`lib/draft-autosave.ts` is the three builders' autosave (forms, intake
+forms, note templates): a save after each pause in typing, only ever to
+a draft, with the revision it was made from; other tabs' saves picked
+up when this one has nothing unsaved and a choice offered when it has;
+`components/autosave-status.tsx` says where it's got to, beside Publish.
+The server half is the API's `lib/draft-saves.ts`.
+
 `lib/use-me.ts` tells signed out, session expired and server
 unreachable apart; `lib/api.ts` handles a session ending mid-page;
 `lib/labels.ts` holds display labels shared across pages.
@@ -270,6 +278,8 @@ in order in `meta/_journal.json`:
 | `0038_dhcs_hcpcs_codes` | On `ecm_hcpcs_codes`, `program` (ECM or Community Supports), DHCS's `service` name, `unit` and `billing_note`; `event_type` only on ECM codes; one live row per code and modifiers; DHCS's 42 Community Supports codes (guidance v1.3, January 2026). Its journal `when` follows 0037 |
 | `0039_diagnosis_codes_list` | `diagnosis_codes` as a list key; such an item's label must be an ICD-10 code in capitals. Its journal `when` follows 0038 |
 | `0040_note_template_builder` | Built note templates: `note_templates.built`, `description`, and who a template is offered to (`role_ids`, `tag_ids`, `clinical_staff_only`, `goal_required`) on every kind; `note_template_versions` (one draft each) and `note_template_items`; on `notes`, `template_version_id` and `template_answers`, both or neither, only from a template, never with a clinical form. Its journal `when` follows 0039 |
+| `0041_user_permission_grants` | Extra permissions for one person on top of their roles: grant-only, with a reason and an optional last day; removal stamped, never deleted |
+| `0042_builder_autosave` | `revision`, `saved_at`, `saved_by_id` on `assessment_form_versions`, `intake_form_versions` and `note_template_versions`: a save or publish naming a revision somebody else has saved past is refused (`draft_changed`), and a published version answers `not_a_draft`. Its journal `when` follows 0041 |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds

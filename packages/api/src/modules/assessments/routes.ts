@@ -4,6 +4,7 @@ import {
   createFormSchema,
   saveAnswersSchema,
   saveQuestionsSchema,
+  publishDraftSchema,
   sendToParticipantSchema,
   startAssessmentSchema,
   voidAssessmentSchema,
@@ -89,15 +90,18 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     "/api/assessment-versions/:id/questions",
     { preHandler: authorize("assessments.manage") },
     async (request) => {
-      const { questions } = saveQuestionsSchema.parse(request.body);
-      return service.saveDraftQuestions(db, request.params.id, questions);
+      const { questions, revision } = saveQuestionsSchema.parse(request.body);
+      return service.saveDraftQuestions(db, request.params.id, questions, request.currentUser!.id, revision);
     },
   );
 
   fastify.post<{ Params: { id: string } }>(
     "/api/assessment-versions/:id/publish",
     { preHandler: authorize("assessments.manage") },
-    async (request) => service.publish(db, request.params.id, request.currentUser!.id),
+    async (request) => {
+      const { revision } = publishDraftSchema.parse(request.body ?? undefined);
+      return service.publish(db, request.params.id, request.currentUser!.id, revision);
+    },
   );
 
   fastify.get<{ Params: { id: string } }>(
