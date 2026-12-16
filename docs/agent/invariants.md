@@ -1120,6 +1120,40 @@ built; the rest wait on M23.
 - **Invoicing needs every client visible** (`participants.read.all`),
   because an invoice is everyone's lines for a contract.
 
+## Community Supports billing: a line per piece of housing work
+
+Built December 2026 at Cameron's request, on the same invoices and
+DHCS layout as ECM. Only the three housing services NMBM authorize
+(`CS_SERVICE_DHCS_NAMES`); the other Community Supports wait until NMBM
+say they provide them.
+
+- **A line hangs off the work**: a logged housing service, or a deposit
+  once it's paid (the trigger checks paid). One live line per piece of
+  work. Its day, client and rendering staff member are the work's;
+  billed work can't be voided until its billing is.
+- **The contract is the authorization's**, chosen on the authorization
+  (`billing.enroll`) and read at invoice time, so un-invoiced lines
+  follow a change. A line under an authorization with no contract is
+  `no_contract` and no invoice takes it; the preview counts them.
+- **Codes are DHCS's for the authorization's service**, never another
+  service's. Housing outreach (T1016) isn't offered: DHCS bill it only
+  before services start, and work here is logged under a started
+  authorization.
+- **Units are the server's.** 15-minute codes use the 8-minute rule
+  (a unit per full 15 minutes, one more for 8 or more left over; under
+  8 bills nothing), deliberately unlike the authorization's units-used
+  count, which rounds every visit up so it never under-counts what's
+  left. Per diem bills once a day and per month once a month, per client
+  and code, checked under a lock on the client. A deposit is one unit of
+  the amount paid (H0044 U2).
+- **The rate** is the contract's live `cs_rates` row for the code unless
+  a cost is given; a new rate retires the old. Lines keep their cost.
+- **At least one diagnosis code**, as DHCS's invoice requires.
+- **The invoice file** is ECM's columns plus DHCS's optional
+  Authorization Number (the plan's number on the authorization). An
+  invoice is one program's, and triggers keep each program's lines off
+  the other's invoices.
+
 ## Some details have their own view permission
 
 The External ID (`participants.external_id.view`) and the prior

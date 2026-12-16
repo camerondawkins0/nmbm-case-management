@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  CS_SERVICE_LABELS,
   ECM_EVENT_TYPE_LABELS,
   ECM_MODALITIES,
   ECM_MODALITY_LABELS,
@@ -20,10 +21,11 @@ import { money } from "../housing-section.js";
 import { useShowMore } from "../show-more.js";
 import type { BillingContract, EcmEncounter, NoteBilling, NoteCode, ParticipantBilling } from "./types.js";
 import { DiagnosisPicker, type DiagnosisOption } from "./diagnosis-picker.js";
+import { CS_STATE_TONE, csLineLabel } from "./cs-billing.js";
 
 // NMBM's own codes first (they're the ones chosen on purpose), then the
 // social needs codes that come with the app, each code once.
-function diagnosisOptions(own: DiagnosisOption[]): DiagnosisOption[] {
+export function diagnosisOptions(own: DiagnosisOption[]): DiagnosisOption[] {
   const seen = new Set(own.map((o) => o.code));
   return [...own, ...SDOH_DIAGNOSIS_CODES.filter(([code]) => !seen.has(code)).map(([code, name]) => ({ code, name }))];
 }
@@ -47,7 +49,7 @@ export function codeOf(e: Pick<EcmEncounter, "hcpcsCode" | "modifier">) {
 }
 
 // The common CMS places of service; anything else is typed.
-const PLACES: [string, string][] = [
+export const PLACES: [string, string][] = [
   ["12", "12 · Home"],
   ["11", "11 · Office"],
   ["02", "02 · Telehealth, not at home"],
@@ -91,6 +93,7 @@ export function BillingSection({
     if (enrolls) api<BillingContract[]>("/api/billing/contracts").then(setContracts).catch(() => setContracts([]));
   }, [enrolls]);
   const encounters = useShowMore(data?.encounters ?? []);
+  const csLines = useShowMore(data?.csLines ?? []);
 
   if (!data) return null;
 
@@ -267,6 +270,43 @@ export function BillingSection({
           </>
         )}
       </div>
+
+      {data.csLines.length > 0 && (
+        <div className="mt-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className={h3}>Billed Community Supports</h3>
+            {(() => {
+              const csOwed = data.csLines.filter((l) => l.state === "ready" || l.state === "no_contract");
+              return csOwed.length > 0 ? (
+                <span className="text-xs text-ds-muted">
+                  {csOwed.length} not yet invoiced · {money(sumOf(csOwed))}
+                </span>
+              ) : null;
+            })()}
+          </div>
+          <ul className="ds-list mt-2">
+            {csLines.shown.map((l) => (
+              <li key={l.id} className="px-3 py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className={l.state === "voided" ? "text-ds-muted line-through" : "font-medium text-ds-ink"}>
+                    <DateText value={l.serviceDate} /> · {codeOf(l)} · {money(l.chargeAmount)}
+                  </span>
+                  <Pill tone={CS_STATE_TONE[l.state]}>{csLineLabel(l)}</Pill>
+                </div>
+                <p className="mt-0.5 text-xs text-ds-muted">
+                  {CS_SERVICE_LABELS[l.csService]}
+                  {l.depositId ? " deposit" : l.minutes !== null ? `, ${l.minutes} min` : ""} · {l.renderedByName}
+                  {l.authorizationNumber && <> · authorization {l.authorizationNumber}</>}
+                  {l.contractName && <> · {l.contractName}</>}
+                  {l.voidedAt && <> · void: {l.voidReason}</>}
+                </p>
+              </li>
+            ))}
+          </ul>
+          {csLines.toggle}
+          <p className="mt-1 text-xs text-ds-muted">Billed, corrected and voided beside the work, in the Housing section.</p>
+        </div>
+      )}
     </section>
   );
 }

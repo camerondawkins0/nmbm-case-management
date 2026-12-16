@@ -25,6 +25,7 @@ import { PAYER_OPTIONS } from "../lib/labels.js";
 import { Pill } from "./flags.js";
 import { useShowMore } from "./show-more.js";
 import { DateText, Timestamp } from "./dates.js";
+import { CsContractControl, CsWorkBillingInline, useCsLines } from "./billing/cs-billing.js";
 
 // Dollars from a string, for display only: "1250.5" -> "$1,250.50".
 // Never added up here; the server sums money as numerics.
@@ -77,8 +78,17 @@ export function HousingSection({
   useEffect(load, [load]);
   // It used to stop at 15 without saying so; older work was on the export only.
   const services = useShowMore(data?.services ?? []);
+  // Community Supports billing beside the work, for whoever sees billing.
+  const cs = useCsLines(record.id, me);
 
   if (!data) return null;
+  const billed = (key: "housingServiceId" | "depositId", id: string) =>
+    cs.lines?.find((l) => l[key] === id && l.state !== "voided") ?? null;
+  const billingChanged = (message: string) => {
+    onChanged(message);
+    load();
+    cs.reload();
+  };
   const isOpen = record.episodeStatus === "open";
   const writes = can(me, "housing.write") && record.canWrite;
   const authorizes = can(me, "housing.authorizations") && record.canWrite;
@@ -236,6 +246,7 @@ export function HousingSection({
                     </button>
                   </div>
                 )}
+                <CsContractControl auth={a} me={me} canWrite={record.canWrite} onChanged={billingChanged} onError={onError} />
                 {open === `decide:${a.id}` && (
                   <DecisionForm
                     auth={a}
@@ -301,6 +312,16 @@ export function HousingSection({
                     </button>
                   )}
                 </p>
+                <CsWorkBillingInline
+                  kind="service"
+                  workId={s.id}
+                  line={billed("housingServiceId", s.id)}
+                  billable={!s.voidedAt}
+                  canWrite={record.canWrite}
+                  me={me}
+                  onChanged={billingChanged}
+                  onError={onError}
+                />
               </li>
             ))}
           </ul>
@@ -410,6 +431,18 @@ export function HousingSection({
                 setOpen={setOpen}
                 send={send}
                 voidRow={voidRow}
+                billing={
+                  <CsWorkBillingInline
+                    kind="deposit"
+                    workId={d.id}
+                    line={billed("depositId", d.id)}
+                    billable={!d.voidedAt && d.status === "paid"}
+                    canWrite={record.canWrite}
+                    me={me}
+                    onChanged={billingChanged}
+                    onError={onError}
+                  />
+                }
               />
             ))}
             {data.deposits.length === 0 && <li className="px-3 py-2 text-sm text-ds-muted">None asked for.</li>}
@@ -430,6 +463,7 @@ function DepositItem({
   setOpen,
   send,
   voidRow,
+  billing,
 }: {
   deposit: DepositRow;
   me: Me;
@@ -440,6 +474,7 @@ function DepositItem({
   setOpen: (v: string | null) => void;
   send: (url: string, body: unknown, message: string) => Promise<boolean>;
   voidRow: (url: string, what: string) => void;
+  billing: React.ReactNode;
 }) {
   const [paidDate, setPaidDate] = useState(todayInOrg);
   const [reference, setReference] = useState("");
@@ -465,6 +500,7 @@ function DepositItem({
         )}
         {d.voidedAt && ` · void: ${d.voidReason}`}
       </p>
+      {billing}
       {!d.voidedAt && (
         <div className="mt-1 flex flex-wrap items-center gap-2">
           {approves && d.status === "requested" && !mine && (

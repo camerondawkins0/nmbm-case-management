@@ -260,6 +260,13 @@ the same thing when M23 work starts.
     (Clinical Director or Billing Coordinator to start), then recorded
     paid with a check number. Is that NMBM's process, and is there a
     lifetime limit to enforce beyond each authorization's amount?
+  - *Billing (built December 2026, to confirm).* Work and paid deposits
+    are billed under each authorization's contract in DHCS's standard
+    invoice layout, with the plan's authorization number. Does ILS take
+    that layout, or only its own (M23)? What does each contract pay per
+    code? 15-minute units use the 8-minute rule per logged entry, not
+    per day's total: is that how ILS counts? Each paid deposit is its own
+    H0044 U2 line for its amount: or one line a month per authorization?
   - *Housing support plan.* Not a separate screen: build it, and the
     housing assessment, in the form builder, so it's NMBM's wording.
   - *Renewals.* Flagged 30 days before an authorization ends (a setting,

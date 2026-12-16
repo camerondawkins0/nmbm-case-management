@@ -899,6 +899,7 @@ export type CsAuthorizationRow = Voidable & {
   state: CsAuthorizationState | "void";
   plan: Payer | null;
   authorizationNumber: string | null;
+  contractId: string | null;
   requestedDate: string;
   decisionDate: string | null;
   startDate: string | null;
