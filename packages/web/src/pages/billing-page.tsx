@@ -395,7 +395,14 @@ function Setup() {
       <CsRates
         rates={setup.csRates}
         contracts={setup.contracts.filter((c) => c.active)}
-        codes={setup.codes.filter((c) => c.program === "community_supports" && c.active && Object.values(CS_SERVICE_DHCS_NAMES).includes(c.service))}
+        // A deposit bills the amount paid, so its code takes no rate.
+        codes={setup.codes.filter(
+          (c) =>
+            c.program === "community_supports" &&
+            c.active &&
+            c.service !== CS_SERVICE_DHCS_NAMES.housing_deposits &&
+            Object.values(CS_SERVICE_DHCS_NAMES).includes(c.service),
+        )}
         onSaved={saved}
         onError={failed}
       />

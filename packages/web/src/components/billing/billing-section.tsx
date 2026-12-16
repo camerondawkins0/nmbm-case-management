@@ -295,7 +295,7 @@ export function BillingSection({
                 </div>
                 <p className="mt-0.5 text-xs text-ds-muted">
                   {CS_SERVICE_LABELS[l.csService]}
-                  {l.depositId ? " deposit" : l.minutes !== null ? `, ${l.minutes} min` : ""} · {l.renderedByName}
+                  {l.depositId ? ", deposit paid" : l.minutes !== null ? `, ${l.minutes} min` : ""} · {l.renderedByName}
                   {l.authorizationNumber && <> · authorization {l.authorizationNumber}</>}
                   {l.contractName && <> · {l.contractName}</>}
                   {l.voidedAt && <> · void: {l.voidReason}</>}
