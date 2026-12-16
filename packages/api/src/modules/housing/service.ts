@@ -384,6 +384,12 @@ export async function logService(db: Db, participantId: string, input: In<typeof
 export async function voidService(db: Db, id: string, reason: string, actorId: string) {
   const row = await findService(db, id);
   if (row.voidedAt) throw conflict("Already voided");
+  // Billed work stays as billed: the plan may have been sent it. Void the
+  // billing first, which says why.
+  const billed = (await db.execute(sql`
+    SELECT count(*)::int AS n FROM cs_billing_lines WHERE housing_service_id = ${id}::uuid AND voided_at IS NULL
+  `)) as unknown as { n: number }[];
+  if (billed[0]!.n > 0) throw conflict("This is billed. Void its billing first, then this");
   const [updated] = await db.update(housingServices).set(voidFields(actorId, reason)).where(eq(housingServices.id, id)).returning();
   await writeAudit(db, { actorUserId: actorId, action: "housing.service_voided", entityType: "participant", entityId: row.participantId, detail: reason });
   return updated;

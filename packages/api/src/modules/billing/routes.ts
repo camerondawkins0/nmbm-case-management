@@ -5,6 +5,11 @@ import {
   billingContractSchema,
   billingContractUpdateSchema,
   billingProfileSchema,
+  csAuthorizationContractSchema,
+  csBillingLineUpdateSchema,
+  csDepositBillingSchema,
+  csRateSchema,
+  csServiceBillingSchema,
   ecmDisenrollSchema,
   ecmEncounterSchema,
   ecmEncounterUpdateSchema,
@@ -20,6 +25,8 @@ import { resolveScope } from "../../lib/caseload.js";
 import { assertCanSee, assertCanWrite } from "../participants/service.js";
 import * as repo from "./repository.js";
 import * as service from "./service.js";
+import * as cs from "./community-supports.js";
+import { findAuthorization, findDeposit, findService } from "../housing/service.js";
 
 // Health plan billing (CalAIM ECM), from the WSL system. Two halves that
 // answer to different people: on a record, who is enrolled and what their
@@ -38,11 +45,12 @@ export default async function billingRoutes(fastify: FastifyInstance, opts: { db
     { preHandler: authorize("billing.view") },
     async (request) => {
       await assertCanSee(db, await scope(request.currentUser!.id), request.params.id);
-      const [enrollments, encounters] = await Promise.all([
+      const [enrollments, encounters, csLines] = await Promise.all([
         repo.listEnrollments(db, request.params.id),
         repo.listEncounters(db, request.params.id),
+        cs.listLines(db, request.params.id),
       ]);
-      return { enrollments, encounters };
+      return { enrollments, encounters, csLines };
     },
   );
 
@@ -141,6 +149,103 @@ export default async function billingRoutes(fastify: FastifyInstance, opts: { db
     return note;
   }
 
+  // --- Community Supports, on a record -------------------------------------
+
+  // A logged housing service's billing, and the form's choices: the DHCS
+  // codes for its authorization's service, with what it would bill as
+  // under each.
+  fastify.get<{ Params: { id: string } }>(
+    "/api/housing-services/:id/billing",
+    { preHandler: authorize("billing.view") },
+    async (request) => {
+      const work = await findService(db, request.params.id);
+      await assertCanSee(db, await scope(request.currentUser!.id), work.participantId, "Housing service");
+      const [billing, diagnosisCodes] = await Promise.all([
+        cs.billingFor(db, { kind: "service", id: work.id }),
+        repo.diagnosisCodeList(db),
+      ]);
+      return { ...billing, diagnosisCodes };
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/housing-services/:id/billing",
+    { preHandler: authorize("billing.encounters.record") },
+    async (request, reply) => {
+      const input = csServiceBillingSchema.parse(request.body);
+      const work = await findService(db, request.params.id);
+      await assertCanWrite(db, await scope(request.currentUser!.id), work.participantId, "Housing service");
+      reply.code(201);
+      return cs.recordLine(db, { kind: "service", id: work.id }, input, request.currentUser!.id);
+    },
+  );
+
+  fastify.get<{ Params: { id: string } }>(
+    "/api/housing-deposits/:id/billing",
+    { preHandler: authorize("billing.view") },
+    async (request) => {
+      const work = await findDeposit(db, request.params.id);
+      await assertCanSee(db, await scope(request.currentUser!.id), work.participantId, "Deposit");
+      const [billing, diagnosisCodes] = await Promise.all([
+        cs.billingFor(db, { kind: "deposit", id: work.id }),
+        repo.diagnosisCodeList(db),
+      ]);
+      return { ...billing, diagnosisCodes };
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/housing-deposits/:id/billing",
+    { preHandler: authorize("billing.encounters.record") },
+    async (request, reply) => {
+      const input = csDepositBillingSchema.parse(request.body);
+      const work = await findDeposit(db, request.params.id);
+      await assertCanWrite(db, await scope(request.currentUser!.id), work.participantId, "Deposit");
+      reply.code(201);
+      return cs.recordLine(db, { kind: "deposit", id: work.id }, input, request.currentUser!.id);
+    },
+  );
+
+  async function writableLine(userId: string, id: string) {
+    const line = await cs.findLine(db, id);
+    if (!line) throw notFound("Billing not found");
+    await assertCanWrite(db, await scope(userId), line.participantId, "Billing");
+    return line;
+  }
+
+  fastify.patch<{ Params: { id: string } }>(
+    "/api/cs-billing-lines/:id",
+    { preHandler: authorize("billing.encounters.record") },
+    async (request) => {
+      const input = csBillingLineUpdateSchema.parse(request.body);
+      await writableLine(request.currentUser!.id, request.params.id);
+      return cs.updateLine(db, request.params.id, input, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/cs-billing-lines/:id/void",
+    { preHandler: authorize("billing.encounters.void") },
+    async (request) => {
+      const { reason } = voidReasonSchema.parse(request.body);
+      await writableLine(request.currentUser!.id, request.params.id);
+      return cs.voidLine(db, request.params.id, reason, request.currentUser!.id);
+    },
+  );
+
+  // Which contract an authorization's work bills under: the Community
+  // Supports counterpart of enrolling a client in ECM under one.
+  fastify.put<{ Params: { id: string } }>(
+    "/api/cs-authorizations/:id/contract",
+    { preHandler: authorize("billing.enroll") },
+    async (request) => {
+      const { contractId } = csAuthorizationContractSchema.parse(request.body);
+      const auth = await findAuthorization(db, request.params.id);
+      await assertCanWrite(db, await scope(request.currentUser!.id), auth.participantId, "Authorization");
+      return cs.setAuthorizationContract(db, auth.id, contractId, request.currentUser!.id);
+    },
+  );
+
   // --- The Billing page --------------------------------------------------
 
   // The contracts, by name: offered when enrolling and invoicing. Names
@@ -190,23 +295,38 @@ export default async function billingRoutes(fastify: FastifyInstance, opts: { db
     { preHandler: authorize("billing.invoice") },
     async (request, reply) => {
       await assertSeesEveryone(request.currentUser!.id);
-      const { csv, invoiceNumber } = await service.invoiceFile(db, request.params.id, request.currentUser!.id);
+      const { csv, invoiceNumber, program } = await service.invoiceFile(db, request.params.id, request.currentUser!.id);
       reply
         .header("content-type", "text/csv; charset=utf-8")
-        .header("content-disposition", `attachment; filename="ecm-invoice-${invoiceNumber}.csv"`);
+        .header("content-disposition", `attachment; filename="${program === "ecm" ? "ecm" : "community-supports"}-invoice-${invoiceNumber}.csv"`);
       return csv;
     },
   );
 
   fastify.get("/api/billing/setup", { preHandler: authorize("billing.configure") }, async () => {
-    const [profile, contracts, codes, staff] = await Promise.all([
+    const [profile, contracts, codes, staff, csRates] = await Promise.all([
       repo.findProfile(db),
       repo.listContracts(db),
       repo.listCodes(db),
       repo.listStaffNpis(db),
+      cs.listRates(db),
     ]);
-    return { profile, contracts, codes, staff };
+    return { profile, contracts, codes, staff, csRates };
   });
+
+  // A contract's rate for a Community Supports code. Setting one retires
+  // the rate before it.
+  fastify.post("/api/billing/cs-rates", { preHandler: authorize("billing.configure") }, async (request, reply) => {
+    const input = csRateSchema.parse(request.body);
+    reply.code(201);
+    return cs.setRate(db, input, request.currentUser!.id);
+  });
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/billing/cs-rates/:id/retire",
+    { preHandler: authorize("billing.configure") },
+    async (request) => cs.retireRate(db, request.params.id, request.currentUser!.id),
+  );
 
   fastify.put("/api/billing/profile", { preHandler: authorize("billing.configure") }, async (request) =>
     service.saveProfile(db, billingProfileSchema.parse(request.body), request.currentUser!.id),
