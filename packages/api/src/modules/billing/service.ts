@@ -1,5 +1,5 @@
 import type { Db } from "@nmbm/db";
-import { billingProfile, ecmEncounters, ecmEnrollments, ecmInvoices, fundingSources, notes, users } from "@nmbm/db";
+import { billingProfile, csBillingLines, ecmEncounters, ecmEnrollments, ecmInvoices, fundingSources, notes, users } from "@nmbm/db";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   addDays,
@@ -9,6 +9,7 @@ import {
   ECM_EVENT_TYPE_LABELS,
   ECM_MODALITY_LABELS,
   ECM_STAFF_TYPE_LABELS,
+  HCPCS_PROGRAM_LABELS,
   PAYER_LABELS,
   type BillingContractInput,
   type BillingProfileInput,
@@ -25,6 +26,7 @@ import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { toCsv } from "../../lib/csv.js";
 import * as repo from "./repository.js";
+import * as cs from "./community-supports.js";
 
 // Health plan billing (CalAIM ECM), from the WSL system's ecm-billing
 // module. What the server decides rather than accepts, because a client
@@ -412,15 +414,26 @@ export async function voidEncounter(db: Db, id: string, reason: string, actorId:
 
 // What an invoice for this contract and period would take, and what it
 // would leave out because the note isn't approved yet.
+// ECM waits on note approval; Community Supports work has no approval of
+// its own, but can't be invoiced until its authorization names a contract.
 export async function previewInvoice(db: Db, input: Omit<EcmInvoiceInput, "invoiceDate">) {
   const contract = await repo.findContract(db, input.contractId);
   if (!contract) throw notFound("Contract not found");
-  const ready = await repo.invoiceable(db, input.contractId, input.periodStart, input.periodEnd, false);
+  const ready = await invoiceableFor(db, input, false);
+  const ecm = input.program === "ecm";
   return {
+    program: input.program,
     encounterCount: ready.length,
     totalAmount: sumMoney(ready.map((r) => r.chargeAmount)),
-    awaitingNoteApproval: await repo.waitingInPeriod(db, input.contractId, input.periodStart, input.periodEnd),
+    awaitingNoteApproval: ecm ? await repo.waitingInPeriod(db, input.contractId, input.periodStart, input.periodEnd) : 0,
+    withoutContract: ecm ? 0 : await cs.withoutContractInPeriod(db, input.periodStart, input.periodEnd),
   };
+}
+
+function invoiceableFor(db: Db, input: Pick<EcmInvoiceInput, "program" | "contractId" | "periodStart" | "periodEnd">, lock: boolean) {
+  return input.program === "ecm"
+    ? repo.invoiceable(db, input.contractId, input.periodStart, input.periodEnd, lock)
+    : cs.invoiceable(db, input.contractId, input.periodStart, input.periodEnd, lock);
 }
 
 // The DHCS invoice's minimum data elements, in the order the spec lists
@@ -473,6 +486,17 @@ function invoiceLine(
   };
 }
 
+// A Community Supports line adds DHCS's optional Authorization Number
+// (field 40), the plan's own number for what it approved. ECM's file is
+// left exactly as it was.
+function csInvoiceLine(
+  profile: NonNullable<Awaited<ReturnType<typeof repo.findProfile>>>,
+  invoice: { invoiceNumber: string; invoiceDate: string },
+  r: Record<string, string | boolean | null>,
+) {
+  return { ...invoiceLine(profile, invoice, r), "Authorization number": r.authorization_number ?? "" };
+}
+
 export const INVOICE_COLUMNS = Object.keys(
   invoiceLine(
     { npi: "", tin: "", legalName: "", phone: "", address: "", city: "", state: "", zip: "" } as never,
@@ -498,10 +522,12 @@ export async function generateInvoice(db: Db, input: EcmInvoiceInput, actorId: s
     // Invoice numbers run in order with no gaps from collisions: whoever
     // invoices second waits here for the first.
     await t.execute(sql`select pg_advisory_xact_lock(hashtext('ecm_invoice_number'))`);
-    const ready = await repo.invoiceable(t, input.contractId, input.periodStart, input.periodEnd, true);
+    const ready = await invoiceableFor(t, input, true);
     if (ready.length === 0) {
       throw unprocessable(
-        `Nothing on ${contract.name} is ready to invoice between ${input.periodStart} and ${input.periodEnd}. Billing goes on an invoice once its note is approved.`,
+        input.program === "ecm"
+          ? `Nothing on ${contract.name} is ready to invoice between ${input.periodStart} and ${input.periodEnd}. Billing goes on an invoice once its note is approved.`
+          : `No Community Supports work on ${contract.name} is ready to invoice between ${input.periodStart} and ${input.periodEnd}. Work goes on an invoice once it's billed and its authorization is under this contract.`,
       );
     }
     const [{ current }] = (await t.execute(sql`
@@ -514,6 +540,7 @@ export async function generateInvoice(db: Db, input: EcmInvoiceInput, actorId: s
       .insert(ecmInvoices)
       .values({
         contractId: input.contractId,
+        program: input.program,
         periodStart: input.periodStart,
         periodEnd: input.periodEnd,
         invoiceNumber,
@@ -524,20 +551,25 @@ export async function generateInvoice(db: Db, input: EcmInvoiceInput, actorId: s
         generatedById: actorId,
       })
       .returning();
-    await t
-      .update(ecmEncounters)
-      .set({ invoiceId: invoice!.id })
-      .where(inArray(ecmEncounters.id, ready.map((r) => r.id)));
-    const rows = await repo.invoiceRows(t, invoice!.id);
+    const ids = ready.map((r) => r.id);
+    let fileCsv: string;
     // Through lib/csv.ts (hard rule 10): names and addresses came from people.
-    const fileCsv = toCsv(rows.map((r) => invoiceLine(profile, { invoiceNumber, invoiceDate }, r)));
+    if (input.program === "ecm") {
+      await t.update(ecmEncounters).set({ invoiceId: invoice!.id }).where(inArray(ecmEncounters.id, ids));
+      const rows = await repo.invoiceRows(t, invoice!.id);
+      fileCsv = toCsv(rows.map((r) => invoiceLine(profile, { invoiceNumber, invoiceDate }, r)));
+    } else {
+      await t.update(csBillingLines).set({ invoiceId: invoice!.id }).where(inArray(csBillingLines.id, ids));
+      const rows = await cs.invoiceRows(t, invoice!.id);
+      fileCsv = toCsv(rows.map((r) => csInvoiceLine(profile, { invoiceNumber, invoiceDate }, r)));
+    }
     await t.update(ecmInvoices).set({ fileCsv }).where(eq(ecmInvoices.id, invoice!.id));
     await writeAudit(t, {
       actorUserId: actorId,
       action: "billing.invoice_generated",
       entityType: "ecm_invoice",
       entityId: invoice!.id,
-      detail: `Invoice ${invoiceNumber}, ${contract.name}, ${input.periodStart} to ${input.periodEnd}: ${ready.length} encounters, ${totalAmount}`,
+      detail: `Invoice ${invoiceNumber}, ${HCPCS_PROGRAM_LABELS[input.program]}, ${contract.name}, ${input.periodStart} to ${input.periodEnd}: ${ready.length} ${input.program === "ecm" ? "encounters" : "lines"}, ${totalAmount}`,
     });
     return { ...invoice!, fileCsv: undefined };
   });
@@ -562,6 +594,7 @@ export async function setInvoiceStatus(db: Db, id: string, status: EcmInvoiceSta
     if (!row) throw conflict("A voided invoice can't be brought back. Raise a new one.");
     if (status === "voided") {
       await t.update(ecmEncounters).set({ invoiceId: null }).where(eq(ecmEncounters.invoiceId, id));
+      await t.update(csBillingLines).set({ invoiceId: null }).where(eq(csBillingLines.invoiceId, id));
     }
     await writeAudit(t, {
       actorUserId: actorId,
@@ -586,5 +619,5 @@ export async function invoiceFile(db: Db, id: string, actorId: string) {
     entityId: id,
     detail: `Invoice ${invoice.invoiceNumber}`,
   });
-  return { csv: invoice.fileCsv, invoiceNumber: invoice.invoiceNumber };
+  return { csv: invoice.fileCsv, invoiceNumber: invoice.invoiceNumber, program: invoice.program };
 }

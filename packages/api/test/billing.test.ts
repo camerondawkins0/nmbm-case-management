@@ -370,7 +370,7 @@ describe("invoices", () => {
 
     const period = { contractId: contract, periodStart: isoDaysAgo(30), periodEnd: isoDaysAgo(0) };
     const preview = await billing.post("/api/billing/invoices/preview", period);
-    expect(preview.body).toEqual({ encounterCount: 1, totalAmount: "200.00", awaitingNoteApproval: 1 });
+    expect(preview.body).toEqual({ program: "ecm", withoutContract: 0, encounterCount: 1, totalAmount: "200.00", awaitingNoteApproval: 1 });
 
     const made = await billing.post("/api/billing/invoices", period);
     expect(made.status, JSON.stringify(made.body)).toBe(201);

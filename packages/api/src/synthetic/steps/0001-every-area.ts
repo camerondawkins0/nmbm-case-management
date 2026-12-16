@@ -663,10 +663,10 @@ export async function run(db: Db): Promise<string> {
     for (const back of [2, 1]) {
       const periodStart = monthStart(back);
       const periodEnd = addDays(monthStart(back - 1), -1);
-      const preview = await billing.previewInvoice(db, { contractId: contract.id, periodStart, periodEnd });
+      const preview = await billing.previewInvoice(db, { program: "ecm", contractId: contract.id, periodStart, periodEnd });
       if (preview.encounterCount === 0) continue;
       const invoiceDate = addDays(periodEnd, 5) < today ? addDays(periodEnd, 5) : today;
-      const invoice = await billing.generateInvoice(db, { contractId: contract.id, periodStart, periodEnd, invoiceDate }, billingCoordinator);
+      const invoice = await billing.generateInvoice(db, { program: "ecm", contractId: contract.id, periodStart, periodEnd, invoiceDate }, billingCoordinator);
       if (back === 2) await billing.setInvoiceStatus(db, invoice.id, "paid", billingCoordinator);
       const daysBack = (Date.parse(today) - Date.parse(invoiceDate)) / 86_400_000;
       await db

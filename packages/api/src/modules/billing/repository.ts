@@ -290,7 +290,7 @@ export async function listInvoices(db: Db) {
     SELECT i.id, i.contract_id AS "contractId", f.name AS "contractName",
            to_char(i.period_start, 'YYYY-MM-DD') AS "periodStart", to_char(i.period_end, 'YYYY-MM-DD') AS "periodEnd",
            i.invoice_number AS "invoiceNumber", to_char(i.invoice_date, 'YYYY-MM-DD') AS "invoiceDate",
-           i.status, i.total_amount::text AS "totalAmount", i.encounter_count AS "encounterCount",
+           i.program, i.status, i.total_amount::text AS "totalAmount", i.encounter_count AS "encounterCount",
            (SELECT u.display_name FROM users u WHERE u.id = i.generated_by_id) AS "generatedByName",
            i.generated_at AS "generatedAt", i.status_changed_at AS "statusChangedAt"
     FROM ecm_invoices i JOIN funding_sources f ON f.id = i.contract_id

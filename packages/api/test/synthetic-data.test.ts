@@ -90,10 +90,10 @@ describe("never production", () => {
 
 describe("applied like migrations", () => {
   it("applies each step once, and records it", async () => {
-    expect(first.map((s) => s.name)).toEqual(["0001_every_area"]);
+    expect(first.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing"]);
     expect(second).toEqual([]);
     expect(await count(sql`SELECT count(*)::int AS n FROM participants`)).toBe(12 + 24);
-    expect(await count(sql`SELECT count(*)::int AS n FROM synthetic_data.applied`)).toBe(1);
+    expect(await count(sql`SELECT count(*)::int AS n FROM synthetic_data.applied`)).toBe(2);
   });
 
   it("leaves nothing behind from a step that fails partway", async () => {
@@ -144,7 +144,9 @@ describe("0001 on a database an older demo seed built", () => {
 
   it("adds the staff, lists and templates it needs, and applies", async () => {
     const applied = await applySyntheticData(sparseDb);
-    expect(applied.map((s) => s.name)).toEqual(["0001_every_area"]);
+    // 0002 bills housing work, and this database has none: it still
+    // applies, with only the contract and its rates.
+    expect(applied.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing"]);
     const n = async (q: string) => ((await sparseDb.execute(sql.raw(`SELECT count(*)::int AS n FROM ${q}`))) as unknown as { n: number }[])[0]!.n;
     expect(await n(`participants`)).toBe(1 + 24);
     expect(await n(`users WHERE email = 'b.ward@nmbm.example.org'`)).toBe(1);
@@ -153,6 +155,16 @@ describe("0001 on a database an older demo seed built", () => {
     expect(await n(`config_list_items WHERE list_key = 'client_tags'`)).toBe(3);
     expect(await n(`housing_stays WHERE exit_date IS NOT NULL`)).toBe(2);
     expect(await n(`ecm_invoices`)).toBeGreaterThan(0);
+  });
+});
+
+describe("0002: Community Supports billing", () => {
+  it("puts the housing authorizations under a contract, bills their work and deposits, and invoices before this month", async () => {
+    expect(await count(sql`SELECT count(*)::int AS n FROM cs_authorizations WHERE status = 'approved' AND voided_at IS NULL AND contract_id IS NULL`)).toBe(0);
+    expect(await count(sql`SELECT count(*)::int AS n FROM cs_rates WHERE retired_at IS NULL`)).toBe(6);
+    expect(await count(sql`SELECT count(*)::int AS n FROM cs_billing_lines WHERE housing_service_id IS NOT NULL`)).toBeGreaterThan(0);
+    expect(await count(sql`SELECT count(*)::int AS n FROM cs_billing_lines WHERE deposit_id IS NOT NULL`)).toBeGreaterThan(0);
+    expect(await count(sql`SELECT count(*)::int AS n FROM ecm_invoices WHERE program = 'community_supports' AND file_csv LIKE '%Authorization number%'`)).toBe(1);
   });
 });
 

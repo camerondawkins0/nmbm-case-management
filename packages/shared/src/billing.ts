@@ -43,9 +43,9 @@ export const ECM_EVENT_TYPE_LABELS: Record<EcmEventType, string> = {
   team_conference: "Team conference",
 };
 
-// DHCS's coding guidance covers ECM and each Community Support. Only ECM
-// codes are worked out for a billed note; the Community Supports ones are
-// kept so the table matches DHCS's and is ready when those are billed.
+// DHCS's coding guidance covers ECM and each Community Support. ECM codes
+// are worked out for a billed note; Community Supports codes are chosen
+// for logged housing work and paid deposits (community-supports-billing.ts).
 export const HCPCS_PROGRAMS = ["ecm", "community_supports"] as const;
 export type HcpcsProgram = (typeof HCPCS_PROGRAMS)[number];
 export const HCPCS_PROGRAM_LABELS: Record<HcpcsProgram, string> = {
@@ -249,6 +249,8 @@ export const voidReasonSchema = z.object({ reason: z.string().trim().min(1).max(
 
 export const ecmInvoiceSchema = z
   .object({
+    // ECM encounters, or Community Supports work: one program an invoice.
+    program: z.enum(HCPCS_PROGRAMS).default("ecm"),
     contractId: z.string().uuid(),
     periodStart: day,
     periodEnd: day,
@@ -280,3 +282,5 @@ export function sumMoney(values: string[]): string {
   }, 0n);
   return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
 }
+
+export * from "./community-supports-billing.js";
