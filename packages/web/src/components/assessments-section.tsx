@@ -32,6 +32,7 @@ export function AssessmentsSection({
 }) {
   const navigate = useNavigate();
   const writable = can(me, "assessments.write");
+  const clinicalStaff = can(me, "notes.clinical_staff");
   const [rows, setRows] = useState<ParticipantAssessment[] | null>(null);
   const [forms, setForms] = useState<AssessmentFormSummary[]>([]);
   const [starting, setStarting] = useState(false);
@@ -57,12 +58,14 @@ export function AssessmentsSection({
     if (!starting) return;
     api<AssessmentFormSummary[]>("/api/assessment-forms")
       .then((all) => {
-        const usable = all.filter((f) => f.active && f.currentVersionId);
+        // A clinical form is only clinical staff's to start; the server
+        // refuses anyone else.
+        const usable = all.filter((f) => f.active && f.currentVersionId && (clinicalStaff || !f.clinical));
         setForms(usable);
         setFormId((current) => current || usable[0]?.id || "");
       })
       .catch((e) => onError(e instanceof ApiError ? e.message : "Could not load forms"));
-  }, [starting, onError]);
+  }, [starting, onError, clinicalStaff]);
 
   async function start() {
     setBusy(true);
@@ -128,12 +131,18 @@ export function AssessmentsSection({
         {(rows ?? []).map((a) => (
           <li key={a.id} className="ds-row">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Link
-                to={`/assessments/${a.id}`}
-                className={`font-medium underline-offset-2 hover:underline ${a.status === "voided" ? "text-ds-muted line-through" : "text-ds-ink"}`}
-              >
-                {a.formName}
-              </Link>
+              {a.restricted ? (
+                <span className={`font-medium ${a.status === "voided" ? "text-ds-muted line-through" : "text-ds-ink"}`}>
+                  {a.formName}
+                </span>
+              ) : (
+                <Link
+                  to={`/assessments/${a.id}`}
+                  className={`font-medium underline-offset-2 hover:underline ${a.status === "voided" ? "text-ds-muted line-through" : "text-ds-ink"}`}
+                >
+                  {a.formName}
+                </Link>
+              )}
               <Pill tone={a.status === "completed" ? "ok" : a.status === "voided" ? "alert" : "warn"}>
                 {a.status === "in_progress" ? "in progress" : a.status}
               </Pill>
@@ -149,6 +158,9 @@ export function AssessmentsSection({
                 </>
               )}
             </p>
+            {a.restricted && (
+              <p className="mt-1 text-xs text-ds-muted">Clinical form: the answers are for clinical staff only.</p>
+            )}
             {a.voidReason && <p className="mt-1 text-xs text-state-alert">Voided: {a.voidReason}</p>}
             {a.link && a.status === "in_progress" && (
               <LinkStatus
@@ -163,7 +175,7 @@ export function AssessmentsSection({
                 onError={onError}
               />
             )}
-            {a.mode === "self" && a.status === "in_progress" && (
+            {a.mode === "self" && a.status === "in_progress" && !a.restricted && (
               <KioskStatusLine
                 path={`/api/assessments/${a.id}`}
                 kiosk={a.kiosk}
@@ -197,8 +209,8 @@ export function AssessmentsSection({
         <div className="nmbm-card nmbm-card--dense mt-3">
           {forms.length === 0 ? (
             <p className="text-sm text-ds-muted">
-              No forms have been published yet. The Clinical Director or Program Manager sets them
-              up under Forms.
+              No forms you can start have been published yet. The Clinical Director or Program
+              Manager sets them up under Forms; clinical forms are for clinical staff only.
             </p>
           ) : (
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -211,7 +223,7 @@ export function AssessmentsSection({
                 >
                   {forms.map((f) => (
                     <option key={f.id} value={f.id}>
-                      {f.name}
+                      {f.clinical ? `${f.name} (clinical)` : f.name}
                     </option>
                   ))}
                 </select>

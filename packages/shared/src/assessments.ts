@@ -217,7 +217,12 @@ export const saveQuestionsSchema = z.object({
 export const createFormSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().trim().max(2000).nullish(),
+  // Only clinical staff read, fill in, send or void what's filled in on
+  // a clinical form (migration 0045).
+  clinical: z.boolean().optional(),
 });
+
+export const setFormClinicalSchema = z.object({ clinical: z.boolean() });
 
 export const startAssessmentSchema = z.object({
   formId: z.string().uuid(),
