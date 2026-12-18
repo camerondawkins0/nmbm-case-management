@@ -5,6 +5,20 @@ import type { AdminUser, StaffInvite } from "../../lib/types.js";
 import { Pill } from "../../components/flags.js";
 import { StaffInvites, type RoleChoice as Role } from "./staff-invites.js";
 import { StaffExtras } from "./staff-extras.js";
+import { STALE_ACCOUNT_DAYS, todayInOrg } from "@nmbm/shared";
+import { formatDay } from "../../components/dates.js";
+
+// Whole days since a sign-in, in NMBM's own day.
+function daysSince(at: string) {
+  return Math.round((Date.parse(`${todayInOrg()}T00:00:00Z`) - Date.parse(`${formatDay(at)}T00:00:00Z`)) / 86_400_000);
+}
+
+// Access review: an active account nobody has used in a while is one to
+// ask about. Somebody who left may still hold access nobody meant them
+// to keep; deactivating ends it at once.
+function isStale(user: AdminUser) {
+  return user.active && user.lastSignedInAt !== null && daysSince(user.lastSignedInAt) >= STALE_ACCOUNT_DAYS;
+}
 
 // M31: "Dayna and myself until we get an IT." Until this screen, the
 // only way to give someone a role was to run a seed script against the
@@ -53,7 +67,8 @@ export default function AdminUsersPage() {
         Accounts are created the first time someone signs in with Google. Roles decide what
         they can see and do. Add someone before then to have their roles ready when they arrive.
         When one person needs something their role doesn't give, without giving it to everyone in
-        the role, add it as an extra permission on their card.
+        the role, add it as an extra permission on their card. An active account nobody has signed in
+        to for {STALE_ACCOUNT_DAYS} days is marked, so you can check whether that person still needs it.
       </p>
 
       {error && (
@@ -73,8 +88,14 @@ export default function AdminUsersPage() {
               <div>
                 <span className="font-medium text-ds-ink">{user.displayName}</span>
                 <span className="ml-2 text-sm text-ds-muted">{user.email}</span>
+                <span className="block text-xs text-ds-muted">
+                  {user.lastSignedInAt ? `Last signed in ${formatDay(user.lastSignedInAt)}` : "Has never signed in"}
+                </span>
               </div>
               <span className="flex flex-wrap gap-1.5">
+                {isStale(user) && (
+                  <Pill tone="warn">Not signed in for {daysSince(user.lastSignedInAt!)} days</Pill>
+                )}
                 {user.extras.some((e) => e.state === "current") && (
                   <Pill tone="warn">
                     {user.extras.filter((e) => e.state === "current").length} extra{" "}

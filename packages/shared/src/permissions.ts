@@ -105,6 +105,10 @@ export const PERMISSIONS = [
   "reports.export",
   "reports.identified",
   "reports.share",
+  // Quality assurance (contract: "quality assurance and compliance
+  // monitoring"). One screen of where each case manager's clients stand
+  // against NMBM's own deadlines. Read-only, and scoped like the caseload.
+  "compliance.view",
   // Health plan billing (CalAIM ECM, from the WSL system). Seeing what a
   // client is enrolled under and what was billed, adding the billing
   // detail to a note, withdrawing it, enrolling a client under a plan
@@ -137,6 +141,7 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   clinical_director: [
     "records.export",
+    "compliance.view",
     "incoming_referrals.manage",
     "assessments.write",
     "assessments.manage",
@@ -263,6 +268,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reports.export",
     "reports.identified",
     "reports.share",
+    "compliance.view",
     "billing.view",
     "billing.enroll",
     "feedback.submit",
@@ -288,6 +294,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "follow_ups.record",
     "reports.run",
     "reports.export",
+    "compliance.view",
     "feedback.submit",
   ],
   system_administrator: [
@@ -361,6 +368,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "reports.export": { group: "Reports", label: "Download reports", description: "Download a report as a spreadsheet. Logged." },
   "reports.identified": { group: "Reports", label: "Names in reports", description: "Include names, dates of birth, Medi-Cal CINs, external IDs, contact details and typed reasons in a report. Logged." },
   "reports.share": { group: "Reports", label: "Share reports", description: "Make a saved report available to everyone who builds reports." },
+  "compliance.view": { group: "Reports", label: "See compliance", description: "See the compliance page: overdue care plans and reviews, missed contact, consents that have run out or are about to, notes waiting too long for review and referrals with no outcome, by case manager. Only for the clients they can see." },
   "feedback.submit": { group: "Administration", label: "Report issues", description: "Send feedback or report a problem." },
   "feedback.manage": { group: "Administration", label: "Triage feedback", description: "Work the feedback queue." },
 };

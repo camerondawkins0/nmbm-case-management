@@ -1249,3 +1249,34 @@ offering retires it). A template's form is fixed when it's made.
   nothing rather than a guess. The permission grants nothing, so it is a
   restriction for the giving rule.
 
+## Compliance is derived, scoped and never stored (contract: QA and compliance monitoring)
+
+- **`compliance.view`** — Clinical Director, Program Manager and QA to
+  start. A front-line worker's own lists already show their clients'
+  clocks; this page is for the people watching everyone's.
+- **Scoped like everything else**: it starts from
+  `listVisibleParticipants`, so a holder with a caseload-only read sees
+  only their caseload, and the per-case-manager counts cover only those
+  clients. Holding `compliance.view` never widens what can be seen.
+- **Derived at read time** from the same rules the dashboard and the
+  record use (`lib/rules.ts` for care plans and the no-contact ladder,
+  `listAwaitingOutcome` for referrals), plus two of its own in
+  `@nmbm/shared`'s `compliance.ts`: a general services consent that is
+  missing, has run out, or runs out within `CONSENT_EXPIRY_WARNING_DAYS`
+  (30); a note `pending_review` for `NOTE_REVIEW_LATE_DAYS` (7) Pacific
+  days or more. Nothing is written, so a fix on the record clears the
+  finding at once.
+- Case managers with no findings still get a row, so a clean caseload
+  is visible as clean rather than missing.
+
+## The access review reads sign-ins from the audit log
+
+- `GET /api/admin/users` returns `lastSignedInAt`, the newest
+  `auth.signed_in` line for that person, or null if they never signed
+  in. Nothing new is stored; the audit line already exists for every
+  sign-in.
+- The staff page flags an active account with no sign-in for
+  `STALE_ACCOUNT_DAYS` (60) days. It only flags: deactivating stays a
+  person's decision, and is still refused while the worker holds open
+  assignments.
+

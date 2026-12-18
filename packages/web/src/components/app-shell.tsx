@@ -74,6 +74,7 @@ function sections(me: Me): NavSection[] {
       links: [
         ...only(can(me, "care_plans.approve"), { to: "/care-plans/review", label: "Care plans", icon: "carePlans" }),
         ...only(can(me, "notes.approve"), { to: "/notes/review", label: "Notes", icon: "notes" }),
+        ...only(can(me, "compliance.view"), { to: "/compliance", label: "Compliance", icon: "compliance" }),
       ],
     },
     {

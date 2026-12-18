@@ -20,6 +20,7 @@ import AuditPage from "./pages/admin/audit-page.js";
 import FollowUpsPage from "./pages/follow-ups-page.js";
 import HousingPage from "./pages/housing-page.js";
 import ReportsPage from "./pages/reports-page.js";
+import CompliancePage from "./pages/compliance-page.js";
 import BillingPage from "./pages/billing-page.js";
 import FormsPage from "./pages/admin/forms-page.js";
 import IntakeFormsPage from "./pages/admin/intake-forms-page.js";
@@ -144,6 +145,7 @@ function StaffApp() {
         <Route path="/follow-ups" element={<FollowUpsPage me={me} />} />
         <Route path="/housing" element={<HousingPage me={me} />} />
         <Route path="/reports" element={<ReportsPage me={me} />} />
+        <Route path="/compliance" element={<CompliancePage />} />
         <Route path="/billing" element={<BillingPage me={me} />} />
         <Route path="/admin/forms" element={<FormsPage />} />
         <Route path="/admin/forms/:id" element={<FormBuilderPage />} />

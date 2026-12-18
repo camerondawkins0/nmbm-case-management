@@ -188,6 +188,8 @@ export type AdminUser = {
   displayName: string;
   active: boolean;
   deactivatedAt: string | null;
+  // From the audit log's sign-in lines; null if they never have.
+  lastSignedInAt: string | null;
   roles: { code: string; label: string }[];
   // What their roles give, so an extra is only offered where it adds something.
   rolePermissions: Permission[];
