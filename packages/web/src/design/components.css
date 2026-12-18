@@ -727,6 +727,18 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 .ds-note-page__facts { display: grid; gap: var(--space-3); margin: 0; font-size: 0.875rem; }
 .ds-note-page__facts dt { font-size: 0.75rem; color: var(--ink-muted); }
 .ds-note-page__facts dd { margin: 2px 0 0; color: var(--ink); }
+/* Questions and answers read back from a note. The label column is one
+   fixed width everywhere, not as wide as each section's longest label, so
+   every answer in a note (and in every note) starts at the same place; a
+   label longer than the column wraps inside it. On a phone the label sits
+   above its answer. */
+.ds-answers { display: grid; gap: 2px var(--space-4); margin: 0; font-size: 0.875rem; }
+.ds-answers dt { color: var(--ink-muted); overflow-wrap: anywhere; }
+.ds-answers dd { margin: 0 0 var(--space-1); min-width: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 640px), print {
+  .ds-answers { grid-template-columns: 10rem minmax(0, 1fr); row-gap: var(--space-1); }
+  .ds-answers dd { margin-bottom: 0; }
+}
 @media print {
   .ds-note-page { display: block; }
   .ds-note-page__actions { display: none; }

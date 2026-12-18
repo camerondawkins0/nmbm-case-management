@@ -304,11 +304,11 @@ export const riskFlagged = (c: ClinicalNoteContent) => c.dangerTo.some((d) => d 
 
 function Lines({ lines }: { lines: { label: string; value: string }[] }) {
   return (
-    <dl className="grid gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[max-content_1fr]">
+    <dl className="ds-answers">
       {lines.map((l) => (
         <div key={l.label} className="contents">
-          <dt className="text-ds-muted">{l.label}</dt>
-          <dd className="whitespace-pre-wrap text-ds-ink">{l.value}</dd>
+          <dt>{l.label}</dt>
+          <dd>{l.value}</dd>
         </div>
       ))}
     </dl>
