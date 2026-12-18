@@ -314,7 +314,9 @@ export default function RecordExportPage() {
               {a.completedAt && <> {day(a.completedAt)}</>}
               {a.voidReason && ` — voided: ${a.voidReason}`}
             </p>
-            {a.answers.length === 0 ? (
+            {a.restricted ? (
+              <p className="text-sm text-ds-muted">Clinical form: its answers are for clinical staff only.</p>
+            ) : a.answers.length === 0 ? (
               <p className="text-sm text-ds-muted">No answers.</p>
             ) : (
               <dl className="mt-1 text-sm">

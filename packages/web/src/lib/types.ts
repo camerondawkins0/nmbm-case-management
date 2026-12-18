@@ -667,6 +667,9 @@ export type RecordExport = {
     startedAt: string;
     completedAt: string | null;
     voidReason: string | null;
+    clinical: boolean;
+    // A clinical form exported by someone who isn't clinical staff.
+    restricted: boolean;
     answers: { section: string | null; question: string; answer: string | null }[];
   }[];
   followUpCalls: {
@@ -796,6 +799,8 @@ export type AssessmentFormSummary = {
   name: string;
   description: string | null;
   active: boolean;
+  // Only clinical staff open or work on what's filled in on it (0045).
+  clinical: boolean;
   currentVersionId: string | null;
   currentVersionNumber: number | null;
   draftVersionId: string | null;
@@ -806,6 +811,8 @@ export type AssessmentFormDetail = {
   name: string;
   description: string | null;
   active: boolean;
+  // Forms only; intake forms have no such mark.
+  clinical?: boolean;
   versions: {
     id: string;
     versionNumber: number;
@@ -848,6 +855,10 @@ export type FormVersion = DraftSaveFields & {
 export type ParticipantAssessment = {
   id: string;
   formName: string;
+  clinical: boolean;
+  // A clinical form, for somebody who isn't clinical staff: that it was
+  // done and when, with no void reason, link or kiosk.
+  restricted: boolean;
   versionNumber: number;
   mode: AssessmentMode;
   status: AssessmentStatus;

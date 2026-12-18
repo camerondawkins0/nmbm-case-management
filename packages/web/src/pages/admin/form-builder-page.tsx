@@ -15,7 +15,8 @@ import {
 } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
 import { QUESTION_TYPE_LABELS } from "../../lib/labels.js";
-import type { AssessmentFormDetail, FormQuestion, FormVersion } from "../../lib/types.js";
+import type { AssessmentFormDetail, FormQuestion, FormVersion, Me } from "../../lib/types.js";
+import { can } from "../../lib/use-me.js";
 import { Pill } from "../../components/flags.js";
 import { QuestionField } from "../../components/question-field.js";
 import { AutosaveStatus } from "../../components/autosave-status.js";
@@ -67,8 +68,9 @@ function describeRule(c: ShowIfCondition, questions: FormQuestion[]) {
   return `Shown when ${name} ${verb} ${values}`;
 }
 
-export default function FormBuilderPage() {
+export default function FormBuilderPage({ me }: { me: Me }) {
   const { id } = useParams();
+  const clinicalStaff = can(me, "notes.clinical_staff");
   const [form, setForm] = useState<AssessmentFormDetail | null>(null);
   const [version, setVersion] = useState<FormVersion | null>(null);
   const [questions, setQuestions] = useState<FormQuestion[]>([]);
@@ -209,6 +211,7 @@ export default function FormBuilderPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!form.active && <Pill tone="alert">retired</Pill>}
+          {form.clinical && <Pill tone="muted">clinical</Pill>}
           <select
             aria-label="Version"
             value={version.id}
@@ -548,6 +551,42 @@ export default function FormBuilderPage() {
           )}
 
           <div className="mt-8 border-t border-ds-border pt-4">
+            <p className="text-sm font-medium text-ds-ink">
+              {form.clinical ? "Clinical form" : "Not a clinical form"}
+            </p>
+            <p className="mt-1 text-xs text-ds-muted">
+              {form.clinical
+                ? "Only clinical staff can fill it in, send it to a participant, or open what's filled in. Everyone else who can see the record sees that it was done, and when, but not the answers."
+                : "Anyone who can see a client's record can open what's filled in on it."}
+            </p>
+            {form.clinical && !clinicalStaff ? (
+              <p className="mt-2 text-xs text-ds-muted">
+                Only clinical staff can take the clinical mark off, because doing so opens every answer already given.
+              </p>
+            ) : (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  const message = form.clinical
+                    ? "Take the clinical mark off this form? Everything already filled in on it, on every version, becomes readable by anyone who can see the client's record."
+                    : "Mark this form clinical? From now on only clinical staff can fill it in, send it, or open what's filled in on it, including everything already filled in. Other staff will see only that it was done.";
+                  if (!window.confirm(message)) return;
+                  run(async () => {
+                    await api(`/api/assessment-forms/${form.id}/clinical`, {
+                      method: "PUT",
+                      body: JSON.stringify({ clinical: !form.clinical }),
+                    });
+                    await load(version.id);
+                  }, form.clinical ? "The clinical mark is off." : "Marked clinical. Only clinical staff can open its answers now.");
+                }}
+                className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm mt-2"
+              >
+                {form.clinical ? "Take off the clinical mark" : "Mark as a clinical form"}
+              </button>
+            )}
+          </div>
+
+          <div className="mt-6 border-t border-ds-border pt-4">
             <button
               disabled={busy}
               onClick={() =>
