@@ -43,17 +43,21 @@ jobs:
   # Contract: identify vulnerabilities in what the app runs on. npm's
   # advisory list for the packages that ship (not the build tools).
   # Report-only while the findings listed in docs/KNOWN_ISSUES.md are
-  # open; once they're fixed, remove continue-on-error so a new one
-  # stops the build.
+  # open; see the step below.
   audit:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm audit --omit=dev --audit-level=high
+      # Reported, not blocking: the findings are known and listed with
+      # their fixes in docs/KNOWN_ISSUES.md. A job-level continue-on-error
+      # still shows a red check on every pull request, so the step warns
+      # instead. Make it blocking (drop the "|| echo") once they're fixed.
+      - run: |
+          npm audit --omit=dev --audit-level=high \
+            || echo "::warning title=npm audit::High or critical advisories in shipped libraries. See docs/KNOWN_ISSUES.md."
 
   # The production image, built but not pushed — so a change that breaks
   # the Dockerfile is caught on the push that made it, not at deploy.
