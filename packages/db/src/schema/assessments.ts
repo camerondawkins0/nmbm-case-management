@@ -17,6 +17,10 @@ export const assessmentForms = pgTable("assessment_forms", {
   name: text("name").notNull(),
   description: text("description"),
   active: boolean("active").notNull().default(true),
+  // Migration 0045: only clinical staff (notes.clinical_staff) read,
+  // fill in, send or void what's filled in on a clinical form. On the
+  // form, not a version, so marking it covers every earlier answer too.
+  clinical: boolean("clinical").notNull().default(false),
   createdById: uuid("created_by_id").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

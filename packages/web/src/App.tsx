@@ -148,7 +148,7 @@ function StaffApp() {
         <Route path="/compliance" element={<CompliancePage />} />
         <Route path="/billing" element={<BillingPage me={me} />} />
         <Route path="/admin/forms" element={<FormsPage />} />
-        <Route path="/admin/forms/:id" element={<FormBuilderPage />} />
+        <Route path="/admin/forms/:id" element={<FormBuilderPage me={me} />} />
         <Route path="/admin/intake" element={<IntakeFormsPage />} />
         <Route path="/admin/intake/:id" element={<IntakeBuilderPage />} />
         <Route path="/admin/note-templates/new" element={<NewNoteTemplatePage />} />

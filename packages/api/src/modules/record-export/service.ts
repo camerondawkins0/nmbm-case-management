@@ -40,12 +40,13 @@ import * as tagService from "../client-tags/service.js";
 
 const approver = alias(users, "approver");
 
-async function assessmentsWithAnswers(db: Db, participantId: string) {
+async function assessmentsWithAnswers(db: Db, participantId: string, clinical: boolean) {
   const rows = await db
     .select({
       id: assessments.id,
       versionId: assessments.versionId,
       formName: assessmentForms.name,
+      clinical: assessmentForms.clinical,
       versionNumber: assessmentFormVersions.versionNumber,
       mode: assessments.mode,
       status: assessments.status,
@@ -71,6 +72,9 @@ async function assessmentsWithAnswers(db: Db, participantId: string) {
   // was given against, as words rather than stored option values — a
   // reader outside NMBM has no way to decode "o_3f2a".
   return rows.map(({ answers, versionId, ...a }) => {
+    // A clinical form exported by someone who isn't clinical staff: that
+    // it was done, and when, as on the record, and nothing written on it.
+    if (a.clinical && !clinical) return { ...a, voidReason: null, restricted: true, answers: [] };
     const own = questions.filter((q) => q.versionId === versionId);
     const visible = visibleQuestionIds(own, answers);
     return {
@@ -78,6 +82,7 @@ async function assessmentsWithAnswers(db: Db, participantId: string) {
       answers: own
         .filter((q) => visible.has(q.stableId) && isAnswered(answers[q.stableId]))
         .map((q) => ({ section: q.section, question: q.prompt, answer: answerText(q, answers[q.stableId]) })),
+      restricted: false,
     };
   });
 }
@@ -91,6 +96,7 @@ export async function buildExport(
   purpose: { purpose: RecordExportPurpose; note?: string | null },
   actorId: string,
   hidden: RestrictedDetailField[] = [],
+  clinical = false,
 ) {
   const [person] = await db.select().from(participants).where(eq(participants.id, participantId));
   if (!person) throw notFound("Participant not found");
@@ -112,7 +118,7 @@ export async function buildExport(
     referralService.listForParticipant(db, participantId),
     incomingReferralService.listForParticipant(db, participantId),
     programService.listEnrollmentsForParticipant(db, participantId),
-    assessmentsWithAnswers(db, participantId),
+    assessmentsWithAnswers(db, participantId, clinical),
     documentService.listForParticipant(db, participantId),
   ]);
 
@@ -244,6 +250,9 @@ export async function buildExport(
       "The files of uploaded documents. They are listed here; each is opened from the record, and every opening is logged.",
       "The audit log of who viewed or changed the record.",
       ...hidden.map((k) => `${PARTICIPANT_DETAIL_LABELS[k]}, which the person who exported this may not see.`),
+      ...(assessmentRows.some((a) => a.restricted)
+        ? ["The answers on clinical forms, which only clinical staff may see. Each one is listed, with when it was done."]
+        : []),
     ],
   };
 }

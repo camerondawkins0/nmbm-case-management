@@ -12,6 +12,7 @@ export default function FormsPage() {
   const [forms, setForms] = useState<AssessmentFormSummary[] | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [clinical, setClinical] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +28,7 @@ export default function FormsPage() {
     try {
       const form = await api<{ id: string }>("/api/assessment-forms", {
         method: "POST",
-        body: JSON.stringify({ name, description: description || null }),
+        body: JSON.stringify({ name, description: description || null, clinical }),
       });
       navigate(`/admin/forms/${form.id}`);
     } catch (e) {
@@ -82,6 +83,16 @@ export default function FormsPage() {
               className="nmbm-control"
             />
           </label>
+          <label className="mt-3 flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={clinical} onChange={(e) => setClinical(e.target.checked)} className="mt-0.5" />
+            <span>
+              Clinical form
+              <span className="block text-xs text-ds-muted">
+                Only clinical staff can fill it in, send it to a participant, or open what's filled in. Everyone
+                else who can see the record sees that it was done, and when, but not the answers.
+              </span>
+            </span>
+          </label>
           <div className="mt-3 flex gap-2">
             <button
               disabled={!name.trim()}
@@ -115,6 +126,7 @@ export default function FormsPage() {
               </Link>
               <div className="flex gap-2">
                 {!f.active && <Pill tone="alert">retired</Pill>}
+                {f.clinical && <Pill tone="muted">clinical</Pill>}
                 {f.currentVersionNumber ? (
                   <Pill tone="ok">v{f.currentVersionNumber} live</Pill>
                 ) : (

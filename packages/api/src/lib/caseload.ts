@@ -18,6 +18,9 @@ export type CallerScope = {
   // The record's restricted details this person may not see (External
   // ID, prior authorization number): left out of whatever they're sent.
   hiddenDetails: RestrictedDetailField[];
+  // Clinical staff (notes.clinical_staff): the only people who read,
+  // fill in, send or void what's on a form marked clinical.
+  clinical: boolean;
 };
 
 export async function resolveScope(db: Db, userId: string): Promise<CallerScope> {
@@ -28,6 +31,7 @@ export async function resolveScope(db: Db, userId: string): Promise<CallerScope>
     canReadAll,
     canReadClosed: canReadAll || permissions.has("participants.read.closed"),
     hiddenDetails: hiddenDetailFields(permissions),
+    clinical: permissions.has("notes.clinical_staff"),
   };
 }
 

@@ -6,6 +6,7 @@ import {
   saveQuestionsSchema,
   publishDraftSchema,
   sendToParticipantSchema,
+  setFormClinicalSchema,
   startAssessmentSchema,
   voidAssessmentSchema,
 } from "@nmbm/shared";
@@ -30,6 +31,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
   async function assertVisible(userId: string, participantId: string, what = "Participant") {
     const caller = await resolveScope(db, userId);
     if (!(await canSeeParticipant(db, caller, participantId))) throw notFound(`${what} not found`);
+    return caller;
   }
 
   // Starting, answering, completing, voiding or sending a form is a
@@ -38,6 +40,22 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
   async function assertWritable(userId: string, participantId: string, what = "Participant") {
     const caller = await resolveScope(db, userId);
     if (!(await canWriteParticipant(db, caller, participantId))) throw notFound(`${what} not found`);
+    return caller;
+  }
+
+  // A clinical form's answers, and any work on one, are clinical staff's
+  // only. Checked after the caseload, so an id out of reach still reads
+  // as not found, exactly like one that doesn't exist.
+  async function writableAssessment(userId: string, id: string) {
+    const row = await service.find(db, id);
+    const caller = await assertWritable(userId, row.participantId, "Assessment");
+    service.assertClinicalAllowed(row, caller);
+    return row;
+  }
+
+  async function writableForm(userId: string, participantId: string, formId: string) {
+    const caller = await assertWritable(userId, participantId);
+    service.assertClinicalAllowed(await service.findForm(db, formId), caller);
   }
 
   fastify.get(
@@ -80,6 +98,16 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     },
   );
 
+  fastify.put<{ Params: { id: string } }>(
+    "/api/assessment-forms/:id/clinical",
+    { preHandler: authorize("assessments.manage") },
+    async (request) => {
+      const { clinical } = setFormClinicalSchema.parse(request.body);
+      const caller = await resolveScope(db, request.currentUser!.id);
+      return service.setFormClinical(db, request.params.id, clinical, caller);
+    },
+  );
+
   fastify.get<{ Params: { id: string } }>(
     "/api/assessment-versions/:id",
     { preHandler: authorizeAny([...FORM_READERS]) },
@@ -108,12 +136,20 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     "/api/participants/:id/assessments",
     { preHandler: authorizeAny([...RECORD_READERS]) },
     async (request) => {
-      await assertVisible(request.currentUser!.id, request.params.id);
+      const caller = await assertVisible(request.currentUser!.id, request.params.id);
       const rows = await service.listForParticipant(db, request.params.id);
       const own = rows.filter((r) => r.mode === "self").map((r) => r.id);
       const states = await links.linkStates(db, own);
       const kiosks = await kiosk.kioskStates(db, own);
-      return rows.map((r) => ({ ...r, link: states.get(r.id) ?? null, kiosk: kiosks.get(r.id) ?? null }));
+      return rows.map((r) => {
+        // Someone who isn't clinical staff sees that a clinical form was
+        // done and when, and nothing written on it: a void's reason can
+        // say as much as an answer, and the link and kiosk are theirs
+        // to manage only if the form is.
+        const restricted = r.clinical && !caller.clinical;
+        if (restricted) return { ...r, voidReason: null, restricted, link: null, kiosk: null };
+        return { ...r, restricted, link: states.get(r.id) ?? null, kiosk: kiosks.get(r.id) ?? null };
+      });
     },
   );
 
@@ -122,7 +158,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     { preHandler: authorize("assessments.write") },
     async (request, reply) => {
       const input = startAssessmentSchema.parse(request.body);
-      await assertWritable(request.currentUser!.id, request.params.id);
+      await writableForm(request.currentUser!.id, request.params.id, input.formId);
       reply.code(201);
       return service.start(db, request.params.id, input, request.currentUser!.id);
     },
@@ -133,7 +169,8 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     { preHandler: authorizeAny([...RECORD_READERS]) },
     async (request) => {
       const row = await service.find(db, request.params.id);
-      await assertVisible(request.currentUser!.id, row.participantId, "Assessment");
+      const caller = await assertVisible(request.currentUser!.id, row.participantId, "Assessment");
+      service.assertClinicalAllowed(row, caller);
       const detail = await service.get(db, request.params.id);
       const own = row.mode === "self" ? [row.id] : [];
       const states = await links.linkStates(db, own);
@@ -147,8 +184,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     { preHandler: authorize("assessments.write") },
     async (request) => {
       const { answers } = saveAnswersSchema.parse(request.body);
-      const row = await service.find(db, request.params.id);
-      await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
+      await writableAssessment(request.currentUser!.id, request.params.id);
       return service.saveAnswers(db, request.params.id, answers, request.currentUser!.id);
     },
   );
@@ -157,8 +193,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     "/api/assessments/:id/complete",
     { preHandler: authorize("assessments.write") },
     async (request) => {
-      const row = await service.find(db, request.params.id);
-      await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
+      await writableAssessment(request.currentUser!.id, request.params.id);
       return service.complete(db, request.params.id, request.currentUser!.id);
     },
   );
@@ -168,8 +203,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     { preHandler: authorize("assessments.write") },
     async (request) => {
       const { reason } = voidAssessmentSchema.parse(request.body);
-      const row = await service.find(db, request.params.id);
-      await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
+      await writableAssessment(request.currentUser!.id, request.params.id);
       return service.voidAssessment(db, request.params.id, reason, request.currentUser!.id);
     },
   );
@@ -182,7 +216,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     { preHandler: authorize("assessments.write") },
     async (request, reply) => {
       const { formId } = sendToParticipantSchema.parse(request.body);
-      await assertWritable(request.currentUser!.id, request.params.id);
+      await writableForm(request.currentUser!.id, request.params.id, formId);
       reply.code(201);
       return links.sendToParticipant(db, request.params.id, formId, request.currentUser!.id);
     },
@@ -192,8 +226,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     "/api/assessments/:id/link",
     { preHandler: authorize("assessments.write") },
     async (request, reply) => {
-      const row = await service.find(db, request.params.id);
-      await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
+      await writableAssessment(request.currentUser!.id, request.params.id);
       reply.code(201);
       return links.reissue(db, request.params.id, request.currentUser!.id);
     },
@@ -206,7 +239,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     { preHandler: authorize("assessments.write") },
     async (request, reply) => {
       const { formId } = sendToParticipantSchema.parse(request.body);
-      await assertWritable(request.currentUser!.id, request.params.id);
+      await writableForm(request.currentUser!.id, request.params.id, formId);
       reply.code(201);
       return kiosk.startOnKiosk(db, request.params.id, formId, request.currentUser!.id);
     },
@@ -216,8 +249,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     "/api/assessments/:id/kiosk",
     { preHandler: authorize("assessments.write") },
     async (request, reply) => {
-      const row = await service.find(db, request.params.id);
-      await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
+      await writableAssessment(request.currentUser!.id, request.params.id);
       reply.code(201);
       return kiosk.reissue(db, request.params.id, request.currentUser!.id);
     },
@@ -227,8 +259,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     "/api/assessments/:id/kiosk/end",
     { preHandler: authorize("assessments.write") },
     async (request) => {
-      const row = await service.find(db, request.params.id);
-      await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
+      await writableAssessment(request.currentUser!.id, request.params.id);
       return kiosk.end(db, request.params.id, request.currentUser!.id);
     },
   );
@@ -237,8 +268,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     "/api/assessments/:id/link/revoke",
     { preHandler: authorize("assessments.write") },
     async (request) => {
-      const row = await service.find(db, request.params.id);
-      await assertWritable(request.currentUser!.id, row.participantId, "Assessment");
+      await writableAssessment(request.currentUser!.id, request.params.id);
       return links.revoke(db, request.params.id, request.currentUser!.id);
     },
   );
