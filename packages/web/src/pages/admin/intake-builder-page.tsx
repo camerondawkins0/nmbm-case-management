@@ -10,7 +10,7 @@ import {
   INTAKE_CORE_FIELD_INFO,
   PAYERS,
   PAYER_LABELS,
-  QUESTION_TYPES,
+  isGridType,
   YES_NO_OPTIONS,
   intakePublishProblems,
   saveIntakeItemsSchema,
@@ -22,7 +22,8 @@ import {
   type ShowIfCondition,
 } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
-import { QUESTION_TYPE_LABELS } from "../../lib/labels.js";
+import { QUESTION_TYPE_LABELS, QUESTION_TYPE_ORDER } from "../../lib/labels.js";
+import { ChoiceEditor, choicesSummary, startingChoices } from "../../components/choice-editor.js";
 import type { IntakeFormDetail, IntakeItem, IntakeVersion } from "../../lib/types.js";
 import { Breadcrumbs } from "../../components/breadcrumbs.js";
 import { PageLoading } from "../../components/page-loading.js";
@@ -37,7 +38,6 @@ import {
 } from "../../components/intake-form-fields.js";
 
 const inputClass = "nmbm-control";
-const newValue = () => crypto.randomUUID().slice(0, 8);
 
 const KIND_LABELS: Record<IntakeItemKind, string> = {
   section: "Section",
@@ -493,7 +493,7 @@ function ItemSummary({ item, targets }: { item: IntakeItem; targets: Target[] })
       {item.kind === "question" && item.questionType && (
         <p className="text-xs text-ds-muted">
           {QUESTION_TYPE_LABELS[item.questionType]}
-          {item.options.length > 0 && `: ${item.options.map((o) => o.label).join(" / ")}`}
+          {item.options.length > 0 && `: ${choicesSummary({ ...item, type: item.questionType })}`}
         </p>
       )}
       {item.kind === "consent" && item.consentType && (
@@ -568,20 +568,11 @@ function ItemEditor({
             value={item.questionType ?? "short_text"}
             onChange={(e) => {
               const type = e.target.value as QuestionType;
-              onChange({
-                questionType: type,
-                options:
-                  CHOICE_TYPES.has(type) && item.options.length === 0
-                    ? [
-                        { value: newValue(), label: "" },
-                        { value: newValue(), label: "" },
-                      ]
-                    : item.options,
-              });
+              onChange({ questionType: type, ...startingChoices(type, item) });
             }}
             className={inputClass}
           >
-            {QUESTION_TYPES.map((t) => (
+            {QUESTION_TYPE_ORDER.map((t) => (
               <option key={t} value={t}>
                 {QUESTION_TYPE_LABELS[t]}
               </option>
@@ -652,34 +643,8 @@ function ItemEditor({
         </label>
       )}
 
-      {item.kind === "question" && item.questionType && CHOICE_TYPES.has(item.questionType) && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm">Options</span>
-          {item.options.map((o, j) => (
-            <div key={o.value} className="flex gap-2">
-              <input
-                value={o.label}
-                aria-label={`Option ${j + 1}`}
-                onChange={(e) =>
-                  onChange({ options: item.options.map((x, k) => (k === j ? { ...x, label: e.target.value } : x)) })
-                }
-                className={`${inputClass} flex-1`}
-              />
-              <button
-                onClick={() => onChange({ options: item.options.filter((_, k) => k !== j) })}
-                className="nmbm-btn nmbm-btn--danger nmbm-btn--sm"
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-          <button
-            onClick={() => onChange({ options: [...item.options, { value: newValue(), label: "" }] })}
-            className="self-start text-xs text-ds-muted underline underline-offset-2"
-          >
-            Add an option
-          </button>
-        </div>
+      {item.kind === "question" && (
+        <ChoiceEditor type={item.questionType} options={item.options} subquestions={item.subquestions} onChange={onChange} />
       )}
 
       {(item.kind === "question" || item.kind === "document" || item.kind === "consent") && (
@@ -689,7 +654,9 @@ function ItemEditor({
             ? "Required for admission (must be agreed to)"
             : item.kind === "document"
               ? "Required (when shown): a file must be chosen"
-              : "Required (when shown)"}
+              : isGridType(item.questionType)
+                ? "Required (when shown): every question in the grid answered"
+                : "Required (when shown)"}
         </label>
       )}
 

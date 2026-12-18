@@ -14,10 +14,43 @@ export const QUESTION_TYPES = [
   "yes_no",
   "date",
   "number",
+  // Migration 0046. Appended, as Postgres adds enum values at the end.
+  "dropdown",
+  "rating_scale",
+  "rating_grid",
+  "checkbox_grid",
 ] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
-export const CHOICE_TYPES: ReadonlySet<QuestionType> = new Set(["single_choice", "multi_choice"]);
+// Answered with one of the question's options (several, for multiple
+// choice). A dropdown and a rating scale are one choice laid out
+// differently: stored, checked and followed by rules exactly as one.
+export const CHOICE_TYPES: ReadonlySet<string> = new Set<QuestionType>([
+  "single_choice",
+  "multi_choice",
+  "dropdown",
+  "rating_scale",
+]);
+
+// The ones answered with exactly one of the options.
+export const SINGLE_CHOICE_TYPES: ReadonlySet<string> = new Set<QuestionType>([
+  "single_choice",
+  "dropdown",
+  "rating_scale",
+]);
+
+// A grid asks several questions at once (its `subquestions`), each
+// answered from the same options: a rating scale grid takes one option
+// per question, laid out with the questions down the left and the
+// scale across the top; a checkbox grid takes any number, laid out with
+// the questions across the top and the choices down the left. The
+// answer is an object keyed by subquestion value. Which way round it
+// is drawn is only layout: the stored shape is the same for both.
+export const GRID_TYPES: ReadonlySet<string> = new Set<QuestionType>(["rating_grid", "checkbox_grid"]);
+
+export function isGridType(type: string | null | undefined): boolean {
+  return !!type && GRID_TYPES.has(type);
+}
 
 export const FORM_VERSION_STATUSES = ["draft", "published"] as const;
 export type FormVersionStatus = (typeof FORM_VERSION_STATUSES)[number];
@@ -85,16 +118,33 @@ export const showIfSchema = z
   .strict();
 export type ShowIf = z.infer<typeof showIfSchema>;
 
+// A grid's answer: for each of its questions answered, the option
+// chosen (rating scale grid) or the options ticked (checkbox grid).
+export const GRID_MAX_SUBQUESTIONS = 50;
+export const gridAnswerSchema = z
+  .record(z.string().max(100), z.union([z.string().max(100), z.array(z.string().max(100)).max(50)]))
+  .refine((v) => Object.keys(v).length <= GRID_MAX_SUBQUESTIONS, { message: "A grid has too many rows" });
+export type GridAnswer = z.infer<typeof gridAnswerSchema>;
+
 // What an answer can be: text (also dates, and the chosen option's value
 // for single choice and yes/no), a list of option values for multiple
-// choice, or a number.
+// choice, a number, or a grid's answers by row.
 export const answerValueSchema = z.union([
   z.string().max(5000),
   z.array(z.string().max(100)).max(50),
   z.number().finite(),
+  gridAnswerSchema,
 ]);
 export type AnswerValue = z.infer<typeof answerValueSchema>;
 export type Answers = Record<string, AnswerValue>;
+
+export function isGridAnswer(value: unknown): value is GridAnswer {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function gridEntryAnswered(v: string | string[] | undefined) {
+  return typeof v === "string" ? v !== "" : Array.isArray(v) && v.length > 0;
+}
 
 export type BranchQuestion = { stableId: string; sortOrder: number; showIf?: unknown };
 
@@ -108,7 +158,22 @@ export function isAnswered(value: AnswerValue | undefined): value is AnswerValue
   if (value === undefined) return false;
   if (typeof value === "string") return value.trim() !== "";
   if (Array.isArray(value)) return value.length > 0;
+  // A grid with any row answered has been answered; whether every row
+  // has is requiredAnswered's question.
+  if (isGridAnswer(value)) return Object.values(value).some(gridEntryAnswered);
   return true;
+}
+
+// What "required" asks of an answer. For a grid, every one of its
+// questions: a rating grid with one row left blank hasn't been filled in.
+export function requiredAnswered(
+  q: { type: string | null | undefined; subquestions?: QuestionOption[] },
+  value: AnswerValue | undefined,
+): boolean {
+  if (!isAnswered(value)) return false;
+  if (!isGridType(q.type)) return true;
+  if (!isGridAnswer(value)) return false;
+  return (q.subquestions ?? []).every((s) => gridEntryAnswered(value[s.value]));
 }
 
 function conditionHolds(c: ShowIfCondition, answer: AnswerValue | undefined): boolean {
@@ -118,6 +183,9 @@ function conditionHolds(c: ShowIfCondition, answer: AnswerValue | undefined): bo
   // An unanswered question satisfies nothing — not even "is not Yes".
   // Somebody who skipped "do you have children?" hasn't said No.
   if (!has) return false;
+  // A grid's answer is many answers. Publishing lets a rule ask only
+  // whether one was given, so nothing past here applies to it.
+  if (isGridAnswer(answer)) return false;
 
   const matches = (target: string | number) =>
     Array.isArray(answer) ? answer.includes(String(target)) : String(answer) === String(target);
@@ -197,6 +265,8 @@ export const formQuestionSchema = z.object({
   section: z.string().trim().max(200).nullish(),
   required: z.boolean().default(false),
   options: z.array(questionOptionSchema).max(50).default([]),
+  // A grid's own questions (migration 0046); empty for anything else.
+  subquestions: z.array(questionOptionSchema).max(GRID_MAX_SUBQUESTIONS).optional(),
   showIf: showIfSchema.nullish(),
 });
 export type FormQuestionInput = z.infer<typeof formQuestionSchema>;
@@ -234,6 +304,37 @@ export const voidAssessmentSchema = z.object({ reason: z.string().trim().min(1).
 
 export type PublishProblem = { stableId: string | null; message: string };
 
+// What a question's options have to be before it can go live, whichever
+// builder it's in. Said without the question's name, which each builder
+// puts in front its own way.
+export function choiceSetupProblems(q: {
+  type: string | null | undefined;
+  options: QuestionOption[];
+  subquestions?: QuestionOption[];
+}): string[] {
+  const out: string[] = [];
+  const grid = isGridType(q.type);
+  if (!grid && !CHOICE_TYPES.has(q.type ?? "")) return out;
+  const unique = (list: QuestionOption[]) => new Set(list.map((o) => o.value)).size === list.length;
+  if (q.options.length < 2) out.push(grid ? "needs at least two choices" : "needs at least two options");
+  if (!unique(q.options)) out.push("has two options with the same value");
+  if (q.options.some((o) => !o.label.trim())) out.push("has an option with no words");
+  if (grid) {
+    const subs = q.subquestions ?? [];
+    if (subs.length === 0) out.push("needs at least one question in the grid");
+    if (!unique(subs)) out.push("has two grid questions with the same value");
+    if (subs.some((o) => !o.label.trim())) out.push("has a grid question with no words");
+  }
+  return out;
+}
+
+// A rule can follow a grid only as a whole: answered or not. "Is
+// Agree" can't say which of its rows it means.
+export function gridRuleProblem(targetType: string | null | undefined, op: ShowIfOperator): string | null {
+  if (!isGridType(targetType) || op === "answered" || op === "not_answered") return null;
+  return "can only check whether a grid was answered, not what it says";
+}
+
 // What has to hold before a version goes live. Checked at publish, not
 // on every save: a draft gets written out of order, and refusing a
 // follow-up before the question it hangs off exists would make the
@@ -246,17 +347,13 @@ export function publishProblems(questions: (FormQuestionInput & { sortOrder: num
 
   for (const q of ordered) {
     const label = `"${q.prompt.slice(0, 60)}"`;
-    if (CHOICE_TYPES.has(q.type)) {
-      if (q.options.length < 2) problems.push({ stableId: q.stableId, message: `${label} needs at least two options` });
-      const values = q.options.map((o) => o.value);
-      if (new Set(values).size !== values.length) {
-        problems.push({ stableId: q.stableId, message: `${label} has two options with the same value` });
-      }
-    }
+    for (const message of choiceSetupProblems(q)) problems.push({ stableId: q.stableId, message: `${label} ${message}` });
     for (const c of q.showIf?.conditions ?? []) {
       const target = earlier.get(c.questionId);
       if (c.questionId === q.stableId) {
         problems.push({ stableId: q.stableId, message: `${label} can't depend on its own answer` });
+      } else if (target && gridRuleProblem(target.type, c.op)) {
+        problems.push({ stableId: q.stableId, message: `${label} ${gridRuleProblem(target.type, c.op)}` });
       } else if (!target) {
         // A forward reference is a cycle or a question with no answer
         // yet; either way the form would behave differently depending on
@@ -289,11 +386,30 @@ export function publishProblems(questions: (FormQuestionInput & { sortOrder: num
 // Checks one answer against its question. Returns why it doesn't fit,
 // or null.
 export function answerProblem(
-  q: { type: QuestionType; options: QuestionOption[] },
+  q: { type: QuestionType; options: QuestionOption[]; subquestions?: QuestionOption[] },
   value: AnswerValue,
 ): string | null {
   const values = new Set((q.type === "yes_no" ? YES_NO_OPTIONS : q.options).map((o) => o.value));
   switch (q.type) {
+    case "rating_grid":
+    case "checkbox_grid": {
+      if (!isGridAnswer(value)) return "expects an answer for each row";
+      const rows = new Set((q.subquestions ?? []).map((s) => s.value));
+      for (const [row, picked] of Object.entries(value)) {
+        if (!rows.has(row)) return "answers a row the grid doesn't have";
+        if (q.type === "rating_grid") {
+          if (typeof picked !== "string" || !values.has(picked)) return "has a row answered with something that isn't one of the choices";
+        } else if (
+          !Array.isArray(picked) ||
+          picked.length === 0 ||
+          !picked.every((v) => values.has(v)) ||
+          new Set(picked).size !== picked.length
+        ) {
+          return "has a column ticked with something that isn't one of the choices";
+        }
+      }
+      return null;
+    }
     case "short_text":
     case "long_text":
       return typeof value === "string" ? null : "expects text";
@@ -305,6 +421,8 @@ export function answerProblem(
       return typeof value === "number" ? null : "expects a number";
     case "yes_no":
     case "single_choice":
+    case "dropdown":
+    case "rating_scale":
       return typeof value === "string" && values.has(value) ? null : "isn't one of the options";
     case "multi_choice":
       return Array.isArray(value) && value.every((v) => values.has(v)) && new Set(value).size === value.length
@@ -380,13 +498,32 @@ export type KioskState = (typeof KIOSK_STATES)[number];
 // Shared so the screen, the print view and the record export can't
 // describe the same answer differently.
 export function answerText(
-  q: { type: QuestionType; options: QuestionOption[] },
+  q: { type: QuestionType; options: QuestionOption[]; subquestions?: QuestionOption[] },
   value: AnswerValue | undefined,
 ): string | null {
   if (value === undefined) return null;
+  if (isGridAnswer(value)) return gridAnswerText(q, value);
   const options = q.type === "yes_no" ? YES_NO_OPTIONS : q.options;
   const label = (v: string) => options.find((o) => o.value === v)?.label ?? v;
   if (Array.isArray(value)) return value.map(label).join(", ");
-  if (q.type === "yes_no" || q.type === "single_choice") return label(String(value));
+  if (q.type === "yes_no" || SINGLE_CHOICE_TYPES.has(q.type)) return label(String(value));
   return String(value);
+}
+
+// A grid in words, one row to a line, in the grid's own order:
+// "Sleep: Agree". Rows left blank are left out. Lines rather than one
+// run-on string, because a ten-row grid read as a sentence is
+// unreadable; every place that shows an answer keeps its line breaks.
+export function gridAnswerText(
+  q: { options: QuestionOption[]; subquestions?: QuestionOption[] },
+  value: GridAnswer,
+): string {
+  const label = (v: string) => q.options.find((o) => o.value === v)?.label ?? v;
+  const lines: string[] = [];
+  for (const row of q.subquestions ?? []) {
+    const picked = value[row.value];
+    if (!gridEntryAnswered(picked)) continue;
+    lines.push(`${row.label}: ${(Array.isArray(picked) ? picked : [picked!]).map(label).join(", ")}`);
+  }
+  return lines.join("\n");
 }

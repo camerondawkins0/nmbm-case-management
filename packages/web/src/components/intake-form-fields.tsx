@@ -76,6 +76,7 @@ export function asQuestion(item: IntakeItem): FormQuestion {
     section: null,
     required: item.required,
     options: item.options,
+    subquestions: item.subquestions,
     showIf: item.showIf,
   };
 }

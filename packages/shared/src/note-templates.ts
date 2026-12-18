@@ -1,10 +1,17 @@
 import { z } from "zod";
 import {
-  CHOICE_TYPES,
+  GRID_MAX_SUBQUESTIONS,
   QUESTION_TYPES,
   YES_NO_OPTIONS,
   answerProblem,
+  choiceSetupProblems,
+  gridAnswerText,
+  gridAnswerSchema,
+  gridRuleProblem,
   isAnswered,
+  isGridAnswer,
+  isGridType,
+  requiredAnswered,
   questionOptionSchema,
   ruleHolds,
   showIfSchema,
@@ -64,6 +71,10 @@ export const NOTE_FIELD_TYPE_LABELS: Record<NoteFieldType, string> = {
   yes_no: "Yes / no",
   date: "Date",
   number: "Number",
+  dropdown: "Dropdown",
+  rating_scale: "Rating scale",
+  rating_grid: "Rating scale grid",
+  checkbox_grid: "Checkbox grid",
   time: "Time of day",
 };
 
@@ -77,6 +88,7 @@ export const noteAnswerValueSchema = z.union([
   z.string().max(NOTE_ANSWER_MAX_CHARS, `Keep each answer under ${NOTE_ANSWER_MAX_CHARS.toLocaleString("en-US")} characters`),
   z.array(z.string().max(100)).max(50),
   z.number().finite(),
+  gridAnswerSchema,
 ]);
 export const noteAnswersSchema = z.record(z.string().uuid(), noteAnswerValueSchema);
 
@@ -128,6 +140,8 @@ export const noteTemplateItemSchema = z.object({
   placeholder: z.string().trim().max(500).nullish(),
   required: z.boolean().default(false),
   options: z.array(questionOptionSchema).max(50).default([]),
+  // A grid question's own questions (migration 0046).
+  subquestions: z.array(questionOptionSchema).max(GRID_MAX_SUBQUESTIONS).optional(),
   showIf: showIfSchema.nullish(),
   // What a question starts with on a new note, which the worker can
   // change: "Phone" for a contact method, a usual duration.
@@ -138,24 +152,31 @@ export type NoteTemplateItem = NoteTemplateItemInput & { sortOrder: number };
 
 export const saveNoteTemplateItemsSchema = z.object({ items: z.array(noteTemplateItemSchema).max(200), revision: draftRevisionSchema });
 
-function answerShape(item: Pick<NoteTemplateItemInput, "kind" | "questionType" | "options">): {
+type ItemShape = Pick<NoteTemplateItemInput, "kind" | "questionType" | "options"> & { subquestions?: QuestionOption[] };
+
+function answerShape(item: ItemShape): {
   type: NoteFieldType;
   options: QuestionOption[];
+  subquestions: QuestionOption[];
 } | null {
   if (item.kind !== "question" || !item.questionType) return null;
-  return { type: item.questionType, options: item.questionType === "yes_no" ? YES_NO_OPTIONS : item.options };
+  return {
+    type: item.questionType,
+    options: item.questionType === "yes_no" ? YES_NO_OPTIONS : item.options,
+    subquestions: item.subquestions ?? [],
+  };
 }
 
 // One answer against its question, or why it doesn't fit.
 export function noteAnswerProblem(
-  item: Pick<NoteTemplateItemInput, "kind" | "questionType" | "options">,
+  item: ItemShape,
   value: AnswerValue,
 ): string | null {
   const shape = answerShape(item);
   if (!shape) return "isn't something to answer";
   if (shape.type === "time") return typeof value === "string" && TIME_PATTERN.test(value) ? null : "expects a time of day";
   if (typeof value === "string" && value.length > NOTE_ANSWER_MAX_CHARS) return "is too long";
-  return answerProblem({ type: shape.type, options: shape.options }, value);
+  return answerProblem({ type: shape.type, options: shape.options, subquestions: shape.subquestions }, value);
 }
 
 // Which items show, given the answers and the outcome. One pass in
@@ -202,13 +223,11 @@ export function noteTemplatePublishProblems(items: NoteTemplateItem[]): NoteTemp
     const add = (message: string) => problems.push({ stableId: item.stableId, message: `"${item.title.slice(0, 60)}" ${message}` });
     if (item.kind === "question") {
       if (!item.questionType) add("needs a kind of answer");
-      else if (CHOICE_TYPES.has(item.questionType as QuestionType)) {
-        if (item.options.length < 2) add("needs at least two options");
-        const values = item.options.map((o) => o.value);
-        if (new Set(values).size !== values.length) add("has two options with the same value");
-        if (item.options.some((o) => !o.label.trim())) add("has an option with no words");
-      }
-      if (item.questionType && item.defaultValue !== null && item.defaultValue !== undefined && isAnswered(item.defaultValue)) {
+      else choiceSetupProblems({ type: item.questionType, options: item.options, subquestions: item.subquestions }).forEach(add);
+      // A grid's starting answer would be a row of ticks nobody gave.
+      if (isGridType(item.questionType) && item.defaultValue !== null && item.defaultValue !== undefined) {
+        add("can't have a starting answer: a grid starts blank");
+      } else if (item.questionType && item.defaultValue !== null && item.defaultValue !== undefined && isAnswered(item.defaultValue)) {
         const why = noteAnswerProblem(item, item.defaultValue);
         if (why) add(`has a starting answer that ${why.replace(/^expects/, "doesn't fit: it expects")}`);
       }
@@ -219,6 +238,7 @@ export function noteTemplatePublishProblems(items: NoteTemplateItem[]): NoteTemp
       const target = earlier.get(c.questionId);
       if (c.questionId === item.stableId) add("can't depend on its own answer");
       else if (!target) add("depends on something that isn't a question before it");
+      else if (gridRuleProblem(target.type, c.op)) add(gridRuleProblem(target.type, c.op)!);
       else if ((c.op === "gt" || c.op === "lt") && target.type !== "number") add("compares a number with an answer that isn't one");
       else if (c.value !== undefined && target.type !== "number" && target.options.length > 0) {
         // The usual way a rule breaks: an option it names was taken off
@@ -267,8 +287,11 @@ export function noteAnswerProblems(
   }
   for (const item of [...items].sort((a, b) => a.sortOrder - b.sortOrder)) {
     const id = item.stableId;
-    if (item.kind === "question" && item.required && visible.has(id) && !(id in kept) && !wrong.has(id)) {
-      problems.push(`"${item.title.slice(0, 60)}" is required`);
+    if (item.kind === "question" && item.required && visible.has(id) && !wrong.has(id)) {
+      if (!(id in kept)) problems.push(`"${item.title.slice(0, 60)}" is required`);
+      else if (!requiredAnswered({ type: item.questionType, subquestions: item.subquestions }, kept[id])) {
+        problems.push(`"${item.title.slice(0, 60)}" needs every row answered`);
+      }
     }
   }
   return { problems, answers: kept };
@@ -287,13 +310,11 @@ export function noteTemplateDefaults(items: NoteTemplateItem[]): Answers {
 
 // An answer in words: option labels rather than stored values, a time
 // as "2:30 PM".
-export function noteAnswerText(
-  item: Pick<NoteTemplateItemInput, "kind" | "questionType" | "options">,
-  value: AnswerValue | undefined,
-): string | null {
+export function noteAnswerText(item: ItemShape, value: AnswerValue | undefined): string | null {
   if (value === undefined) return null;
   const shape = answerShape(item);
   if (!shape) return null;
+  if (isGridAnswer(value)) return gridAnswerText(shape, value);
   const label = (v: string) => shape.options.find((o) => o.value === v)?.label ?? v;
   if (Array.isArray(value)) return value.map(label).join(", ");
   if (shape.type === "time" && typeof value === "string" && TIME_PATTERN.test(value)) return formatClockTime(value);
@@ -320,7 +341,7 @@ export function noteTemplateSections(
     const value = noteAnswerText(item, answers[item.stableId]);
     if (value === null || value === "") continue;
     if (groups.length === 0) groups.push({ heading: null, lines: [] });
-    groups[groups.length - 1].lines.push({ label: item.title, value, long: item.questionType === "long_text" });
+    groups[groups.length - 1].lines.push({ label: item.title, value, long: item.questionType === "long_text" || isGridType(item.questionType) });
   }
   return groups.filter((g) => g.lines.length > 0);
 }

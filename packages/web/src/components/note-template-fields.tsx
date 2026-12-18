@@ -96,6 +96,7 @@ function NoteQuestion({
           section: null,
           required: item.required,
           options: item.options,
+          subquestions: item.subquestions,
           showIf: null,
         }}
         value={value}

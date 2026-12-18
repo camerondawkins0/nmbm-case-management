@@ -581,6 +581,33 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
   .ds-builder__preview { display: block; position: sticky; top: var(--space-6); max-height: calc(100vh - var(--space-12)); overflow-y: auto; }
 }
 
+/* A rating scale: its points in a row, each a target big enough to tap. */
+.ds-scale { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.ds-scale__point { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px var(--space-3); border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface-raised); font: 500 13px/18px var(--font-sans); cursor: pointer; }
+.ds-scale__point:has(input:checked) { border-color: var(--ink); background: var(--surface-subtle); }
+.ds-scale__point:has(input:disabled) { cursor: default; }
+
+/* A grid question. A table where there's room for one, sized by the
+   space the grid itself has (the builder's preview is narrow on a wide
+   screen); a list per question where there isn't. */
+.ds-grid-question { container-type: inline-size; }
+.ds-grid-question__table { display: none; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.ds-grid-question__list { display: flex; flex-direction: column; gap: var(--space-3); }
+.ds-grid-question__list fieldset { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.ds-grid-question__list legend { padding: 0 var(--space-1); font: 500 13px/18px var(--font-sans); color: var(--ink); }
+@container (min-width: 32rem) {
+  .ds-grid-question__table { display: block; }
+  .ds-grid-question__list { display: none; }
+}
+.ds-grid-question table { width: 100%; border-collapse: collapse; font: 400 13px/18px var(--font-sans); }
+.ds-grid-question th { padding: var(--space-2); font-weight: 500; color: var(--ink); }
+.ds-grid-question thead th { text-align: center; vertical-align: bottom; font-size: 12px; color: var(--ink-secondary); min-width: 4.5rem; }
+.ds-grid-question tbody th { text-align: left; position: sticky; left: 0; background: var(--surface-raised); min-width: 10rem; }
+.ds-grid-question td { padding: var(--space-2); text-align: center; }
+.ds-grid-question tbody tr + tr > * { border-top: 1px solid var(--border); }
+.ds-grid-question tbody tr:hover > * { background: color-mix(in srgb, var(--surface-subtle) 60%, var(--surface-raised)); }
+.ds-grid-question input { width: 16px; height: 16px; cursor: pointer; }
+
 /* Phone: the top bar keeps its own height on a short page, and the page
    takes what's left, rather than the two sharing the spare height. */
 @media (max-width: 767px) { .ds-app { grid-template-rows: auto minmax(0, 1fr); } }

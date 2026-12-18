@@ -2,7 +2,9 @@ import type { Db } from "@nmbm/db";
 import { noteTemplateItems, noteTemplateVersions, noteTemplates, participantTags, roles, userRoles, users } from "@nmbm/db";
 import { and, asc, desc, eq, inArray, isNull, ne, or, gte, lte } from "drizzle-orm";
 import {
+  CHOICE_TYPES,
   clinicalFormAsItems,
+  isGridType,
   noteAnswerProblems,
   noteAnswersSchema,
   noteTemplatePublishProblems,
@@ -45,6 +47,7 @@ export async function itemsFor(db: Db, versionId: string): Promise<NoteTemplateI
     placeholder: r.placeholder,
     required: r.required,
     options: r.options,
+    subquestions: r.subquestions,
     showIf: (r.showIf as NoteTemplateItem["showIf"]) ?? null,
     defaultValue: r.defaultValue ?? null,
   }));
@@ -136,7 +139,8 @@ async function writeItems(tx: Db, versionId: string, items: NoteTemplateItemInpu
   await tx.insert(noteTemplateItems).values(
     items.map((item, i) => {
       const question = item.kind === "question";
-      const choices = question && (item.questionType === "single_choice" || item.questionType === "multi_choice");
+      const grid = question && isGridType(item.questionType);
+      const choices = question && (CHOICE_TYPES.has(item.questionType ?? "") || grid);
       return {
         versionId,
         stableId: item.stableId,
@@ -150,6 +154,7 @@ async function writeItems(tx: Db, versionId: string, items: NoteTemplateItemInpu
         placeholder: question ? (item.placeholder ?? null) : null,
         required: question ? item.required : false,
         options: choices ? item.options : [],
+        subquestions: grid ? (item.subquestions ?? []) : [],
         showIf: item.showIf ?? null,
         defaultValue: question ? (item.defaultValue ?? null) : null,
       };
@@ -391,6 +396,7 @@ export async function itemsForVersions(db: Db, versionIds: string[]) {
       placeholder: r.placeholder,
       required: r.required,
       options: r.options,
+      subquestions: r.subquestions,
       showIf: (r.showIf as NoteTemplateItem["showIf"]) ?? null,
       defaultValue: r.defaultValue ?? null,
     });

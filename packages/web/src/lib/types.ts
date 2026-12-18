@@ -824,6 +824,8 @@ export type FormQuestion = {
   section: string | null;
   required: boolean;
   options: QuestionOption[];
+  // A grid's own questions (migration 0046); absent or empty otherwise.
+  subquestions?: QuestionOption[];
   showIf: ShowIf | null;
 };
 
@@ -1003,6 +1005,7 @@ export type IntakeItem = {
   body: string | null;
   required: boolean;
   options: QuestionOption[];
+  subquestions?: QuestionOption[];
   showIf: ShowIf | null;
   consentType: ConsentType | null;
   signature: IntakeSignatureOption;

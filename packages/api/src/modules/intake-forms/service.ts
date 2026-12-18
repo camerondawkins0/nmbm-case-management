@@ -20,6 +20,8 @@ import {
   foldCoreRules,
   intakeAnswerProblem,
   isAnswerable,
+  CHOICE_TYPES,
+  isGridType,
   PNG_DATA_URL_PREFIX,
   DOCUMENT_MAX_BYTES,
   intakePublishProblems,
@@ -107,6 +109,7 @@ async function itemsFor(db: Db, versionId: string): Promise<IntakeItem[]> {
     body: r.body,
     required: r.required,
     options: r.options,
+    subquestions: r.subquestions,
     showIf: (r.showIf as IntakeItem["showIf"]) ?? null,
     consentType: r.consentType,
     signature: r.signature as IntakeItem["signature"],
@@ -207,9 +210,10 @@ async function writeItems(tx: Db, versionId: string, items: IntakeItemInput[]) {
       body: item.body ?? null,
       required: item.kind === "question" || item.kind === "document" || item.kind === "consent" ? item.required : false,
       options:
-        item.kind === "question" && (item.questionType === "single_choice" || item.questionType === "multi_choice")
+        item.kind === "question" && (CHOICE_TYPES.has(item.questionType ?? "") || isGridType(item.questionType))
           ? item.options
           : [],
+      subquestions: item.kind === "question" && isGridType(item.questionType) ? (item.subquestions ?? []) : [],
       showIf: item.showIf ?? null,
       consentType: item.kind === "consent" ? item.consentType! : null,
       signature: item.kind === "consent" ? item.signature : "none",
@@ -747,6 +751,7 @@ export async function participantForm(db: Db, intake: typeof intakes.$inferSelec
       body: i.body ?? null,
       required: i.required,
       options: i.options,
+      subquestions: i.subquestions ?? [],
       showIf: i.showIf ?? null,
       signature: i.signature,
     })),

@@ -9,8 +9,11 @@ import {
 } from "@nmbm/db";
 import { and, asc, desc, eq, inArray, max, ne, sql } from "drizzle-orm";
 import {
+  CHOICE_TYPES,
   answerProblem,
   isAnswered,
+  isGridType,
+  requiredAnswered,
   publishProblems,
   visibleQuestionIds,
   type Answers,
@@ -203,7 +206,8 @@ export async function saveDraftQuestions(
         required: q.required,
         // Yes/no carries its two options implicitly; storing a list
         // there would be a second, editable answer to what they are.
-        options: q.type === "single_choice" || q.type === "multi_choice" ? q.options : [],
+        options: CHOICE_TYPES.has(q.type) || isGridType(q.type) ? q.options : [],
+        subquestions: isGridType(q.type) ? (q.subquestions ?? []) : [],
         showIf: q.showIf ?? null,
       })),
     );
@@ -221,6 +225,7 @@ function asInput(row: typeof assessmentQuestions.$inferSelect): FormQuestionInpu
     section: row.section,
     required: row.required,
     options: row.options,
+    subquestions: row.subquestions,
     showIf: (row.showIf as FormQuestionInput["showIf"]) ?? null,
   };
 }
@@ -473,7 +478,7 @@ export async function complete(db: Db, id: string, actorId: string | null) {
 
   // Required means required when asked. A follow-up hidden by an earlier
   // answer was never asked, so it can't hold the form open.
-  const missing = questions.filter((q) => visible.has(q.stableId) && q.required && !isAnswered(row.answers[q.stableId]));
+  const missing = questions.filter((q) => visible.has(q.stableId) && q.required && !requiredAnswered(q, row.answers[q.stableId]));
   if (missing.length > 0) {
     const named = missing.slice(0, 5).map((q) => `"${q.prompt.slice(0, 60)}"`);
     throw unprocessable(
