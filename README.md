@@ -55,3 +55,20 @@ See `docs/BRANDING.md` for the palette, typography, and mark-usage notes
 (approximated from chat-shared images, not sampled from source files —
 that doc says exactly what's left to finish). The actual logo files
 still need to be dropped into `packages/web/public/branding/`.
+
+## Documentation
+
+| Doc | What's in it |
+|---|---|
+| `docs/ARCHITECTURE.md` | Why it's built this way, what's built and what isn't |
+| `docs/CONTRACT_COVERAGE.md` | Each requirement of the development agreement and where it's met |
+| `docs/DEPLOY.md`, `docs/GOOGLE_SETUP.md` | Installing, deploying and configuring on Google Cloud and Workspace |
+| `docs/SECURITY.md` | Sign-in, MFA, sessions, permissions, starting and ending access, audit, encryption |
+| `docs/INCIDENT_RESPONSE.md` | What to do if client information may have been exposed |
+| `docs/BACKUP_AND_RECOVERY.md` | Backups, restoring, and testing a restore |
+| `docs/DATA_EXPORT.md` | Getting data out, migrating, and handing the system over |
+| `docs/THIRD_PARTY.md` | Libraries, fonts and services used, with licenses |
+| `docs/KNOWN_ISSUES.md` | Known limitations, security advisories, decisions NMBM need to make |
+| `docs/SUPPORT.md` | How staff report a problem and how it's triaged |
+| `docs/DISCOVERY_FOLLOWUP.md` | Open questions from discovery |
+| `docs/agent/` | Route-by-route map, the rules the code keeps, and how it's tested |

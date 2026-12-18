@@ -302,6 +302,13 @@
       "when": 1766620800000,
       "tag": "0043_community_supports_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1766707200000,
+      "tag": "0044_sign_in_lookup",
+      "breakpoints": true
     }
   ]
 }
