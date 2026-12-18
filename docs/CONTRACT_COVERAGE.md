@@ -5,7 +5,10 @@ and Independent Contractor Agreement between NMBM and the developer
 (effective August 28, 2026). One row per requirement, in the agreement's
 order: whether it's covered, and where to see it. Checked 2026-12-17.
 
-**Covered** means built and tested, or written down. **Partly** means
+**Covered** means built and tested, or written down. **Controls in place**
+means the system has the safeguards the law expects; whether NMBM comply
+is NMBM's own determination, with their compliance lead and counsel.
+**Partly** means
 what's missing is named. **NMBM** means it's a step for NMBM or a
 decision only NMBM can make, listed in `docs/KNOWN_ISSUES.md`.
 
@@ -27,7 +30,7 @@ decision only NMBM can make, listed in `docs/KNOWN_ISSUES.md`.
 | Service utilization and unit tracking | Partly | Billed units (ECM, Community Supports), housing bed utilization, program attendance, reports. Time spent on unbilled contacts isn't recorded; `docs/KNOWN_ISSUES.md` |
 | Document upload and secure storage | Covered | Private bucket, signed links, every opening audited, voided not deleted; `modules/documents/` |
 | Administrative dashboards and reporting | Covered | Today dashboard, report builder with saved and shared reports and CSV; `/`, `/reports` |
-| Quality assurance and compliance monitoring | Covered (added Dec 2026) | Compliance page: overdue care plans and reviews, missed contact, consents missing or running out, notes waiting on review, referrals with no outcome, per client and per case manager; follow-up calls queue; note and care plan approval; `/compliance`, `modules/compliance/` |
+| Quality assurance and compliance monitoring | Covered (added Dec 2026) | Compliance page: overdue care plans and reviews, missed contact, consents that ran out or are running out, notes waiting on review, referrals with no outcome, per client and per case manager; follow-up calls queue; note and care plan approval; `/compliance`, `modules/compliance/` |
 | Role-based permissions | Covered | Permission codes per role, editable by NMBM, extras with reasons and end dates; `/admin/permissions` |
 | Testing, troubleshooting and implementation | Covered | Over 800 automated tests on every push, in-app issue reports; `docs/agent/testing.md`, `docs/SUPPORT.md`. Web pages are tested by hand only |
 | Staff training and administrator onboarding | Partly | Training agenda, user reference and slides exist as Claude Docs and a PowerPoint outside this repository; NMBM should get their own copies |
@@ -56,7 +59,7 @@ decision only NMBM can make, listed in `docs/KNOWN_ISSUES.md`.
 
 | Requirement | Status | Where |
 |---|---|---|
-| HIPAA, HITECH, CMIA, Medi-Cal/CalAIM handling | Covered | Built to covered-entity standard: BAA-covered services only, encryption, audit, least privilege; `docs/SECURITY.md`, `docs/ARCHITECTURE.md` |
+| HIPAA, HITECH, CMIA, Medi-Cal/CalAIM handling | Controls in place | Built to covered-entity standard: BAA-covered services only, encryption, audit, least privilege; `docs/SECURITY.md`, `docs/ARCHITECTURE.md` |
 | 42 CFR Part 2 | Not yet | Needs its own consent and re-disclosure rules before SUD referrals (R5) |
 | Synthetic data only in development and testing | Covered | `seed:synthetic`; tests use invented data; `docs/SECURITY.md` |
 | BAA in place before any PHI | Partly | Google Cloud and Workspace BAAs accepted. Whether one is needed with the developer (R4) is NMBM's decision |

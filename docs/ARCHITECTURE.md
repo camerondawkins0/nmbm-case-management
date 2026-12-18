@@ -243,7 +243,7 @@ cases a page reachable after signing in. Current as of migration `0018`.
 | CSV safety | One function every export goes through, which stops a spreadsheet running text a participant typed as a formula | `lib/csv.ts` |
 | Audit (M30) | Append-only, written inside the transaction that performs the action, read-only endpoint | `plugins/audit.ts` |
 | Feedback (M31) | In-app issue reporting and a triage queue, because NMBM has no IT staff | `modules/feedback/`, `docs/SUPPORT.md` |
-| Compliance monitoring (contract: QA and compliance) | One page for QA and supervisors: overdue care plans and reviews, missed contact, consents missing, run out or running out within 30 days, notes waiting a week or more for review and referrals with no outcome, by client and by case manager, for the clients the viewer can see. Derived at read time, nothing stored | `modules/compliance/`, `packages/shared/src/compliance.ts`, `/compliance` |
+| Compliance monitoring (contract: QA and compliance) | One page for QA and supervisors: overdue care plans and reviews, missed contact, consents on file that ran out or run out within 30 days, notes waiting a week or more for review and referrals with no outcome, by client and by case manager, for the clients the viewer can see. Derived at read time, nothing stored | `modules/compliance/`, `packages/shared/src/compliance.ts`, `/compliance` |
 | Access review (contract: access termination) | Each staff account shows when it last signed in, and anyone active who hasn't for 60 days is flagged for the quarterly review in `docs/SECURITY.md` | `modules/admin/service.ts`, `/admin/users` |
 
 `docs/agent/map.md` lists every route and page, with current counts.

@@ -5,6 +5,12 @@
 
 // A consent that runs out within this many days is listed before it does,
 // so somebody can get it re-signed in time.
+//
+// Only consents on file are checked, each kind on its own: one that ran
+// out with nothing newer of that kind, or one about to. A client with no
+// consent of some kind isn't listed, because which forms every client
+// must sign is still open (M15, DISCOVERY_FOLLOWUP.md). Cameron's call,
+// December 2026: a flag on every client would teach staff to ignore it.
 export const CONSENT_EXPIRY_WARNING_DAYS = 30;
 
 // A note still waiting for sign-off this many days after it was written
@@ -17,7 +23,7 @@ export const COMPLIANCE_ISSUES = [
   "care_plan_overdue",
   "care_plan_review_overdue",
   "care_plan_returned",
-  "consent_missing",
+  "consent_expired",
   "consent_expiring",
   "note_review_late",
   "referral_no_outcome",
@@ -30,7 +36,7 @@ export const COMPLIANCE_ISSUE_LABELS: Record<ComplianceIssue, string> = {
   care_plan_overdue: "Care plan past due",
   care_plan_review_overdue: "Care plan review overdue",
   care_plan_returned: "Care plan sent back",
-  consent_missing: "No current consent",
+  consent_expired: "Consent ran out",
   consent_expiring: "Consent running out",
   note_review_late: "Notes waiting for sign-off",
   referral_no_outcome: "Referral with no outcome",

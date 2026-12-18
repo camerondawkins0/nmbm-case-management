@@ -9,7 +9,7 @@ up; `docs/DEPLOY.md` covers the rest of the deployment.
 | Where | What | How it's protected |
 |---|---|---|
 | Cloud SQL (`nmbm-db`, database `nmbm`) | Every record, note, plan, consent, report definition, setting and the audit log | Automatic backups and point-in-time recovery (below) |
-| Cloud Storage (`<project>-nmbm-documents`) | Uploaded scans and photos | Seven-year retention policy: nothing can be deleted or overwritten early, by anyone |
+| Cloud Storage (`<project>-nmbm-documents`) | Uploaded scans and photos | Seven-year retention policy: nothing can be deleted or overwritten early. The policy isn't locked, so a project administrator could shorten it (`docs/KNOWN_ISSUES.md`) |
 | Secret Manager | The database password, the session secret, the Google sign-in secret | Every version is kept until it is destroyed on purpose |
 | The GitHub repository | The application's code, migrations and these documents | GitHub's own copies; every change is in its history |
 
