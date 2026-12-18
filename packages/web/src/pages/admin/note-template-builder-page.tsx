@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import {
   CHOICE_TYPES,
   NOTE_CORE_FIELD_INFO,
-  NOTE_FIELD_TYPES,
+  isGridType,
   NOTE_FIELD_TYPE_LABELS,
   YES_NO_OPTIONS,
   noteTemplateDefaults,
@@ -30,6 +30,11 @@ import { saveProblem, useDraftAutosave } from "../../lib/draft-autosave.js";
 import { Pill } from "../../components/flags.js";
 import { IntakeText } from "../../components/intake-form-fields.js";
 import { NoteTemplateFields } from "../../components/note-template-fields.js";
+import { ChoiceEditor, choicesSummary, startingChoices } from "../../components/choice-editor.js";
+import { QUESTION_TYPE_ORDER } from "../../lib/labels.js";
+
+// The forms' kinds of answer in the forms' order, and a time of day.
+const NOTE_FIELD_ORDER: NoteFieldType[] = [...QUESTION_TYPE_ORDER, "time"];
 
 // A built note template's questions (Settings → Note templates → Fields).
 // The intake builder's layout and life on purpose: edit a draft beside a
@@ -46,7 +51,6 @@ type Builder = {
 type Version = DraftSaveFields & { id: string; templateId: string; versionNumber: number; status: "draft" | "published"; items: NoteTemplateItem[] };
 
 const inputClass = "nmbm-control";
-const newValue = () => crypto.randomUUID().slice(0, 8);
 
 const KIND_LABELS: Record<NoteTemplateItemKind, string> = { section: "Section", question: "Question", info: "Guidance" };
 const TITLE_LABELS: Record<NoteTemplateItemKind, string> = { section: "Section heading", question: "Question", info: "Heading" };
@@ -415,7 +419,7 @@ function ItemSummary({ item, targets }: { item: NoteTemplateItem; targets: Targe
       {item.kind === "question" && item.questionType && (
         <p className="text-xs text-ds-muted">
           {NOTE_FIELD_TYPE_LABELS[item.questionType]}
-          {item.options.length > 0 && `: ${item.options.map((o) => o.label).join(" / ")}`}
+          {item.options.length > 0 && `: ${choicesSummary({ ...item, type: item.questionType })}`}
           {starts && ` · starts as “${starts}”`}
         </p>
       )}
@@ -444,7 +448,6 @@ function ItemEditor({
   onRemove: () => void;
 }) {
   const type = item.questionType ?? "long_text";
-  const isChoice = item.kind === "question" && CHOICE_TYPES.has(type as QuestionType);
   const textual = type === "short_text" || type === "long_text";
   return (
     <div className="flex flex-col gap-3">
@@ -480,18 +483,12 @@ function ItemEditor({
                 // A starting answer of another kind wouldn't fit.
                 defaultValue: null,
                 placeholder: next === "short_text" || next === "long_text" ? item.placeholder : null,
-                options:
-                  CHOICE_TYPES.has(next as QuestionType) && item.options.length === 0
-                    ? [
-                        { value: newValue(), label: "" },
-                        { value: newValue(), label: "" },
-                      ]
-                    : item.options,
+                ...startingChoices(next, item),
               });
             }}
             className={inputClass}
           >
-            {NOTE_FIELD_TYPES.map((t) => (
+            {NOTE_FIELD_ORDER.map((t) => (
               <option key={t} value={t}>
                 {NOTE_FIELD_TYPE_LABELS[t]}
               </option>
@@ -525,37 +522,21 @@ function ItemEditor({
         </label>
       )}
 
-      {isChoice && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm">Options</span>
-          {item.options.map((o, j) => (
-            <div key={o.value} className="flex gap-2">
-              <input
-                value={o.label}
-                aria-label={`Option ${j + 1}`}
-                onChange={(e) => onChange({ options: item.options.map((x, k) => (k === j ? { ...x, label: e.target.value } : x)) })}
-                className={`${inputClass} flex-1`}
-              />
-              <button onClick={() => onChange({ options: item.options.filter((_, k) => k !== j) })} className="nmbm-btn nmbm-btn--danger nmbm-btn--sm">
-                Remove
-              </button>
-            </div>
-          ))}
-          <button
-            onClick={() => onChange({ options: [...item.options, { value: newValue(), label: "" }] })}
-            className="self-start text-xs text-ds-muted underline underline-offset-2"
-          >
-            Add an option
-          </button>
-        </div>
+      {item.kind === "question" && (
+        <ChoiceEditor type={item.questionType} options={item.options} subquestions={item.subquestions} onChange={onChange} />
       )}
 
-      {item.kind === "question" && <DefaultEditor item={item} onChange={(defaultValue) => onChange({ defaultValue })} />}
+      {/* A grid starts blank: a starting answer would be ticks nobody gave. */}
+      {item.kind === "question" && !isGridType(item.questionType) && (
+        <DefaultEditor item={item} onChange={(defaultValue) => onChange({ defaultValue })} />
+      )}
 
       {item.kind === "question" && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={item.required} onChange={(e) => onChange({ required: e.target.checked })} />
-          Required (when shown): the note won't save without it
+          {isGridType(item.questionType)
+            ? "Required (when shown): the note won't save until every question in the grid is answered"
+            : "Required (when shown): the note won't save without it"}
         </label>
       )}
 
@@ -570,7 +551,7 @@ function DefaultEditor({ item, onChange }: { item: NoteTemplateItem; onChange: (
   const v = item.defaultValue;
   const options = type === "yes_no" ? YES_NO_OPTIONS : item.options;
   let control;
-  if (type === "single_choice" || type === "yes_no") {
+  if (type === "single_choice" || type === "yes_no" || type === "dropdown" || type === "rating_scale") {
     control = (
       <select value={typeof v === "string" ? v : ""} onChange={(e) => onChange(e.target.value || null)} className={`${inputClass} max-w-xs`}>
         <option value="">Nothing chosen</option>

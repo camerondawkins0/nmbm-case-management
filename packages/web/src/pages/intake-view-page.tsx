@@ -89,7 +89,7 @@ export default function IntakeViewPage() {
                 {g.items.map((item) => (
                   <div key={item.stableId}>
                     <dt className="text-sm font-medium text-ds-ink">{item.title}</dt>
-                    <dd className="mt-1 text-sm text-ds-secondary">
+                    <dd className="mt-1 whitespace-pre-wrap text-sm text-ds-secondary">
                       {item.kind === "question" && intakeAnswerText(item, intake.answers[item.stableId])}
                       {item.kind === "consent" && <ConsentRecorded item={item} intake={intake} />}
                       {item.kind === "document" && <FilesRecorded item={item} intake={intake} />}

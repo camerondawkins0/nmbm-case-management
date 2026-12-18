@@ -45,6 +45,8 @@ export const intakeItems = pgTable("intake_items", {
   body: text("body"),
   required: boolean("required").notNull().default(false),
   options: jsonb("options").$type<QuestionOption[]>().notNull().default([]),
+  // A grid's own questions, each answered from the options (0046).
+  subquestions: jsonb("subquestions").$type<QuestionOption[]>().notNull().default([]),
   showIf: jsonb("show_if"),
   consentType: consentTypeEnum("consent_type"),
   // Consents only (migration 0033): none, typed, drawn or either.

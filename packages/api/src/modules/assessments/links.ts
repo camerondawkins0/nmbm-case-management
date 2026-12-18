@@ -370,6 +370,7 @@ export async function formForParticipant(db: Db, assessment: { versionId: string
       section: q.section,
       required: q.required,
       options: q.options,
+      subquestions: q.subquestions,
       showIf: q.showIf,
     })),
     answers: assessment.answers,

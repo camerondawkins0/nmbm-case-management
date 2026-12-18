@@ -29,7 +29,27 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   yes_no: "Yes / no",
   date: "Date",
   number: "Number",
+  dropdown: "Dropdown",
+  rating_scale: "Rating scale",
+  rating_grid: "Rating scale grid",
+  checkbox_grid: "Checkbox grid",
 };
+
+// The order the builders offer them in: like with like, rather than the
+// order they were added to the database.
+export const QUESTION_TYPE_ORDER: QuestionType[] = [
+  "short_text",
+  "long_text",
+  "single_choice",
+  "dropdown",
+  "multi_choice",
+  "yes_no",
+  "rating_scale",
+  "rating_grid",
+  "checkbox_grid",
+  "date",
+  "number",
+];
 
 export const ASSESSMENT_MODE_LABELS: Record<AssessmentMode, string> = {
   with_staff: "With staff",
