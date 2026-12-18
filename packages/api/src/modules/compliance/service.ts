@@ -4,6 +4,7 @@ import {
   todayInOrg,
   emptyComplianceCounts,
   CONSENT_EXPIRY_WARNING_DAYS,
+  CONSENT_TYPE_LABELS,
   NOTE_REVIEW_LATE_DAYS,
   type ComplianceCaseManager,
   type ComplianceClient,
@@ -23,6 +24,23 @@ function ageInDays(at: Date, today: string) {
   return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${todayInOrg(at)}T00:00:00Z`)) / 86_400_000);
 }
 
+// "General services, ran out 2026-11-30", or for more than one kind
+// "General services and other, first ran out 2026-11-02": the date last,
+// so the page can show it as a date, and the earliest, so it sorts there.
+function consentFinding(
+  issue: "consent_expired" | "consent_expiring",
+  verb: string,
+  kinds: [string, string][],
+): ComplianceFinding {
+  const date = kinds.map(([, until]) => until).sort()[0]!;
+  const names = kinds.map(([kind], i) => {
+    const label = CONSENT_TYPE_LABELS[kind as keyof typeof CONSENT_TYPE_LABELS] ?? kind;
+    return i === 0 ? label : label.toLowerCase();
+  });
+  const named = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return { issue, detail: `${named}, ${names.length === 1 ? "" : "first "}${verb} ${date}`, date };
+}
+
 // One pass over the clients the caller can see, active ones only, with
 // the checks NMBM's own rules already make on the record and the home
 // screen. Nothing new is decided here: a plan is overdue on this page
@@ -32,18 +50,19 @@ export async function summarize(db: Db, caller: CallerScope, today = todayInOrg(
   const ids = participants.map((p) => p.id);
 
   const [consents, pendingNotes, referrals] = await Promise.all([
-    repository.generalConsents(db, ids),
+    repository.consentsOnFile(db, ids),
     repository.notesAwaitingReview(db, ids),
     referralService.listAwaitingOutcome(db, ids),
   ]);
 
-  // The latest in-date general consent per client. Expired ones are
-  // ignored: a client whose only consent ran out has none.
-  const consentUntil = new Map<string, string>();
+  // The latest expiry of each kind of consent per client. A newer one of
+  // the same kind replaces an old one, so a re-signed form clears it.
+  const latestByKind = new Map<string, Map<string, string>>();
   for (const c of consents) {
-    if (c.expiresDate < today) continue;
-    const held = consentUntil.get(c.participantId);
-    if (!held || c.expiresDate > held) consentUntil.set(c.participantId, c.expiresDate);
+    const kinds = latestByKind.get(c.participantId) ?? new Map<string, string>();
+    const held = kinds.get(c.type);
+    if (!held || c.expiresDate > held) kinds.set(c.type, c.expiresDate);
+    latestByKind.set(c.participantId, kinds);
   }
 
   const notesByClient = new Map<string, Date[]>();
@@ -90,11 +109,19 @@ export async function summarize(db: Db, caller: CallerScope, today = todayInOrg(
       findings.push({ issue: "care_plan_returned", detail: "Sent back for changes", date: null });
     }
 
-    const until = consentUntil.get(p.id);
-    if (!until) {
-      findings.push({ issue: "consent_missing", detail: "No in-date general services consent", date: null });
-    } else if (until <= warnUntil) {
-      findings.push({ issue: "consent_expiring", detail: `Runs out ${until}`, date: until });
+    // Each kind on its own, as the referral gate checks a release on its
+    // own. Nothing of a kind on file isn't listed (shared/compliance.ts).
+    const expired: [string, string][] = [];
+    const expiring: [string, string][] = [];
+    for (const [kind, until] of latestByKind.get(p.id) ?? []) {
+      if (until < today) expired.push([kind, until]);
+      else if (until <= warnUntil) expiring.push([kind, until]);
+    }
+    if (expired.length > 0) {
+      findings.push(consentFinding("consent_expired", "ran out", expired));
+    }
+    if (expiring.length > 0) {
+      findings.push(consentFinding("consent_expiring", "runs out", expiring));
     }
 
     const waiting = notesByClient.get(p.id) ?? [];

@@ -13,16 +13,16 @@ import { ParticipantLink, Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
 
 // The deadlines that cost the most to miss come first, as on the home
-// screen: a missed-contact run ends in disenrollment, a missing consent
-// means nothing authorizes the work.
-const ALERT: ComplianceIssue[] = ["no_contact", "molina_letter_due", "care_plan_overdue", "consent_missing"];
+// screen: a missed-contact run ends in disenrollment, a consent that ran
+// out means nothing authorizes the work.
+const ALERT: ComplianceIssue[] = ["no_contact", "molina_letter_due", "care_plan_overdue", "consent_expired"];
 
 // Which tab of the record each finding is fixed on.
 const TAB: Partial<Record<ComplianceIssue, string>> = {
   care_plan_overdue: "care-plan",
   care_plan_review_overdue: "care-plan",
   care_plan_returned: "care-plan",
-  consent_missing: "forms",
+  consent_expired: "forms",
   consent_expiring: "forms",
   referral_no_outcome: "referrals",
 };
@@ -122,7 +122,7 @@ export default function CompliancePage() {
                     <td>{m.counts.no_contact}</td>
                     <td>{m.counts.care_plan_overdue}</td>
                     <td>{m.counts.care_plan_review_overdue}</td>
-                    <td>{m.counts.consent_missing + m.counts.consent_expiring}</td>
+                    <td>{m.counts.consent_expired + m.counts.consent_expiring}</td>
                     <td>{m.counts.note_review_late}</td>
                   </tr>
                 );
@@ -165,7 +165,9 @@ export default function CompliancePage() {
       ) : (
         <div className="ds-panel mt-3">
           <div className="ds-panel__scroll">
-            <table className="ds-table w-full min-w-[720px] text-sm">
+            {/* One card per client on a phone: the findings are the column
+                that matters, and a fixed width pushed them off the screen. */}
+            <table className="ds-table ds-table--stack w-full text-sm">
               <thead>
                 <tr>
                   <th>Client</th>

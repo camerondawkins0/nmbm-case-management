@@ -1261,9 +1261,12 @@ offering retires it). A template's form is fixed when it's made.
 - **Derived at read time** from the same rules the dashboard and the
   record use (`lib/rules.ts` for care plans and the no-contact ladder,
   `listAwaitingOutcome` for referrals), plus two of its own in
-  `@nmbm/shared`'s `compliance.ts`: a general services consent that is
-  missing, has run out, or runs out within `CONSENT_EXPIRY_WARNING_DAYS`
-  (30); a note `pending_review` for `NOTE_REVIEW_LATE_DAYS` (7) Pacific
+  `@nmbm/shared`'s `compliance.ts`: a consent on file whose newest of
+  its kind has run out, or runs out within `CONSENT_EXPIRY_WARNING_DAYS`
+  (30), each kind on its own and revoked ones left out. A client with no
+  consent of some kind isn't a finding: which forms every client must
+  sign is still open (M15), and Cameron chose (December 2026) not to put
+  a flag on every client that nothing has yet made a rule; a note `pending_review` for `NOTE_REVIEW_LATE_DAYS` (7) Pacific
   days or more. Nothing is written, so a fix on the record clears the
   finding at once.
 - Case managers with no findings still get a row, so a clean caseload

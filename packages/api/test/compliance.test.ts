@@ -28,10 +28,16 @@ function findingsFor(data: ComplianceSummary, participantId: string) {
   return (data.clients.find((c) => c.participantId === participantId)?.findings ?? []).map((f) => f.issue);
 }
 
-async function consent(target: { participantId: string; episodeId: string }, expiresDate: string) {
+async function consent(
+  target: { participantId: string; episodeId: string },
+  expiresDate: string,
+  type: "general_services" | "release_of_information" = "general_services",
+  revokedAt: Date | null = null,
+) {
   await db.insert(consents).values({
     ...target,
-    type: "general_services",
+    type,
+    revokedAt,
     formName: "General consent",
     signedDate: isoDaysAgo(5),
     expiresDate,
@@ -46,7 +52,7 @@ describe("Compliance monitoring (contract scope: QA and compliance monitoring)",
     expect((await (await signIn(app, (await staff(db, "clinical_director")).email)).get("/api/compliance")).status).toBe(200);
   });
 
-  it("lists a client with no in-date consent, and one whose consent runs out soon", async () => {
+  it("lists a consent on file that ran out or runs out soon, not a client with none", async () => {
     const none = await admit(db, { workerId: chwId, actorId: chwId });
     const expired = await admit(db, { workerId: chwId, actorId: chwId });
     await consent(expired, isoDaysAgo(1));
@@ -56,11 +62,34 @@ describe("Compliance monitoring (contract scope: QA and compliance monitoring)",
     await consent(fine, addDays(todayInOrg(), CONSENT_EXPIRY_WARNING_DAYS + 30));
 
     const data = await summary();
-    expect(findingsFor(data, none.participantId)).toContain("consent_missing");
-    expect(findingsFor(data, expired.participantId)).toContain("consent_missing");
+    // Which forms every client must sign is still open (M15), so having
+    // none of a kind isn't a finding.
+    expect(findingsFor(data, none.participantId)).toEqual([]);
+    expect(findingsFor(data, expired.participantId)).toContain("consent_expired");
     expect(findingsFor(data, soon.participantId)).toContain("consent_expiring");
-    expect(findingsFor(data, fine.participantId)).not.toContain("consent_missing");
+    expect(findingsFor(data, soon.participantId)).not.toContain("consent_expired");
+    expect(findingsFor(data, fine.participantId)).not.toContain("consent_expired");
     expect(findingsFor(data, fine.participantId)).not.toContain("consent_expiring");
+  });
+
+  it("checks each kind of consent on its own, and only the newest of a kind", async () => {
+    const release = await admit(db, { workerId: chwId, actorId: chwId });
+    await consent(release, addDays(todayInOrg(), 200));
+    await consent(release, isoDaysAgo(3), "release_of_information");
+    const resigned = await admit(db, { workerId: chwId, actorId: chwId });
+    await consent(resigned, isoDaysAgo(3));
+    await consent(resigned, addDays(todayInOrg(), 200));
+    const revoked = await admit(db, { workerId: chwId, actorId: chwId });
+    await consent(revoked, isoDaysAgo(3), "general_services", new Date());
+
+    const data = await summary();
+    const finding = data.clients
+      .find((c) => c.participantId === release.participantId)
+      ?.findings.find((f) => f.issue === "consent_expired");
+    expect(finding?.detail).toBe(`Release of information, ran out ${isoDaysAgo(3)}`);
+    expect(findingsFor(data, resigned.participantId)).not.toContain("consent_expired");
+    // A revocation is somebody's decision, not a lapse to chase.
+    expect(findingsFor(data, revoked.participantId)).not.toContain("consent_expired");
   });
 
   it("uses the record's own care plan and missed-contact rules", async () => {
@@ -93,11 +122,12 @@ describe("Compliance monitoring (contract scope: QA and compliance monitoring)",
     const a = await admit(db, { workerId: worker.id, actorId: worker.id });
     await consent(a, addDays(todayInOrg(), 200));
     const b = await admit(db, { workerId: worker.id, actorId: worker.id });
+    await consent(b, isoDaysAgo(2));
 
     const row = (await summary()).caseManagers.find((m) => m.workerId === worker.id);
     expect(row).toMatchObject({ caseload: 2, clientsWithFindings: 1 });
-    expect(row!.counts.consent_missing).toBe(1);
-    expect(findingsFor(await summary(), b.participantId)).toContain("consent_missing");
+    expect(row!.counts.consent_expired).toBe(1);
+    expect(findingsFor(await summary(), b.participantId)).toContain("consent_expired");
   });
 
   // Holding compliance.view doesn't widen what somebody can see.
@@ -105,6 +135,9 @@ describe("Compliance monitoring (contract scope: QA and compliance monitoring)",
     const lead = await staffWith(db, ["participants.read.own", "notes.write", "compliance.view"]);
     const mine = await admit(db, { workerId: lead.id, actorId: lead.id });
     const theirs = await admit(db, { workerId: chwId, actorId: chwId });
+    // Both with a finding, so only the scope can keep theirs off the list.
+    await consent(mine, isoDaysAgo(1));
+    await consent(theirs, isoDaysAgo(1));
 
     const data = await summary(await signIn(app, lead.email));
     const ids = data.clients.map((c) => c.participantId);

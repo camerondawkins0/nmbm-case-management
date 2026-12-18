@@ -13,7 +13,7 @@ pull request that fixes it.
 | **Where the code lives.** The repository is on the developer's personal GitHub account. | The agreement says NMBM owns the repositories, accounts and admin access, created under NMBM's name. | NMBM create a GitHub organization (free) and the repository is transferred into it, with two NMBM owners. The steps are in `docs/DATA_EXPORT.md`, "Handover at the end of the engagement". |
 | **A BAA with the developer (R4).** | The agreement says no PHI goes to the developer before a BAA is signed. The developer has admin access to the Google Cloud projects that hold it. | NMBM decide, and if yes, sign one before the developer has access to live data. Until then the developer works only with invented data. |
 | **Approval of outside tools.** GitHub holds the code; an AI coding assistant helped write it (on code and invented data only). | The agreement asks for NMBM's written approval of third-party tools, and limits use of NMBM's confidential information. | NMBM confirm in writing which tools are approved. See `docs/THIRD_PARTY.md`. |
-| **The agreement's blanks.** Amount, payment terms, completion date and every Exhibit A date and amount are empty; the cover email gives a different date from the agreement's effective date. | The acceptance and warranty terms run from dates that aren't set. | NMBM and the developer fill them in before signing. Nothing in the app depends on it. |
+| **The agreement's blanks.** The amount is $500. Payment terms, the completion date and every Exhibit A date and amount are empty, and the cover email gives a different date from the agreement's effective date. | The acceptance and warranty terms run from dates that aren't set. | NMBM and the developer fill in the rest before signing. Nothing in the app depends on it. |
 | **Workspace 2-Step Verification.** | The agreement requires multi-factor sign-in. The app signs in only with Google, so the factor is Google's, set in the Workspace admin console, not in the app. | NMBM's Workspace admin turns on enforcement for the staff who use the system. `docs/SECURITY.md`, "Who can sign in". |
 | **Billing beyond ECM and housing Community Supports (M22/M23).** | Other submission channels and rejection handling haven't been specified. | The file layouts and process from NMBM. `docs/ARCHITECTURE.md`, "What is not built". |
 | **Fixed funder reports (R7/R8/M25).** | The FCHN KPI spec hasn't arrived. The report builder can cover most of it once it does. | The spec. |
@@ -22,7 +22,7 @@ pull request that fixes it.
 ## Security advisories in libraries
 
 `npm audit --omit=dev` on 2026-12-17 reports 19 advisories in libraries
-the app ships with. None has been seen exploited here, and several are in
+the app ships with: 2 critical, 7 high and 10 moderate. None has been seen exploited here, and several are in
 features the app doesn't use, but they should be fixed. Fixing them means
 upgrading those libraries, which changes what the project installs, so
 it is done as its own pull request with the full test suite, not quietly.
@@ -31,13 +31,13 @@ yet blocking.
 
 | Severity | Library (version here) | Advisory, in short | Fix |
 |---|---|---|---|
-| Critical | cross-spawn (indirect) | A crafted string can make it hang (ReDoS) | Update the lockfile |
-| Critical | proxy-addr (indirect) | Address-trust parsing | Update the lockfile |
+| Critical | cross-spawn (indirect) | Command and argument injection when spawning on Windows. The app runs on Linux, which limits it | Update the lockfile |
+| Critical | proxy-addr (indirect) | IP spoofing through IPv4-mapped IPv6 addresses in a trusted subnet. Fix this one first: the per-address limits on partner links and the kiosk rely on the client's address | Update the lockfile |
 | High | drizzle-orm 0.33.0 | SQL injection through identifiers (table or column names). The app never builds identifiers from user input, which limits it | 0.45.2 or later; check migrations still generate |
-| High | fastify 4.29.1, find-my-way, fast-uri | Several request-parsing issues | Fastify 5 (a breaking upgrade) or the latest 4.x where it carries the fixes |
+| High | fastify 4.29.1, find-my-way, fast-uri | Several request-parsing and denial-of-service issues | Fastify 5 (a breaking upgrade); every 4.x is affected |
 | High | @fastify/static 7.0.4 | Path handling | 11.0.0 (breaking; needs Fastify 5) |
 | High | react-router 6.30.6 | Open redirect | Latest 6.x or 7 |
-| High | zod 3.25.76 | ReDoS in a string check | Latest 3.x |
+| High | zod 3.25.76 | Memory exhaustion validating oversized constrained collections | Zod 4 (a breaking upgrade); every 3.x is affected |
 | Moderate | @google-cloud/storage 7.22.0 and its gaxios, retry-request, teeny-request, uuid, fast-xml-parser | Mostly indirect | Latest 7.x |
 | Moderate | glob, minimatch, semver (indirect) | ReDoS | Update the lockfile |
 
