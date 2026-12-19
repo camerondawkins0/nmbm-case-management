@@ -1,5 +1,5 @@
 import type { Db } from "@nmbm/db";
-import { users, roles, userRoles, assignments, secondaryAssignments, participants } from "@nmbm/db";
+import { users, roles, userRoles, assignments, secondaryAssignments, participants, auditLog } from "@nmbm/db";
 import { eq, and, isNull, sql, desc } from "drizzle-orm";
 import { conflict, notFound, badRequest } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
@@ -35,9 +35,10 @@ export async function listUsers(db: Db) {
     displayName: string;
     active: boolean;
     deactivatedAt: Date | null;
+    lastSignedInAt: Date | null;
     roles: { code: string; label: string }[];
   }>();
-  const [extras, fromRoles] = await Promise.all([listExtras(db), rolePermissionsByUser(db)]);
+  const [extras, fromRoles, signIns] = await Promise.all([listExtras(db), rolePermissionsByUser(db), lastSignIns(db)]);
 
   for (const row of rows) {
     const existing = byUser.get(row.id) ?? {
@@ -46,6 +47,7 @@ export async function listUsers(db: Db) {
       displayName: row.displayName,
       active: row.active,
       deactivatedAt: row.deactivatedAt,
+      lastSignedInAt: signIns.get(row.id) ?? null,
       roles: [],
     };
     if (row.roleCode && row.roleLabel) {
@@ -61,6 +63,21 @@ export async function listUsers(db: Db) {
     rolePermissions: (fromRoles.get(u.id) ?? []) as Permission[],
     extras: extras.filter((e) => e.userId === u.id).map(({ userId: _u, ...e }) => e),
   }));
+}
+
+// When each person last signed in, from the audit log's sign-in lines
+// (plugins/auth.ts writes one every time). For an access review: an
+// active account nobody has used in months is one to ask about.
+async function lastSignIns(db: Db) {
+  const rows = await db
+    .select({
+      userId: auditLog.actorUserId,
+      at: sql<Date>`max(${auditLog.createdAt})`.mapWith(auditLog.createdAt),
+    })
+    .from(auditLog)
+    .where(eq(auditLog.action, "auth.signed_in"))
+    .groupBy(auditLog.actorUserId);
+  return new Map(rows.filter((r) => r.userId).map((r) => [r.userId!, r.at]));
 }
 
 // The roles that can be given to somebody: retired ones can't.

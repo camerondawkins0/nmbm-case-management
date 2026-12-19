@@ -9,15 +9,18 @@ import {
 } from "@nmbm/db";
 import { and, asc, desc, eq, inArray, max, ne, sql } from "drizzle-orm";
 import {
+  CHOICE_TYPES,
   answerProblem,
   isAnswered,
+  isGridType,
+  requiredAnswered,
   publishProblems,
   visibleQuestionIds,
   type Answers,
   type AssessmentMode,
   type FormQuestionInput,
 } from "@nmbm/shared";
-import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
+import { conflict, forbidden, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { checkPublishRevision, claimDraft, markPublished, notADraft } from "../../lib/draft-saves.js";
 
@@ -46,6 +49,7 @@ export async function listForms(db: Db) {
       name: form.name,
       description: form.description,
       active: form.active,
+      clinical: form.clinical,
       currentVersionId: published?.id ?? null,
       currentVersionNumber: published?.versionNumber ?? null,
       draftVersionId: draft?.id ?? null,
@@ -68,13 +72,18 @@ async function currentVersion(db: Db, formId: string) {
 
 export async function createForm(
   db: Db,
-  input: { name: string; description?: string | null },
+  input: { name: string; description?: string | null; clinical?: boolean },
   actorId: string,
 ) {
   return db.transaction(async (tx) => {
     const [form] = await tx
       .insert(assessmentForms)
-      .values({ name: input.name, description: input.description ?? null, createdById: actorId })
+      .values({
+        name: input.name,
+        description: input.description ?? null,
+        clinical: input.clinical ?? false,
+        createdById: actorId,
+      })
       .returning();
     const [draft] = await tx
       .insert(assessmentFormVersions)
@@ -85,7 +94,7 @@ export async function createForm(
       action: "assessment_form.created",
       entityType: "assessment_form",
       entityId: form.id,
-      detail: form.name,
+      detail: form.clinical ? `${form.name} (clinical)` : form.name,
     });
     return { ...form, draftVersionId: draft.id };
   });
@@ -123,6 +132,7 @@ export async function getVersion(db: Db, versionId: string) {
       id: assessmentFormVersions.id,
       formId: assessmentFormVersions.formId,
       formName: assessmentForms.name,
+      clinical: assessmentForms.clinical,
       versionNumber: assessmentFormVersions.versionNumber,
       status: assessmentFormVersions.status,
       publishedAt: assessmentFormVersions.publishedAt,
@@ -203,7 +213,8 @@ export async function saveDraftQuestions(
         required: q.required,
         // Yes/no carries its two options implicitly; storing a list
         // there would be a second, editable answer to what they are.
-        options: q.type === "single_choice" || q.type === "multi_choice" ? q.options : [],
+        options: CHOICE_TYPES.has(q.type) || isGridType(q.type) ? q.options : [],
+        subquestions: isGridType(q.type) ? (q.subquestions ?? []) : [],
         showIf: q.showIf ?? null,
       })),
     );
@@ -221,6 +232,7 @@ function asInput(row: typeof assessmentQuestions.$inferSelect): FormQuestionInpu
     section: row.section,
     required: row.required,
     options: row.options,
+    subquestions: row.subquestions,
     showIf: (row.showIf as FormQuestionInput["showIf"]) ?? null,
   };
 }
@@ -315,6 +327,47 @@ export async function setFormActive(db: Db, formId: string, active: boolean, act
   return form;
 }
 
+// Marking a form clinical narrows who can read what's filled in on it,
+// so any builder may do it. Unmarking opens every answer already given
+// to everybody who can see the record, so only a builder who is
+// clinical staff may — otherwise a builder who can't read the answers
+// could unmark the form, read them, and mark it again.
+export async function setFormClinical(
+  db: Db,
+  formId: string,
+  clinical: boolean,
+  actor: { id: string; clinical: boolean },
+) {
+  const [current] = await db.select().from(assessmentForms).where(eq(assessmentForms.id, formId));
+  if (!current) throw notFound("Form not found");
+  if (current.clinical === clinical) return current;
+  if (!clinical && !actor.clinical) {
+    throw forbidden("Only clinical staff can take the clinical mark off a form: it opens its answers to everyone");
+  }
+  const [form] = await db
+    .update(assessmentForms)
+    .set({ clinical })
+    .where(eq(assessmentForms.id, formId))
+    .returning();
+  await writeAudit(db, {
+    actorUserId: actor.id,
+    action: clinical ? "assessment_form.marked_clinical" : "assessment_form.unmarked_clinical",
+    entityType: "assessment_form",
+    entityId: formId,
+    detail: form.name,
+  });
+  return form;
+}
+
+export const CLINICAL_ONLY = "This is a clinical form: only clinical staff can open or work on it";
+
+// The one check for every route that reads answers or works on a form.
+// A form someone can't use is refused as forbidden rather than not
+// found: they can already see on the record that it exists.
+export function assertClinicalAllowed(form: { clinical: boolean }, caller: { clinical: boolean }) {
+  if (form.clinical && !caller.clinical) throw forbidden(CLINICAL_ONLY);
+}
+
 /* ------------------------------------------------------------------ *
  * Assessments on a participant's record.
  * ------------------------------------------------------------------ */
@@ -324,6 +377,7 @@ export async function listForParticipant(db: Db, participantId: string) {
     .select({
       id: assessments.id,
       formName: assessmentForms.name,
+      clinical: assessmentForms.clinical,
       versionNumber: assessmentFormVersions.versionNumber,
       mode: assessments.mode,
       status: assessments.status,
@@ -374,10 +428,23 @@ export async function start(
   return row;
 }
 
+// With whether its form is clinical, read at request time: marking a
+// form covers everything already filled in on it.
 export async function find(db: Db, id: string) {
-  const [row] = await db.select().from(assessments).where(eq(assessments.id, id));
+  const [row] = await db
+    .select({ assessment: assessments, clinical: assessmentForms.clinical })
+    .from(assessments)
+    .innerJoin(assessmentFormVersions, eq(assessmentFormVersions.id, assessments.versionId))
+    .innerJoin(assessmentForms, eq(assessmentForms.id, assessmentFormVersions.formId))
+    .where(eq(assessments.id, id));
   if (!row) throw notFound("Assessment not found");
-  return row;
+  return { ...row.assessment, clinical: row.clinical };
+}
+
+export async function findForm(db: Db, formId: string) {
+  const [form] = await db.select().from(assessmentForms).where(eq(assessmentForms.id, formId));
+  if (!form) throw notFound("Form not found");
+  return form;
 }
 
 export async function get(db: Db, id: string) {
@@ -473,7 +540,7 @@ export async function complete(db: Db, id: string, actorId: string | null) {
 
   // Required means required when asked. A follow-up hidden by an earlier
   // answer was never asked, so it can't hold the form open.
-  const missing = questions.filter((q) => visible.has(q.stableId) && q.required && !isAnswered(row.answers[q.stableId]));
+  const missing = questions.filter((q) => visible.has(q.stableId) && q.required && !requiredAnswered(q, row.answers[q.stableId]));
   if (missing.length > 0) {
     const named = missing.slice(0, 5).map((q) => `"${q.prompt.slice(0, 60)}"`);
     throw unprocessable(

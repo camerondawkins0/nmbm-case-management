@@ -10,6 +10,7 @@ import episodeRoutes from "./modules/episodes/routes.js";
 import noteRoutes from "./modules/notes/routes.js";
 import carePlanRoutes from "./modules/care-plans/routes.js";
 import dashboardRoutes from "./modules/dashboard/routes.js";
+import complianceRoutes from "./modules/compliance/routes.js";
 import feedbackRoutes from "./modules/feedback/routes.js";
 import adminRoutes from "./modules/admin/routes.js";
 import consentRoutes from "./modules/consents/routes.js";
@@ -69,6 +70,7 @@ export async function buildServer(options: { logger?: boolean } = {}) {
   await fastify.register(noteRoutes, { db });
   await fastify.register(carePlanRoutes, { db });
   await fastify.register(dashboardRoutes, { db });
+  await fastify.register(complianceRoutes, { db });
   await fastify.register(feedbackRoutes, { db });
   await fastify.register(consentRoutes, { db });
   await fastify.register(referralRoutes, { db });

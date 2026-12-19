@@ -1,0 +1,12 @@
+-- The staff screen shows when each person last signed in, so an account
+-- nobody uses any more stands out at an access review (contract:
+-- "administrative access termination procedures", "least privilege").
+-- The answer comes from the audit log's auth.signed_in lines, which
+-- have been written at every sign-in from the start; nothing new is
+-- stored.
+--
+-- This index keeps that lookup from reading the whole audit log, which
+-- only grows. Partial, so it holds sign-ins and nothing else.
+--
+-- Additive only: one index. The release before this one never uses it.
+CREATE INDEX IF NOT EXISTS "audit_log_sign_ins" ON "audit_log" ("actor_user_id", "created_at") WHERE "action" = 'auth.signed_in';

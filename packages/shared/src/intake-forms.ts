@@ -1,11 +1,15 @@
 import { z } from "zod";
 import {
-  CHOICE_TYPES,
+  GRID_MAX_SUBQUESTIONS,
   QUESTION_TYPES,
   YES_NO_OPTIONS,
   answerProblem,
+  answerText,
   answerValueSchema,
+  choiceSetupProblems,
+  gridRuleProblem,
   isAnswered,
+  requiredAnswered,
   questionOptionSchema,
   ruleHolds,
   showIfSchema,
@@ -146,6 +150,8 @@ export const intakeItemSchema = z.object({
   body: z.string().trim().max(20000).nullish(),
   required: z.boolean().default(false),
   options: z.array(questionOptionSchema).max(50).default([]),
+  // A grid question's own questions (migration 0046).
+  subquestions: z.array(questionOptionSchema).max(GRID_MAX_SUBQUESTIONS).optional(),
   showIf: showIfSchema.nullish(),
   // Consents only: which kind of consent agreeing records.
   consentType: z.enum(CONSENT_TYPES).nullish(),
@@ -168,12 +174,18 @@ export const intakeFormActiveSchema = z.object({ active: z.boolean() });
 
 // What a rule can follow: an earlier question or consent, never an
 // upload (a file isn't an answer) or a heading.
-function answerShape(item: Pick<IntakeItemInput, "kind" | "questionType" | "options">):
-  | { type: QuestionType; options: QuestionOption[] }
+type ItemShape = Pick<IntakeItemInput, "kind" | "questionType" | "options"> & { subquestions?: QuestionOption[] };
+
+function answerShape(item: ItemShape):
+  | { type: QuestionType; options: QuestionOption[]; subquestions: QuestionOption[] }
   | null {
-  if (item.kind === "consent") return { type: "single_choice", options: CONSENT_ANSWER_OPTIONS };
+  if (item.kind === "consent") return { type: "single_choice", options: CONSENT_ANSWER_OPTIONS, subquestions: [] };
   if (item.kind === "question" && item.questionType) {
-    return { type: item.questionType, options: item.questionType === "yes_no" ? YES_NO_OPTIONS : item.options };
+    return {
+      type: item.questionType,
+      options: item.questionType === "yes_no" ? YES_NO_OPTIONS : item.options,
+      subquestions: item.subquestions ?? [],
+    };
   }
   return null;
 }
@@ -231,11 +243,7 @@ export function intakePublishProblems(items: IntakeItem[]): IntakePublishProblem
 
     if (item.kind === "question") {
       if (!item.questionType) add("needs a kind of answer");
-      else if (CHOICE_TYPES.has(item.questionType)) {
-        if (item.options.length < 2) add("needs at least two options");
-        const values = item.options.map((o) => o.value);
-        if (new Set(values).size !== values.length) add("has two options with the same value");
-      }
+      else choiceSetupProblems({ type: item.questionType, options: item.options, subquestions: item.subquestions }).forEach(add);
     }
     if (item.kind === "consent") {
       // The point of an informed consent is the words agreed to.
@@ -249,6 +257,7 @@ export function intakePublishProblems(items: IntakeItem[]): IntakePublishProblem
       const target = earlier.get(c.questionId);
       if (c.questionId === item.stableId) add("can't depend on its own answer");
       else if (!target) add("depends on something that isn't a question or consent before it");
+      else if (gridRuleProblem(target.type, c.op)) add(gridRuleProblem(target.type, c.op)!);
       else if ((c.op === "gt" || c.op === "lt") && target.type !== "number") {
         add("compares a number with an answer that isn't one");
       } else if (c.value !== undefined && target.type !== "number" && target.options.length > 0) {
@@ -432,7 +441,9 @@ export function intakeSubmissionProblems(
   for (const item of [...items].sort((a, b) => a.sortOrder - b.sortOrder)) {
     if (!visible.has(item.stableId)) continue;
     const name = `"${item.title.slice(0, 60)}"`;
-    if (item.kind === "question" && item.required && !(item.stableId in kept)) problems.push(`${name} is required`);
+    if (item.kind === "question" && item.required && !requiredAnswered({ type: item.questionType, subquestions: item.subquestions }, kept[item.stableId])) {
+      problems.push(isAnswered(kept[item.stableId]) ? `${name} needs every row answered` : `${name} is required`);
+    }
     // A consent left unanswered is neither a yes nor a no, and the record
     // has to say which.
     if (item.kind === "consent") {
@@ -458,22 +469,16 @@ export function intakeSubmissionProblems(
 }
 
 // An answer in words, for the record and the print view.
-export function intakeAnswerText(
-  item: Pick<IntakeItemInput, "kind" | "questionType" | "options">,
-  value: AnswerValue | undefined,
-): string | null {
+export function intakeAnswerText(item: ItemShape, value: AnswerValue | undefined): string | null {
   if (value === undefined) return null;
   const shape = answerShape(item);
   if (!shape) return null;
-  const label = (v: string) => shape.options.find((o) => o.value === v)?.label ?? v;
-  if (Array.isArray(value)) return value.map(label).join(", ");
-  if (shape.options.length > 0) return label(String(value));
-  return String(value);
+  return answerText(shape, value);
 }
 
 // One answer against its item, for saving as the participant goes.
 export function intakeAnswerProblem(
-  item: Pick<IntakeItemInput, "kind" | "questionType" | "options">,
+  item: ItemShape,
   value: AnswerValue,
 ): string | null {
   const shape = answerShape(item);

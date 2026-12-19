@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   CHOICE_TYPES,
-  QUESTION_TYPES,
   YES_NO_OPTIONS,
+  isGridType,
   saveQuestionsSchema,
   visibleQuestionIds,
   type AnswerValue,
@@ -14,19 +14,16 @@ import {
   type ShowIfCondition,
 } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
-import { QUESTION_TYPE_LABELS } from "../../lib/labels.js";
-import type { AssessmentFormDetail, FormQuestion, FormVersion } from "../../lib/types.js";
+import { QUESTION_TYPE_LABELS, QUESTION_TYPE_ORDER } from "../../lib/labels.js";
+import type { AssessmentFormDetail, FormQuestion, FormVersion, Me } from "../../lib/types.js";
+import { can } from "../../lib/use-me.js";
 import { Pill } from "../../components/flags.js";
 import { QuestionField } from "../../components/question-field.js";
+import { ChoiceEditor, choicesSummary, startingChoices } from "../../components/choice-editor.js";
 import { AutosaveStatus } from "../../components/autosave-status.js";
 import { saveProblem, useDraftAutosave } from "../../lib/draft-autosave.js";
 
 const inputClass = "nmbm-control";
-
-// Option values are made here, once, and never shown. Rewording an
-// option's label keeps its value, so answers and rules that name it
-// survive the edit.
-const newValue = () => crypto.randomUUID().slice(0, 8);
 
 function blankQuestion(section: string | null): FormQuestion {
   return {
@@ -67,8 +64,9 @@ function describeRule(c: ShowIfCondition, questions: FormQuestion[]) {
   return `Shown when ${name} ${verb} ${values}`;
 }
 
-export default function FormBuilderPage() {
+export default function FormBuilderPage({ me }: { me: Me }) {
   const { id } = useParams();
+  const clinicalStaff = can(me, "notes.clinical_staff");
   const [form, setForm] = useState<AssessmentFormDetail | null>(null);
   const [version, setVersion] = useState<FormVersion | null>(null);
   const [questions, setQuestions] = useState<FormQuestion[]>([]);
@@ -209,6 +207,7 @@ export default function FormBuilderPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!form.active && <Pill tone="alert">retired</Pill>}
+          {form.clinical && <Pill tone="muted">clinical</Pill>}
           <select
             aria-label="Version"
             value={version.id}
@@ -297,7 +296,7 @@ export default function FormBuilderPage() {
                       </p>
                       <p className="text-xs text-ds-muted">
                         {QUESTION_TYPE_LABELS[q.type]}
-                        {optionsOf(q).length > 0 && `: ${optionsOf(q).map((o) => o.label).join(" / ")}`}
+                        {optionsOf(q).length > 0 && `: ${q.type === "yes_no" ? "Yes / No" : choicesSummary(q)}`}
                       </p>
                       {rule && rule !== "complex" && (
                         <p className="mt-1 text-xs text-ds-muted">{describeRule(rule, ordered)}</p>
@@ -347,20 +346,11 @@ export default function FormBuilderPage() {
                             value={q.type}
                             onChange={(e) => {
                               const type = e.target.value as QuestionType;
-                              update(i, {
-                                type,
-                                options:
-                                  CHOICE_TYPES.has(type) && q.options.length === 0
-                                    ? [
-                                        { value: newValue(), label: "" },
-                                        { value: newValue(), label: "" },
-                                      ]
-                                    : q.options,
-                              });
+                              update(i, { type, ...startingChoices(type, q) });
                             }}
                             className={inputClass}
                           >
-                            {QUESTION_TYPES.map((t) => (
+                            {QUESTION_TYPE_ORDER.map((t) => (
                               <option key={t} value={t}>
                                 {QUESTION_TYPE_LABELS[t]}
                               </option>
@@ -385,37 +375,12 @@ export default function FormBuilderPage() {
                         />
                       </label>
 
-                      {CHOICE_TYPES.has(q.type) && (
-                        <div className="flex flex-col gap-1.5">
-                          <span className="text-sm">Options</span>
-                          {q.options.map((o, j) => (
-                            <div key={o.value} className="flex gap-2">
-                              <input
-                                value={o.label}
-                                aria-label={`Option ${j + 1}`}
-                                onChange={(e) =>
-                                  update(i, {
-                                    options: q.options.map((x, k) => (k === j ? { ...x, label: e.target.value } : x)),
-                                  })
-                                }
-                                className={`${inputClass} flex-1`}
-                              />
-                              <button
-                                onClick={() => update(i, { options: q.options.filter((_, k) => k !== j) })}
-                                className="nmbm-btn nmbm-btn--danger nmbm-btn--sm"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          ))}
-                          <button
-                            onClick={() => update(i, { options: [...q.options, { value: newValue(), label: "" }] })}
-                            className="self-start text-xs text-ds-muted underline underline-offset-2"
-                          >
-                            Add an option
-                          </button>
-                        </div>
-                      )}
+                      <ChoiceEditor
+                        type={q.type}
+                        options={q.options}
+                        subquestions={q.subquestions}
+                        onChange={(patch) => update(i, patch)}
+                      />
 
                       <label className="flex items-center gap-2 text-sm">
                         <input
@@ -423,7 +388,7 @@ export default function FormBuilderPage() {
                           checked={q.required}
                           onChange={(e) => update(i, { required: e.target.checked })}
                         />
-                        Required (when shown)
+                        {isGridType(q.type) ? "Required: every question in the grid answered (when shown)" : "Required (when shown)"}
                       </label>
 
                       {rule === "complex" ? (
@@ -548,6 +513,42 @@ export default function FormBuilderPage() {
           )}
 
           <div className="mt-8 border-t border-ds-border pt-4">
+            <p className="text-sm font-medium text-ds-ink">
+              {form.clinical ? "Clinical form" : "Not a clinical form"}
+            </p>
+            <p className="mt-1 text-xs text-ds-muted">
+              {form.clinical
+                ? "Only clinical staff can fill it in, send it to a participant, or open what's filled in. Everyone else who can see the record sees that it was done, and when, but not the answers."
+                : "Anyone who can see a client's record can open what's filled in on it."}
+            </p>
+            {form.clinical && !clinicalStaff ? (
+              <p className="mt-2 text-xs text-ds-muted">
+                Only clinical staff can take the clinical mark off, because doing so opens every answer already given.
+              </p>
+            ) : (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  const message = form.clinical
+                    ? "Take the clinical mark off this form? Everything already filled in on it, on every version, becomes readable by anyone who can see the client's record."
+                    : "Mark this form clinical? From now on only clinical staff can fill it in, send it, or open what's filled in on it, including everything already filled in. Other staff will see only that it was done.";
+                  if (!window.confirm(message)) return;
+                  run(async () => {
+                    await api(`/api/assessment-forms/${form.id}/clinical`, {
+                      method: "PUT",
+                      body: JSON.stringify({ clinical: !form.clinical }),
+                    });
+                    await load(version.id);
+                  }, form.clinical ? "The clinical mark is off." : "Marked clinical. Only clinical staff can open its answers now.");
+                }}
+                className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm mt-2"
+              >
+                {form.clinical ? "Take off the clinical mark" : "Mark as a clinical form"}
+              </button>
+            )}
+          </div>
+
+          <div className="mt-6 border-t border-ds-border pt-4">
             <button
               disabled={busy}
               onClick={() =>

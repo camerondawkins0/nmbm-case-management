@@ -96,6 +96,7 @@ function NoteQuestion({
           section: null,
           required: item.required,
           options: item.options,
+          subquestions: item.subquestions,
           showIf: null,
         }}
         value={value}
@@ -151,11 +152,11 @@ export function BuiltNoteView({ items, answers, contactResult }: { items: NoteTe
       {groups.map((g, i) => (
         <div key={i}>
           {g.heading && <h4 className="text-sm font-medium text-ds-ink">{g.heading}</h4>}
-          <dl className="mt-1 grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+          <dl className="ds-answers mt-1">
             {g.lines.map((l, j) => (
               <div key={j} className="contents">
-                <dt className="text-ds-muted">{l.label}</dt>
-                <dd className="whitespace-pre-wrap text-ds-ink">{l.value}</dd>
+                <dt>{l.label}</dt>
+                <dd>{l.value}</dd>
               </div>
             ))}
           </dl>

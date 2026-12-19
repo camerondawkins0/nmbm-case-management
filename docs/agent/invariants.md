@@ -707,6 +707,35 @@ the app, not in code. No scoring: M11 says no licensed instruments.
 - Saves send only the changed questions and merge in SQL, so two people
   on one form don't overwrite each other.
 
+## A clinical form's answers are clinical staff's only
+
+Cameron, 2026-12-18. A form can be marked clinical
+(`assessment_forms.clinical`, migration 0045). Clinical staff means
+`notes.clinical_staff`, the same permission that opens the clinical note
+forms (Clinical Director and interns by default; it can be an extra).
+
+- **On the form, not a version, read at request time.** Marking a form
+  covers everything already filled in on every version of it.
+- **Only clinical staff read, start, answer, complete, void, send by link
+  or kiosk, or replace a link or code** on a clinical form. Everyone else
+  is refused with a 403 (`assertClinicalAllowed` in the assessments
+  service). The caseload check runs first, so for somebody off the case
+  it stays a 404, the same as an id that doesn't exist.
+- **Others still see that it was done.** On the record's list a clinical
+  form shows its name, status and dates with `restricted: true`, and no
+  void reason, link or kiosk (a void's reason can say as much as an
+  answer). The whole-record export lists it the same way, with no
+  answers, and says so in `omitted`. Reports never carried answers.
+- **Any builder marks; only a clinical builder unmarks.** Unmarking opens
+  every answer already given, so a builder who isn't clinical staff
+  could otherwise unmark, read, and mark again. Both are audited.
+- The participant's own side (kiosk, link) is unaffected: it's their
+  answers.
+- `notes.clinical_staff` stays in `RESTRICTION_PERMISSIONS` although it
+  now opens things, so the System Administrator, who isn't clinical, can
+  still give the Clinical Director and intern roles.
+- Intake forms have no clinical mark yet.
+
 ## The intake form is NMBM's, versioned, and lands with the admission
 
 Cameron, 2026-12-08: NMBM asked to skip sections or reveal questions
@@ -918,7 +947,8 @@ words staying theirs applies unchanged.
   referrals in and out, notes (every status), care plans, consents,
   programs with attendance, assessments with answers as option labels
   against the version's wording, follow-up calls, the documents list.
-  `omitted` says what isn't there (document files, the audit log).
+  `omitted` says what isn't there (document files, the audit log, and
+  clinical forms' answers when the exporter isn't clinical staff).
 - Nothing is stored: the export exists in the response and whatever the
   person prints or saves. It's a POST so a browser never prefetches or
   replays it.
@@ -1248,4 +1278,38 @@ offering retires it). A template's form is fixed when it's made.
   doesn't rewrite it. Null on notes from before it was recorded, shown as
   nothing rather than a guess. The permission grants nothing, so it is a
   restriction for the giving rule.
+
+## Compliance is derived, scoped and never stored (contract: QA and compliance monitoring)
+
+- **`compliance.view`** — Clinical Director, Program Manager and QA to
+  start. A front-line worker's own lists already show their clients'
+  clocks; this page is for the people watching everyone's.
+- **Scoped like everything else**: it starts from
+  `listVisibleParticipants`, so a holder with a caseload-only read sees
+  only their caseload, and the per-case-manager counts cover only those
+  clients. Holding `compliance.view` never widens what can be seen.
+- **Derived at read time** from the same rules the dashboard and the
+  record use (`lib/rules.ts` for care plans and the no-contact ladder,
+  `listAwaitingOutcome` for referrals), plus two of its own in
+  `@nmbm/shared`'s `compliance.ts`: a consent on file whose newest of
+  its kind has run out, or runs out within `CONSENT_EXPIRY_WARNING_DAYS`
+  (30), each kind on its own and revoked ones left out. A client with no
+  consent of some kind isn't a finding: which forms every client must
+  sign is still open (M15), and Cameron chose (December 2026) not to put
+  a flag on every client that nothing has yet made a rule; a note `pending_review` for `NOTE_REVIEW_LATE_DAYS` (7) Pacific
+  days or more. Nothing is written, so a fix on the record clears the
+  finding at once.
+- Case managers with no findings still get a row, so a clean caseload
+  is visible as clean rather than missing.
+
+## The access review reads sign-ins from the audit log
+
+- `GET /api/admin/users` returns `lastSignedInAt`, the newest
+  `auth.signed_in` line for that person, or null if they never signed
+  in. Nothing new is stored; the audit line already exists for every
+  sign-in.
+- The staff page flags an active account with no sign-in for
+  `STALE_ACCOUNT_DAYS` (60) days. It only flags: deactivating stays a
+  person's decision, and is still refused while the worker holds open
+  assignments.
 

@@ -1,0 +1,15 @@
+-- Clinical forms (Cameron, 2026-12-18): a form can be marked clinical,
+-- and then only clinical staff (the notes.clinical_staff permission)
+-- read, fill in, send or void what's filled in on it. Everyone else who
+-- can see the record still sees that the form was done, and when, but
+-- not the answers.
+--
+-- On the form rather than on a version: who may read the answers is a
+-- question about the form, and marking it has to cover everything
+-- already filled in on its earlier versions too.
+--
+-- Additive only: one column with a default. Every existing form starts
+-- unmarked, so nothing changes for anybody until a builder marks one,
+-- and the release before this one never reads it. Numbered 0045 with a
+-- journal "when" after 0044 (sign-in lookup, PR 49, merged into dev).
+ALTER TABLE "assessment_forms" ADD COLUMN "clinical" boolean NOT NULL DEFAULT false;

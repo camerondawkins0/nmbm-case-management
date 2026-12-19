@@ -35,6 +35,8 @@ export const noteTemplateItems = pgTable("note_template_items", {
   placeholder: text("placeholder"),
   required: boolean("required").notNull().default(false),
   options: jsonb("options").$type<QuestionOption[]>().notNull().default([]),
+  // A grid's own questions, each answered from the options (0046).
+  subquestions: jsonb("subquestions").$type<QuestionOption[]>().notNull().default([]),
   showIf: jsonb("show_if"),
   defaultValue: jsonb("default_value").$type<AnswerValue>(),
 });

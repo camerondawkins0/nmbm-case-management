@@ -105,6 +105,10 @@ export const PERMISSIONS = [
   "reports.export",
   "reports.identified",
   "reports.share",
+  // Quality assurance (contract: "quality assurance and compliance
+  // monitoring"). One screen of where each case manager's clients stand
+  // against NMBM's own deadlines. Read-only, and scoped like the caseload.
+  "compliance.view",
   // Health plan billing (CalAIM ECM, from the WSL system). Seeing what a
   // client is enrolled under and what was billed, adding the billing
   // detail to a note, withdrawing it, enrolling a client under a plan
@@ -137,6 +141,7 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   clinical_director: [
     "records.export",
+    "compliance.view",
     "incoming_referrals.manage",
     "assessments.write",
     "assessments.manage",
@@ -263,6 +268,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reports.export",
     "reports.identified",
     "reports.share",
+    "compliance.view",
     "billing.view",
     "billing.enroll",
     "feedback.submit",
@@ -288,6 +294,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "follow_ups.record",
     "reports.run",
     "reports.export",
+    "compliance.view",
     "feedback.submit",
   ],
   system_administrator: [
@@ -324,7 +331,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "records.export": { group: "Clients", label: "Export whole records", description: "Export a client's complete record. Logged with a reason, as a disclosure." },
   "notes.write": { group: "Notes and care plans", label: "Write notes", description: "Record contact notes on clients they can see." },
   "notes.approve": { group: "Notes and care plans", label: "Review notes", description: "Approve other people's notes or return them for revision." },
-  "notes.clinical_staff": { group: "Notes and care plans", label: "Clinical staff", description: "Notes they write are marked as written by clinical staff; everyone else's say non-clinical staff. Grants nothing on its own." },
+  "notes.clinical_staff": { group: "Notes and care plans", label: "Clinical staff", description: "Notes they write are marked as written by clinical staff; everyone else's say non-clinical staff. Also opens the clinical note forms and templates, and the answers on forms marked clinical, on records they can see." },
   "notes.reviewed_clinically": { group: "Notes and care plans", label: "Notes go to clinical review", description: "Their notes are signed off by a clinical reviewer, not a CHW supervisor. For interns and associates." },
   "notes.approve.clinical": { group: "Notes and care plans", label: "Review clinical notes", description: "Approve or return notes from people whose notes go to clinical review." },
   "care_plans.write": { group: "Notes and care plans", label: "Write care plans", description: "Write and submit care plans." },
@@ -361,6 +368,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "reports.export": { group: "Reports", label: "Download reports", description: "Download a report as a spreadsheet. Logged." },
   "reports.identified": { group: "Reports", label: "Names in reports", description: "Include names, dates of birth, Medi-Cal CINs, external IDs, contact details and typed reasons in a report. Logged." },
   "reports.share": { group: "Reports", label: "Share reports", description: "Make a saved report available to everyone who builds reports." },
+  "compliance.view": { group: "Reports", label: "See compliance", description: "See the compliance page: overdue care plans and reviews, missed contact, consents that have run out or are about to, notes waiting too long for review and referrals with no outcome, by case manager. Only for the clients they can see." },
   "feedback.submit": { group: "Administration", label: "Report issues", description: "Send feedback or report a problem." },
   "feedback.manage": { group: "Administration", label: "Triage feedback", description: "Work the feedback queue." },
 };
@@ -373,8 +381,11 @@ export const LOCKOUT_PERMISSIONS: Permission[] = ["admin.roles.manage", "admin.u
 // anything. Not holding one yourself is no reason you can't give a role
 // that has it — a staff manager who isn't an intern can still give
 // somebody the intern role.
-// The clinical staff mark is the same: it labels somebody's notes and
-// lets them do nothing.
+// The clinical staff mark is kept here although it now opens things
+// (clinical note forms, and clinical forms' answers): the System
+// Administrator who adds staff isn't clinical, and without this they
+// couldn't give anybody the Clinical Director or intern role. Every
+// grant is audited, and nobody can give it to themselves.
 export const RESTRICTION_PERMISSIONS: Permission[] = ["notes.reviewed_clinically", "notes.clinical_staff"];
 
 // Custom roles: a name NMBM choose for a set of the permissions above.
@@ -428,7 +439,7 @@ export const PERMISSION_NEEDS: Partial<Record<Permission, { anyOf: Permission[];
   "reports.identified": { anyOf: ["reports.run"], why: "it only decides what a report they build may show" },
   "reports.share": { anyOf: ["reports.run"], why: "only a report they can save can be shared" },
   "notes.reviewed_clinically": { anyOf: ["notes.write"], why: "it only decides who reviews the notes they write" },
-  "notes.clinical_staff": { anyOf: ["notes.write"], why: "it only marks the notes they write" },
+  "notes.clinical_staff": { anyOf: SEES_CLIENTS, why: "it marks their notes and opens clinical forms on records they can see" },
   "participants.assign": { anyOf: ["participants.read.all"], why: "reassigning needs sight of other caseloads" },
 };
 
