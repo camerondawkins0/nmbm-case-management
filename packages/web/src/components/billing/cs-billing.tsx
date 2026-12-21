@@ -115,7 +115,7 @@ export function CsContractControl({
     <p className="mt-1 text-xs text-ds-muted">
       Billed under {current ? <span className="text-ds-ink">{current.name}</span> : <span className="text-state-alert">no contract yet</span>}
       {enrolls && (
-        <button className="ml-2 underline" onClick={() => setEditing(true)}>
+        <button className="ds-text-btn ml-2" onClick={() => setEditing(true)}>
           {current ? "change" : "choose"}
         </button>
       )}
@@ -173,12 +173,12 @@ export function CsWorkBillingInline({
           </span>
           <Pill tone={CS_STATE_TONE[line.state]}>{csLineLabel(line)}</Pill>
           {records && !line.invoiceId && !open && (
-            <button className="underline" onClick={() => setOpen(true)}>
+            <button className="ds-text-btn" onClick={() => setOpen(true)}>
               correct
             </button>
           )}
           {voids && (
-            <button className="underline" onClick={() => voidLine(line)}>
+            <button className="ds-text-btn" onClick={() => voidLine(line)}>
               void billing
             </button>
           )}
@@ -362,7 +362,7 @@ function CsBillingForm({
         <span className={label}>Diagnosis codes (ICD-10, at least one, primary first)</span>
         <DiagnosisPicker value={diagnoses} onChange={setDiagnoses} options={diagnosisOptions(data.diagnosisCodes)} />
       </div>
-      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+      <label className="ds-check flex sm:col-span-2">
         <input type="checkbox" checked={isHomeless} onChange={(e) => setHomeless(e.target.checked)} />
         Experiencing homelessness (the invoice says HOMELESS in place of their address)
         {homeless === null && data.homelessSuggested && <span className="text-xs text-ds-muted">· from their housing situation</span>}

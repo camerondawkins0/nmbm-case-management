@@ -6,6 +6,7 @@ import { forgetConfig } from "../../lib/config.js";
 import { Breadcrumbs } from "../../components/breadcrumbs.js";
 import { PageLoading } from "../../components/page-loading.js";
 import { TemplateForm, type AdminConfig, type TemplateValues } from "./config-panels.js";
+import { PageHeader } from "../../components/page-header.js";
 
 // Adding a note template, on a page of its own (Cameron, 2026-12-15: "a
 // button that opens the editor on its own page", not a fold-out at the
@@ -56,23 +57,28 @@ export default function NewNoteTemplatePage() {
   return (
     <div className="ds-centered">
       <Breadcrumbs trail={[{ label: "Note templates", to: SETTINGS_TAB }, { label: "New template" }]} />
-      <h1 className="ds-display">New note template</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        A template built from questions asks its own questions, some required, some shown only when an earlier answer calls for them. A
-        text template fills in the start of a note's text. To start from an existing template instead, use Copy beside it in the list.
-      </p>
+      <PageHeader
+        title="New note template"
+        intro={
+          <>
+            A template built from questions asks its own questions, some required, some shown only when an earlier
+            answer calls for them. A text template fills in the start of a note's text. To start from an existing
+            template instead, use Copy beside it in the list.
+          </>
+        }
+      />
 
-      <div className="nmbm-card mt-6 flex flex-col gap-4">
+      <div className="nmbm-card nmbm-card--dense mt-6 flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
-          <legend className="text-sm font-medium text-ds-ink">Kind of template</legend>
-          <label className="flex items-start gap-2 text-sm">
+          <legend className="nmbm-label">Kind of template</legend>
+          <label className="ds-check flex items-start">
             <input type="radio" className="mt-1" checked={kind === "built"} onChange={() => setKind("built")} />
             <span>
               Built from questions
               <span className="block text-xs text-ds-muted">You lay out its questions on the next page, then publish it.</span>
             </span>
           </label>
-          <label className="flex items-start gap-2 text-sm">
+          <label className="ds-check flex items-start">
             <input type="radio" className="mt-1" checked={kind === "text"} onChange={() => setKind("text")} />
             <span>
               Starting text

@@ -29,13 +29,17 @@ anything that carries the look comes from the system.
 
 | Need | Use |
 |---|---|
-| Page title | `ds-display` |
-| Section title | `ds-section-heading` |
+| Page title, the page's buttons, the line under it | `<PageHeader title intro actions>` in `components/page-header.tsx` (`ds-display` only on pages outside the staff app) |
+| Section title | `ds-section-heading`, whatever level of heading it is; a part within a card takes `nmbm-label` |
 | Field label, small heading | `ds-field` (a `<label>` around its control), `nmbm-label` |
 | Text box, select, text area | `nmbm-control` (selects and text areas pick up their treatment from the element) |
 | The one main action on a view | `nmbm-btn nmbm-btn--primary` (gold). **One per view.** |
 | Other actions | `nmbm-btn--dark`, `--secondary`, `--quiet`, `--danger`, plus `--sm` or `--md` |
-| A panel | `nmbm-card` (`nmbm-card--dense` for record sections) |
+| A panel | `nmbm-card nmbm-card--dense` |
+| A table of data | `<DataTable columns={…}>` in `components/data-table.tsx`, widths from `COL` |
+| A row with a status, a date or a button beside it | `ds-cols` (`--wide` for long statuses) |
+| A record's particulars | `ds-facts`; answers read down a column, `ds-answers` |
+| A small action in a line of text | `ds-text-btn` |
 | A list of rows | `ds-list`; a lone row `ds-row`; an inline form inside a card `ds-inset` |
 | A message | `nmbm-alert nmbm-alert--alert`, `--warn`, `--ok` or `--info` |
 | A status | `<Pill tone=…>` in `components/flags.tsx`, which renders `nmbm-pill` |
@@ -62,6 +66,33 @@ The design system's own rules that matter most here:
   and is not for text.
 - The logo is used as supplied: not redrawn, recolored or set in type
   beside itself. The mark already carries "NMBM" and the line beneath it.
+
+## Columns and alignment
+
+Cameron's rule (2026-12-21): columns may vary in width where someone is
+**entering** data; where data is **displayed**, columns are a fixed width
+and the justification is uniform.
+
+- Displayed data is a `DataTable` or rows of `ds-cols`. Both declare their
+  column widths, so a column starts at the same place whoever is on the
+  list, whichever filter is on, and from one tab to the next. Everything is
+  set from the left: headings, numbers, money and statuses included. Don't
+  push a status or a date to the right edge with `justify-between`; that
+  starts it wherever the words happen to end. (A section's own heading and
+  its button still sit at either end of their line.)
+- Pick a width from `COL` by the kind of value, so a date is as wide in
+  every table. Leave one column without a width to take what's left.
+- Where the columns don't fit, a `DataTable` turns each row into a card
+  naming its values, measured on the panel rather than the window. Turn
+  that off (`stack={false}`) for a grid of figures or marks.
+- Forms may size their columns to what's in them, a grid question and the
+  permissions grid included.
+- A page that is one document or one form (a note being written, an
+  assessment, an intake, an export) is `ds-centered`.
+
+`packages/api/test/web-layout.test.ts` fails on a `<table>` or a
+`ds-display` title written outside the shared components, unless it is
+named there with a reason.
 
 ## Dates
 

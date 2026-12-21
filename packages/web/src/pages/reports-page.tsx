@@ -13,6 +13,8 @@ import {
 import { api, ApiError } from "../lib/api.js";
 import type { Me } from "../lib/types.js";
 import { DateText } from "../components/dates.js";
+import { COL, DataTable } from "../components/data-table.js";
+import { PageHeader } from "../components/page-header.js";
 
 // The report builder (R7/R8/M25). Pick what to report on, the columns or
 // what to count by, dates and filters; run it, print it, download it, save
@@ -175,16 +177,20 @@ export default function ReportsPage({ me }: { me: Me }) {
   return (
     <div>
       <div className="print:hidden">
-        <h1 className="ds-display">Reports</h1>
-        <p className="mt-1 text-sm text-ds-muted">
-          Build a report over the clients you can see: one row per record, or counts. Run it here, print it or save it
-          as a PDF, download it as a spreadsheet, or save it to run again.
-        </p>
+        <PageHeader
+          title="Reports"
+          intro={
+            <>
+              Build a report over the clients you can see: one row per record, or counts. Run it here, print it or save
+              it as a PDF, download it as a spreadsheet, or save it to run again.
+            </>
+          }
+        />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_18rem] print:block">
         <div className="min-w-0">
-          <section className="nmbm-card print:hidden" aria-label="Build a report">
+          <section className="nmbm-card nmbm-card--dense print:hidden" aria-label="Build a report">
             {openSaved && (
               <p className="mb-3 text-sm">
                 <span className="font-semibold text-ds-ink">{openSaved.name}</span>{" "}
@@ -195,7 +201,7 @@ export default function ReportsPage({ me }: { me: Me }) {
             )}
 
             <div className="flex flex-wrap items-end gap-4">
-              <label className="flex flex-col gap-1 text-xs text-ds-secondary">
+              <label className="ds-field">
                 Report on
                 <select
                   className="nmbm-control"
@@ -217,11 +223,11 @@ export default function ReportsPage({ me }: { me: Me }) {
               </label>
               {subject.dateLabel && (
                 <>
-                  <label className="flex flex-col gap-1 text-xs text-ds-secondary">
+                  <label className="ds-field">
                     {subject.dateLabel} from
                     <input type="date" className="nmbm-control" value={from} onChange={(e) => setFrom(e.target.value)} />
                   </label>
-                  <label className="flex flex-col gap-1 text-xs text-ds-secondary">
+                  <label className="ds-field">
                     to
                     <input type="date" className="nmbm-control" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
                   </label>
@@ -231,7 +237,7 @@ export default function ReportsPage({ me }: { me: Me }) {
             <p className="mt-2 text-xs text-ds-muted">{subject.description}</p>
 
             {catalog.canIdentify && (
-              <label className="mt-4 flex items-start gap-2 text-sm">
+              <label className="mt-4 ds-check flex items-start">
                 <input type="checkbox" className="mt-0.5" checked={identified} onChange={(e) => setNames(e.target.checked)} />
                 <span>
                   Include names and contact details
@@ -246,11 +252,11 @@ export default function ReportsPage({ me }: { me: Me }) {
             <fieldset className="mt-5">
               <legend className="ds-section-heading">Show</legend>
               <div className="mt-2 flex flex-wrap gap-4 text-sm">
-                <label className="flex items-center gap-2">
+                <label className="ds-check">
                   <input type="radio" name="mode" checked={mode === "rows"} onChange={() => setMode("rows")} />
                   One row per record
                 </label>
-                <label className="flex items-center gap-2">
+                <label className="ds-check">
                   <input type="radio" name="mode" checked={mode === "counts"} onChange={() => setMode("counts")} />
                   Counts by…
                 </label>
@@ -541,16 +547,16 @@ function SaveForm({
         void save(false);
       }}
     >
-      <label className="flex flex-col gap-1 text-xs text-ds-secondary">
+      <label className="ds-field">
         Name
         <input className="nmbm-control" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-ds-secondary">
+      <label className="ds-field">
         What it's for (optional)
         <input className="nmbm-control" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
       </label>
       {canShare && (
-        <label className="flex items-start gap-2 text-sm">
+        <label className="ds-check flex items-start">
           <input type="checkbox" className="mt-0.5" checked={shared} onChange={(e) => setShared(e.target.checked)} />
           <span>
             Share with everyone who builds reports
@@ -609,7 +615,7 @@ function Results({
 
   return (
     <section className="mt-6" aria-label="Report results">
-      <h2 className="text-lg font-semibold text-ds-ink">{title ?? subject.label}</h2>
+      <h2 className="ds-section-heading">{title ?? subject.label}</h2>
       <p className="text-xs text-ds-muted">
         {conditions.length ? conditions.join(" · ") : "All dates, no filters"}
         {request.identified ? " · includes names" : ""} · run {at.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
@@ -623,32 +629,25 @@ function Results({
           </span>
         )}
       </p>
-      <div className="ds-panel mt-2">
-        <div className="ds-panel__scroll">
-          <table className="ds-table">
-            <thead>
-              <tr>
-                {result.columns.map((c) => (
-                  <th key={c.key} style={c.type === "number" ? { textAlign: "right" } : undefined}>
-                    {c.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result.rows.map((row, i) => (
-                <tr key={i}>
-                  {result.columns.map((c) => (
-                    <td key={c.key} className={c.type === "number" ? "text-right tabular-nums" : undefined}>
-                      {cell(row[c.key] ?? null, c.type)}
-                    </td>
-                  ))}
-                </tr>
+      <div className="mt-3">
+        <DataTable
+          columns={result.columns.map((c) => ({
+            label: c.label,
+            width: c.type === "number" ? COL.number : c.type === "date" ? COL.date : COL.person,
+          }))}
+          stack={false}
+          footer={result.rows.length === 0 && <p className="ds-panel__empty">Nothing matches.</p>}
+        >
+          {result.rows.map((row, i) => (
+            <tr key={i}>
+              {result.columns.map((c) => (
+                <td key={c.key} className={c.type === "number" ? "tabular-nums" : undefined}>
+                  {cell(row[c.key] ?? null, c.type)}
+                </td>
               ))}
-            </tbody>
-          </table>
-        </div>
-        {result.rows.length === 0 && <p className="ds-panel__empty">Nothing matches.</p>}
+            </tr>
+          ))}
+        </DataTable>
       </div>
     </section>
   );

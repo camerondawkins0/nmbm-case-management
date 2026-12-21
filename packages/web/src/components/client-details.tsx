@@ -242,11 +242,11 @@ export function ClientDetailsSection({
         </form>
       ) : (
         <>
-          <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+          <dl className="ds-facts ds-facts--two mt-3">
             {rows.map(([name, v]) => (
               <div key={name}>
-                <dt className="text-xs text-ds-muted">{name}</dt>
-                <dd className={v ? "text-ds-ink" : "text-ds-muted"}>{v || "Not recorded"}</dd>
+                <dt>{name}</dt>
+                <dd className={v ? undefined : "text-ds-muted"}>{v || "Not recorded"}</dd>
               </div>
             ))}
           </dl>

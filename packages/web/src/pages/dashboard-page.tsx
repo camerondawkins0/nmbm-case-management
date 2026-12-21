@@ -6,6 +6,7 @@ import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNo
 import { can } from "../lib/use-me.js";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, ParticipantLink, Pill } from "../components/flags.js";
 import { Timestamp } from "../components/dates.js";
+import { PageHeader } from "../components/page-header.js";
 
 // A card shows this many rows until asked for the rest, so every card in
 // a row of the grid stays about the same size however large the caseload
@@ -81,9 +82,9 @@ export default function DashboardPage({ me }: { me: Me }) {
           title: "Waiting for your approval",
           empty: "No care plans waiting for you.",
           rows: data.awaitingReview.map((plan) => (
-            <li key={plan.id} className="ds-today-card__row">
+            <li key={plan.id} className="ds-today-card__row ds-cols ds-cols--wide">
               <span className="ds-person">{plan.firstName} {plan.lastName}</span>
-              <Link to="/care-plans/review" className="text-sm text-ds-accent hover:underline">
+              <Link to="/care-plans/review" className="ds-link text-sm">
                 Review plan
               </Link>
             </li>
@@ -134,7 +135,7 @@ export default function DashboardPage({ me }: { me: Me }) {
 
   return (
     <div>
-      <h1 className="ds-display">Good morning, {firstName}</h1>
+      <PageHeader title={<>Good morning, {firstName}</>} />
       <div className="ds-stats mt-6">
         <Link to="/participants" className="ds-stat">
           <span className="ds-stat__label">On your caseload</span>
@@ -250,14 +251,14 @@ type RowKind = "no-contact" | "plan-missing" | "review-due" | "returned";
 // so the same person doesn't repeat an identical wall of pills twice.
 function ParticipantRowItem({ row, kind }: { row: ParticipantRow; kind: RowKind }) {
   return (
-    <li className="ds-today-card__row">
+    <li className="ds-today-card__row ds-cols ds-cols--wide">
       <ParticipantLink
         id={row.id}
         firstName={row.firstName}
         lastName={row.lastName}
         tab={kind === "no-contact" ? undefined : "care-plan"}
       />
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {kind === "no-contact" && (
           <>
             <MolinaLetterPill flags={row.flags.noContact} />
@@ -272,8 +273,8 @@ function ParticipantRowItem({ row, kind }: { row: ParticipantRow; kind: RowKind 
 
 function ReturnedNoteItem({ note }: { note: ReturnedNote }) {
   return (
-    <li className="ds-today-card__row ds-today-card__row--stacked">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <li className="ds-today-card__row">
+      <div className="ds-cols ds-cols--wide">
         <Link to={`/notes/${note.id}`} className="ds-person hover:underline">
           {note.firstName} {note.lastName}
         </Link>
@@ -289,15 +290,15 @@ function ReturnedNoteItem({ note }: { note: ReturnedNote }) {
 
 function ReferralItem({ referral }: { referral: ReferralAwaitingOutcome }) {
   return (
-    <li className="ds-today-card__row">
+    <li className="ds-today-card__row ds-cols ds-cols--wide">
       <span className="min-w-0">
         <Link to={`/participants/${referral.participantId}?tab=referrals`} className="ds-person hover:underline">
           {referral.firstName} {referral.lastName}
         </Link>
-        <span className="text-ds-muted"> — {referral.serviceType}, {referral.partnerName}</span>
+        <span className="block text-xs text-ds-muted">{referral.serviceType}, {referral.partnerName}</span>
       </span>
       <Pill tone={referral.overdue ? "warn" : "muted"}>
-        {referral.daysWaiting === 0 ? "sent today" : `${referral.daysWaiting} days waiting`}
+        {referral.daysWaiting === 0 ? "Sent today" : `${referral.daysWaiting} days waiting`}
       </Pill>
     </li>
   );

@@ -50,7 +50,7 @@ export function PlaceDialog({ bed, onClose, onPlaced }: { bed: BedRow; onClose: 
 
   const select = (key: "housing_agreements" | "housing_referral_sources" | "housing_target_populations", field: "agreementId" | "referralSourceId" | "targetPopulationId", text: string) => (
     <label className="ds-field">
-      <span>{text}</span>
+      {text}
       <select className="nmbm-control" value={form[field]} onChange={set(field)}>
         <option value="">Not set</option>
         {(lists?.[key] ?? []).map((i) => (
@@ -68,7 +68,7 @@ export function PlaceDialog({ bed, onClose, onPlaced }: { bed: BedRow; onClose: 
       <form onSubmit={place} className="flex flex-col gap-3">
         {!picked ? (
           <label className="ds-field">
-            <span>Who</span>
+            Who
             <input type="search" className="nmbm-control" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, or date of birth" autoFocus />
             {results && (
               <ul className="ds-list mt-1 max-h-52 overflow-y-auto">
@@ -99,11 +99,11 @@ export function PlaceDialog({ bed, onClose, onPlaced }: { bed: BedRow; onClose: 
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="ds-field">
-            <span>Moved in</span>
+            Moved in
             <input type="date" required className="nmbm-control" value={form.entryDate} max={todayInOrg()} onChange={set("entryDate")} />
           </label>
           <label className="ds-field">
-            <span>Monthly rent</span>
+            Monthly rent
             <input className="nmbm-control is-mono" inputMode="decimal" value={form.rent} placeholder={bed.roomMonthlyRent ?? "Not set"} onChange={set("rent")} />
             <p className="text-xs text-ds-muted">
               {bed.roomMonthlyRent ? `Blank for the room's ${money(bed.roomMonthlyRent)} a month. 0 if they pay nothing.` : "This room has no standard rate. 0 if they pay nothing."}

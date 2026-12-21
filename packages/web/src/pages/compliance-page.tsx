@@ -11,6 +11,8 @@ import { api } from "../lib/api.js";
 import { PageLoading } from "../components/page-loading.js";
 import { ParticipantLink, Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
+import { COL, DataTable } from "../components/data-table.js";
+import { PageHeader } from "../components/page-header.js";
 
 // The deadlines that cost the most to miss come first, as on the home
 // screen: a missed-contact run ends in disenrollment, a consent that ran
@@ -59,12 +61,14 @@ export default function CompliancePage() {
 
   return (
     <div>
-      <h1 className="ds-display">Compliance</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        {data.clientsWithFindings === 0
-          ? `All ${data.activeClients} active clients are up to date as of ${data.asOf}.`
-          : `${data.clientsWithFindings} of ${data.activeClients} active clients need something, as of ${data.asOf}.`}
-      </p>
+      <PageHeader
+        title="Compliance"
+        intro={
+          data.clientsWithFindings === 0
+            ? `All ${data.activeClients} active clients are up to date as of ${data.asOf}.`
+            : `${data.clientsWithFindings} of ${data.activeClients} active clients need something, as of ${data.asOf}.`
+        }
+      />
 
       <div className="ds-stats mt-6">
         {COMPLIANCE_ISSUES.map((key) => {
@@ -87,55 +91,51 @@ export default function CompliancePage() {
       </div>
 
       <h2 className="ds-section-heading mt-8">By case manager</h2>
-      <div className="ds-panel mt-3">
-        <div className="ds-panel__scroll">
-          <table className="ds-table w-full min-w-[720px] text-sm">
-            <thead>
-              <tr>
-                <th>Case manager</th>
-                <th>Active clients</th>
-                <th>Need something</th>
-                <th>Missed contact</th>
-                <th>Plans past due</th>
-                <th>Reviews overdue</th>
-                <th>Consents</th>
-                <th>Notes late</th>
+      <div className="mt-3">
+        <DataTable
+          columns={[
+            { label: "Case manager", width: COL.staff },
+            { label: "Active clients", width: COL.number },
+            { label: "Need something", width: COL.number },
+            { label: "Missed contact", width: COL.number },
+            { label: "Plans past due", width: COL.number },
+            { label: "Reviews overdue", width: COL.number },
+            { label: "Consents", width: COL.number },
+            { label: "Notes late", width: COL.number },
+          ]}
+          stack={false}
+        >
+          {data.caseManagers.map((m) => {
+            const key = m.workerId ?? "unassigned";
+            return (
+              <tr key={key}>
+                <td>
+                  <button
+                    type="button"
+                    className="ds-person hover:underline"
+                    aria-pressed={worker === key}
+                    onClick={() => setWorker(worker === key ? ALL : key)}
+                  >
+                    {m.workerName ?? "No case manager"}
+                  </button>
+                </td>
+                <td>{m.caseload}</td>
+                <td>{m.clientsWithFindings}</td>
+                <td>{m.counts.no_contact}</td>
+                <td>{m.counts.care_plan_overdue}</td>
+                <td>{m.counts.care_plan_review_overdue}</td>
+                <td>{m.counts.consent_expired + m.counts.consent_expiring}</td>
+                <td>{m.counts.note_review_late}</td>
               </tr>
-            </thead>
-            <tbody>
-              {data.caseManagers.map((m) => {
-                const key = m.workerId ?? "unassigned";
-                return (
-                  <tr key={key}>
-                    <td>
-                      <button
-                        type="button"
-                        className="ds-person hover:underline"
-                        aria-pressed={worker === key}
-                        onClick={() => setWorker(worker === key ? ALL : key)}
-                      >
-                        {m.workerName ?? "No case manager"}
-                      </button>
-                    </td>
-                    <td>{m.caseload}</td>
-                    <td>{m.clientsWithFindings}</td>
-                    <td>{m.counts.no_contact}</td>
-                    <td>{m.counts.care_plan_overdue}</td>
-                    <td>{m.counts.care_plan_review_overdue}</td>
-                    <td>{m.counts.consent_expired + m.counts.consent_expiring}</td>
-                    <td>{m.counts.note_review_late}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+            );
+          })}
+        </DataTable>
       </div>
 
-      <div className="mt-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="mt-8">
         <h2 className="ds-section-heading">Clients to look at</h2>
-        <div className="flex flex-wrap items-end gap-4">
-          <label className="flex flex-col gap-1 text-xs text-ds-secondary">
+        <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
+          <label className="ds-field">
             Case manager
             <select className="nmbm-control" value={worker} onChange={(e) => setWorker(e.target.value)}>
               <option value={ALL}>Everyone</option>
@@ -146,7 +146,7 @@ export default function CompliancePage() {
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-xs text-ds-secondary">
+          <label className="ds-field">
             Finding
             <select className="nmbm-control" value={issue} onChange={(e) => setIssue(e.target.value as ComplianceIssue | typeof ALL)}>
               <option value={ALL}>Any</option>
@@ -163,57 +163,53 @@ export default function CompliancePage() {
       {clients.length === 0 ? (
         <p className="mt-3 text-sm text-ds-muted">Nothing to look at here.</p>
       ) : (
-        <div className="ds-panel mt-3">
-          <div className="ds-panel__scroll">
-            {/* One card per client on a phone: the findings are the column
-                that matters, and a fixed width pushed them off the screen. */}
-            <table className="ds-table ds-table--stack w-full text-sm">
-              <thead>
-                <tr>
-                  <th>Client</th>
-                  <th>Case manager</th>
-                  <th>What needs doing</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clients.map((c) => (
-                  <tr key={c.participantId}>
-                    <td>
-                      <ParticipantLink
-                        id={c.participantId}
-                        firstName={c.firstName}
-                        lastName={c.lastName}
-                        tab={TAB[c.findings[0]!.issue]}
-                      />
-                      {c.clientId && <span className="ml-2 text-xs text-ds-muted">{c.clientId}</span>}
-                    </td>
-                    <td className="text-ds-secondary">{c.workerName ?? "No case manager"}</td>
-                    <td>
-                      <ul className="flex flex-col gap-1">
-                        {c.findings
-                          .filter((f) => issue === ALL || f.issue === issue)
-                          .map((f) => (
-                            <li key={f.issue} className="flex flex-wrap items-center gap-2">
-                              <Pill tone={ALERT.includes(f.issue) ? "alert" : "warn"}>{COMPLIANCE_ISSUE_LABELS[f.issue]}</Pill>
-                              <span className="text-ds-secondary">
-                                {f.date && f.detail.endsWith(f.date) ? (
-                                  <>
-                                    {f.detail.slice(0, -f.date.length)}
-                                    <DateText value={f.date} />
-                                  </>
-                                ) : (
-                                  f.detail
-                                )}
-                              </span>
-                            </li>
-                          ))}
-                      </ul>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div className="mt-3">
+          <DataTable
+            columns={[
+              { label: "Client", width: COL.person },
+              { label: "ID", width: COL.id },
+              { label: "Case manager", width: COL.staff },
+              { label: "What needs doing" },
+            ]}
+          >
+            {clients.map((c) => (
+              <tr key={c.participantId}>
+                <td>
+                  <ParticipantLink
+                    id={c.participantId}
+                    firstName={c.firstName}
+                    lastName={c.lastName}
+                    tab={TAB[c.findings[0]!.issue]}
+                  />
+                </td>
+                <td className="ds-num text-ds-secondary">{c.clientId}</td>
+                <td className="text-ds-secondary">{c.workerName ?? "No case manager"}</td>
+                <td>
+                  <ul className="flex flex-col gap-1">
+                    {c.findings
+                      .filter((f) => issue === ALL || f.issue === issue)
+                      .map((f) => (
+                        <li key={f.issue} className="ds-finding">
+                          <Pill tone={ALERT.includes(f.issue) ? "alert" : "warn"}>
+                            {COMPLIANCE_ISSUE_LABELS[f.issue]}
+                          </Pill>
+                          <span className="text-ds-secondary">
+                            {f.date && f.detail.endsWith(f.date) ? (
+                              <>
+                                {f.detail.slice(0, -f.date.length)}
+                                <DateText value={f.date} />
+                              </>
+                            ) : (
+                              f.detail
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
         </div>
       )}
 

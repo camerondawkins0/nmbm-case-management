@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../lib/api.js";
 import type { CarePlanStatus } from "@nmbm/shared";
 import { Timestamp } from "../components/dates.js";
+import { PageHeader } from "../components/page-header.js";
 
 type PendingPlan = {
   id: string;
@@ -47,10 +48,10 @@ export default function CarePlanReviewPage() {
 
   return (
     <div>
-      <h1 className="ds-display">Care plans awaiting review</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        {plans.length === 0 ? "Nothing waiting." : `${plans.length} waiting for a decision.`}
-      </p>
+      <PageHeader
+        title="Care plans awaiting review"
+        intro={plans.length === 0 ? "Nothing waiting." : `${plans.length} waiting for a decision.`}
+      />
 
       {error && (
         <p className="nmbm-alert nmbm-alert--alert mt-4">
@@ -61,12 +62,12 @@ export default function CarePlanReviewPage() {
       <ul className="ds-tiles ds-tiles--wide mt-6">
         {plans.map((plan) => (
           <li key={plan.id} className="nmbm-card nmbm-card--dense">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-medium text-ds-ink">
+            <div className="ds-cols ds-cols--wide">
+              <span className="ds-person">
                 {plan.firstName} {plan.lastName}
               </span>
               <span className="text-xs text-ds-muted">
-                submitted <Timestamp at={plan.updatedAt} />
+                Submitted <Timestamp at={plan.updatedAt} />
               </span>
             </div>
             <p className="mt-2 whitespace-pre-wrap text-sm text-ds-secondary">{plan.goals}</p>

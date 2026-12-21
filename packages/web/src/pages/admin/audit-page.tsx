@@ -3,6 +3,8 @@ import { api, ApiError } from "../../lib/api.js";
 import type { AuditEntry } from "../../lib/types.js";
 import { Timestamp } from "../../components/dates.js";
 import { PageLoading } from "../../components/page-loading.js";
+import { COL, DataTable } from "../../components/data-table.js";
+import { PageHeader } from "../../components/page-header.js";
 
 // The server caps a read at 500; past that, the answer is a report, not
 // a longer page.
@@ -51,10 +53,10 @@ export default function AuditPage() {
 
   return (
     <div>
-      <h1 className="ds-display">Audit log</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        Who did what, newest first. Entries are written by the action itself and can't be edited or removed.
-      </p>
+      <PageHeader
+        title="Audit log"
+        intro="Who did what, newest first. Entries are written by the action itself and can't be edited or removed."
+      />
       {error && <p className="nmbm-alert nmbm-alert--alert mt-4">{error}</p>}
 
       <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -73,42 +75,37 @@ export default function AuditPage() {
         </span>
       </div>
 
-      <div className="ds-panel mt-4">
-        <div className="ds-panel__scroll">
-          <table className="ds-table ds-table--stack">
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Who</th>
-                <th>What</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((entry) => (
-                <tr key={entry.id} className="align-top">
-                  <td className="whitespace-nowrap text-ds-muted">
-                    <Timestamp at={entry.createdAt} withTime />
-                  </td>
-                  <td>
-                    {/* No actor means the participant did it, through their own link. */}
-                    <div className="font-medium text-ds-ink">{entry.actorName ?? "Participant (own link)"}</div>
-                    {entry.actorEmail && <div className="text-xs text-ds-muted">{entry.actorEmail}</div>}
-                  </td>
-                  <td className="text-ds-ink">{actionLabel(entry.action)}</td>
-                  <td className="max-w-md text-ds-muted">
-                    {entry.redacted ? <em>Hidden: about a client</em> : entry.detail}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {shown.length === 0 && (
-          <p className="ds-panel__empty">
-            {entries.length === 0 ? "Nothing has been recorded yet." : "No entries match that search."}
-          </p>
-        )}
+      <div className="mt-4">
+        <DataTable
+          columns={[
+            { label: "When", width: COL.dateTime },
+            { label: "Who", width: "15rem" },
+            { label: "What", width: "15rem" },
+            { label: "Details" },
+          ]}
+          footer={
+            shown.length === 0 && (
+              <p className="ds-panel__empty">
+                {entries.length === 0 ? "Nothing has been recorded yet." : "No entries match that search."}
+              </p>
+            )
+          }
+        >
+          {shown.map((entry) => (
+            <tr key={entry.id} className="align-top">
+              <td className="text-ds-muted">
+                <Timestamp at={entry.createdAt} withTime />
+              </td>
+              <td>
+                {/* No actor means the participant did it, through their own link. */}
+                <div className="font-medium text-ds-ink">{entry.actorName ?? "Participant (own link)"}</div>
+                {entry.actorEmail && <div className="text-xs text-ds-muted">{entry.actorEmail}</div>}
+              </td>
+              <td className="text-ds-ink">{actionLabel(entry.action)}</td>
+              <td className="text-ds-muted">{entry.redacted ? <em>Hidden: about a client</em> : entry.detail}</td>
+            </tr>
+          ))}
+        </DataTable>
       </div>
 
       {more && (

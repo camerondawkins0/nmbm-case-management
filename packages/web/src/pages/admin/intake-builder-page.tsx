@@ -36,6 +36,7 @@ import {
   type IntakeFiles,
   type IntakeSignatures,
 } from "../../components/intake-form-fields.js";
+import { PageHeader } from "../../components/page-header.js";
 
 const inputClass = "nmbm-control";
 
@@ -299,28 +300,35 @@ export default function IntakeBuilderPage() {
   return (
     <div>
       <Breadcrumbs trail={[{ label: "Intake forms", to: "/admin/intake" }, { label: form.name }]} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">{form.name}</h1>
-          <p className="mt-1 text-sm text-ds-muted">
+      <PageHeader
+        title={form.name}
+        intro={
+          <>
             Version {version.versionNumber} · {isDraft ? "draft, not yet in use" : "published"}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {form.isDefault && <Pill tone="gold">default</Pill>}
-          {!form.active && <Pill tone="alert">retired</Pill>}
-          <select aria-label="Version" value={version.id} onChange={(e) => void switchTo(e.target.value)} className={inputClass}>
-            {form.versions.map((v) => (
-              <option key={v.id} value={v.id}>
-                v{v.versionNumber} {v.status === "draft" ? "(draft)" : ""}
-              </option>
-            ))}
-          </select>
-          <button onClick={() => setPreviewOnly((p) => !p)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
-            {previewOnly ? "Back to editing" : "Preview"}
-          </button>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            {form.isDefault && <Pill tone="gold">default</Pill>}
+            {!form.active && <Pill tone="alert">retired</Pill>}
+            <select
+              aria-label="Version"
+              value={version.id}
+              onChange={(e) => void switchTo(e.target.value)}
+              className={inputClass}
+            >
+              {form.versions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  v{v.versionNumber} {v.status === "draft" ? "(draft)" : ""}
+                </option>
+              ))}
+            </select>
+            <button onClick={() => setPreviewOnly((p) => !p)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
+              {previewOnly ? "Back to editing" : "Preview"}
+            </button>
+          </>
+        }
+      />
 
       {notice && <p className="nmbm-alert nmbm-alert--ok mt-4">{notice}</p>}
       {error && <p className="nmbm-alert nmbm-alert--alert mt-4">{error}</p>}
@@ -460,7 +468,7 @@ export default function IntakeBuilderPage() {
                       form.active ? "Intake form retired." : "Intake form back in use.",
                     )
                   }
-                  className="text-ds-muted underline-offset-2 hover:underline"
+                  className="ds-text-btn"
                 >
                   {form.active ? "Retire this intake form" : "Bring this intake form back into use"}
                 </button>
@@ -556,13 +564,13 @@ function ItemEditor({
         </div>
       </div>
 
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         {TITLE_LABELS[item.kind]}
         <input value={item.title} onChange={(e) => onChange({ title: e.target.value })} className={inputClass} />
       </label>
 
       {item.kind === "question" && (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="ds-field">
           Answer
           <select
             value={item.questionType ?? "short_text"}
@@ -582,7 +590,7 @@ function ItemEditor({
       )}
 
       {item.kind === "consent" && (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="ds-field">
           Kind of consent
           <select
             value={item.consentType ?? "general_services"}
@@ -603,7 +611,7 @@ function ItemEditor({
       )}
 
       {item.kind === "consent" && (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="ds-field">
           Signature
           <select
             value={item.signature}
@@ -623,7 +631,7 @@ function ItemEditor({
       )}
 
       {item.kind !== "section" && (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="ds-field">
           {item.kind === "consent" ? "The consent's text" : item.kind === "info" ? "Text" : "Help text (optional)"}
           {item.kind === "consent" || item.kind === "info" ? (
             <textarea
@@ -648,7 +656,7 @@ function ItemEditor({
       )}
 
       {(item.kind === "question" || item.kind === "document" || item.kind === "consent") && (
-        <label className="flex items-center gap-2 text-sm">
+        <label className="ds-check flex">
           <input type="checkbox" checked={item.required} onChange={(e) => onChange({ required: e.target.checked })} />
           {item.kind === "consent"
             ? "Required for admission (must be agreed to)"
@@ -682,7 +690,7 @@ function RuleEditor({
     return (
       <p className="text-xs text-ds-muted">
         {describeRule(rule, targets, item.kind)}.{" "}
-        <button onClick={() => onChange(null)} className="underline">
+        <button onClick={() => onChange(null)} className="ds-text-btn">
           Remove the rule
         </button>
       </p>

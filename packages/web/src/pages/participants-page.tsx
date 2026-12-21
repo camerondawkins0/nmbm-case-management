@@ -12,6 +12,8 @@ import { ClientIds, parseSearch, SearchResults, useParticipantSearch } from "../
 import { DateText } from "../components/dates.js";
 import { TagChips } from "../components/client-tags.js";
 import type { TagChip } from "../lib/types.js";
+import { COL, DataTable } from "../components/data-table.js";
+import { PageHeader } from "../components/page-header.js";
 
 // The tags on these rows, once each, in the order they first appear (which
 // is the administrator's order, as the server sends each row's chips).
@@ -83,19 +85,16 @@ export default function ParticipantsPage({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="ds-display">{PARTICIPANT_LABEL_PLURAL}</h1>
-        <div className="flex flex-wrap items-center gap-4">
-          {canAdmit && (
-            <Link
-              to="/participants/new"
-              className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
-            >
+      <PageHeader
+        title={PARTICIPANT_LABEL_PLURAL}
+        actions={
+          canAdmit && (
+            <Link to="/participants/new" className="nmbm-btn nmbm-btn--primary nmbm-btn--md">
               New intake
             </Link>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {notice && (
         <p className="nmbm-alert nmbm-alert--ok mt-4">
@@ -103,7 +102,7 @@ export default function ParticipantsPage({
         </p>
       )}
 
-      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+      <div className="mt-6 flex flex-wrap items-end gap-x-5 gap-y-3">
       <input
         type="search"
         value={searchText}
@@ -114,13 +113,13 @@ export default function ParticipantsPage({
       />
       {/* The filter sits with the search it narrows, not beside New intake. */}
       {view === "active" && !searchQuery && (
-        <label className="ds-check">
+        <label className="ds-check min-h-8">
           <input type="checkbox" checked={onlyAttention} onChange={(e) => setOnlyAttention(e.target.checked)} />
           Needs attention only
         </label>
       )}
       {!searchQuery && (tagOptions.length > 0 || tagFilter) && (
-        <label className="flex items-center gap-2 text-sm">
+        <label className="ds-field">
           Tag
           <select value={tagFilter} onChange={(e) => chooseTag(e.target.value)} className="nmbm-control w-auto" aria-label="Show only clients with this tag">
             <option value="">Any tag</option>
@@ -157,50 +156,50 @@ export default function ParticipantsPage({
       </div>
 
       {view === "active" ? (
-        <div className="ds-panel mt-4"><div className="ds-panel__scroll">
-          <table className="ds-table min-w-[720px]">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>ID</th>
-                <th>Plan</th>
-                <th>Enrolled</th>
-                <th>Tags</th>
-                <th>Status</th>
+        <div className="mt-4">
+          <DataTable
+            columns={[
+              { label: "Name", width: COL.person },
+              { label: "ID", width: COL.id },
+              { label: "Plan", width: COL.short },
+              { label: "Enrolled", width: COL.date },
+              { label: "Tags" },
+              { label: "Status", width: COL.status },
+            ]}
+            footer={
+              visible.length === 0 && (
+                <p className="ds-panel__empty">
+                  {tagName ? `Nobody on this list is tagged ${tagName} right now.` : "Nothing to show."}
+                </p>
+              )
+            }
+          >
+            {visible.map((row) => (
+              <tr key={row.id}>
+                <td>
+                  <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
+                  {/* On this list because they share it, not hold it. */}
+                  {row.secondaryWorkerId === meId && (
+                    <span
+                      className="nmbm-pill nmbm-pill--muted ml-2"
+                      title={row.workerName ? `${row.workerName} is the case manager` : undefined}
+                    >
+                      Secondary
+                    </span>
+                  )}
+                </td>
+                <td>
+                  <ClientIds clientId={row.clientId} externalId={row.externalId} />
+                </td>
+                <td className="text-ds-secondary">{row.payer ? (PAYER_LABELS[row.payer] ?? row.payer) : "—"}</td>
+                <td className="text-ds-secondary">{row.startDate ? <DateText value={row.startDate} /> : "—"}</td>
+                <td>{row.tags.length > 0 ? <TagChips tags={row.tags} /> : <span className="text-ds-muted">—</span>}</td>
+                <td>
+                  <StatusSummary noContact={row.flags.noContact} carePlan={row.flags.carePlan} />
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
-                    {/* On this list because they share it, not hold it. */}
-                    {row.secondaryWorkerId === meId && (
-                      <span
-                        className="nmbm-pill nmbm-pill--muted ml-2"
-                        title={row.workerName ? `${row.workerName} is the case manager` : undefined}
-                      >
-                        Secondary
-                      </span>
-                    )}
-                  </td>
-                  <td><ClientIds clientId={row.clientId} externalId={row.externalId} /></td>
-                  <td className="text-ds-secondary">
-                    {row.payer ? (PAYER_LABELS[row.payer] ?? row.payer) : "—"}
-                  </td>
-                  <td className="text-ds-secondary">{row.startDate ? <DateText value={row.startDate} /> : "—"}</td>
-                  <td>{row.tags.length > 0 ? <TagChips tags={row.tags} /> : <span className="text-ds-muted">—</span>}</td>
-                  <td>
-                    <StatusSummary noContact={row.flags.noContact} carePlan={row.flags.carePlan} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </div>
-          {visible.length === 0 && (
-            <p className="ds-panel__empty">{tagName ? `Nobody on this list is tagged ${tagName} right now.` : "Nothing to show."}</p>
-          )}
+            ))}
+          </DataTable>
         </div>
       ) : (
         <ClosedTable rows={closed && byTag(closed)} seesAll={seesAllClosed} />
@@ -220,42 +219,44 @@ function ClosedTable({ rows, seesAll }: { rows: ClosedParticipantRow[] | null; s
           ? `Former ${PARTICIPANT_LABEL_PLURAL.toLowerCase()}, most recently closed first. Nothing here counts toward anyone's caseload; open a record to see its history or readmit.`
           : `${PARTICIPANT_LABEL_PLURAL} whose case closed while you were their worker. You can still open their records, read-only, until the date shown.`}
       </p>
-      <div className="ds-panel"><div className="ds-panel__scroll">
-      <table className="ds-table min-w-[720px]">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>ID</th>
-            <th>Born</th>
-            <th>Enrolled</th>
-            <th>Closed</th>
-            <th>Reason</th>
-            <th>Tags</th>
-            {!seesAll && <th>Visible until</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id}>
-              <td>
-                <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
-              </td>
-              <td><ClientIds clientId={row.clientId} externalId={row.externalId} /></td>
-              <td className="text-ds-secondary"><DateText value={row.dateOfBirth} /></td>
-              <td className="text-ds-secondary"><DateText value={row.startDate} /></td>
-              <td className="text-ds-secondary">{row.endDate ? <DateText value={row.endDate} /> : "—"}</td>
+      <DataTable
+        columns={[
+          { label: "Name", width: COL.person },
+          { label: "ID", width: COL.id },
+          { label: "Born", width: COL.date },
+          { label: "Enrolled", width: COL.date },
+          { label: "Closed", width: COL.date },
+          { label: "Reason", width: COL.staff },
+          { label: "Tags" },
+          ...(seesAll ? [] : [{ label: "Visible until", width: COL.date }]),
+        ]}
+        footer={rows.length === 0 && <p className="ds-panel__empty">No closed records.</p>}
+      >
+        {rows.map((row) => (
+          <tr key={row.id}>
+            <td>
+              <ParticipantLink id={row.id} firstName={row.firstName} lastName={row.lastName} />
+            </td>
+            <td>
+              <ClientIds clientId={row.clientId} externalId={row.externalId} />
+            </td>
+            <td className="text-ds-secondary">
+              <DateText value={row.dateOfBirth} />
+            </td>
+            <td className="text-ds-secondary">
+              <DateText value={row.startDate} />
+            </td>
+            <td className="text-ds-secondary">{row.endDate ? <DateText value={row.endDate} /> : "—"}</td>
+            <td className="text-ds-secondary">{row.closureReason ? CLOSURE_REASON_LABELS[row.closureReason] : "—"}</td>
+            <td>{row.tags.length > 0 ? <TagChips tags={row.tags} /> : <span className="text-ds-muted">—</span>}</td>
+            {!seesAll && (
               <td className="text-ds-secondary">
-                {row.closureReason ? CLOSURE_REASON_LABELS[row.closureReason] : "—"}
+                <DateText value={row.accessUntil} />
               </td>
-              <td>{row.tags.length > 0 ? <TagChips tags={row.tags} /> : <span className="text-ds-muted">—</span>}</td>
-              {!seesAll && <td className="text-ds-secondary"><DateText value={row.accessUntil} /></td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-      {rows.length === 0 && <p className="ds-panel__empty">No closed records.</p>}
-      </div>
+            )}
+          </tr>
+        ))}
+      </DataTable>
     </div>
   );
 }

@@ -176,7 +176,7 @@ export function DocumentsSection({
       <ul className="mt-3 flex flex-col gap-2">
         {visible.map((doc) => (
           <li key={doc.id} className="ds-row">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="ds-cols">
               {doc.status === "uploaded" ? (
                 <button
                   onClick={() => open(doc)}
@@ -220,7 +220,7 @@ export function DocumentsSection({
       {voidedCount > 0 && (
         <button
           onClick={() => setShowVoided((v) => !v)}
-          className="mt-2 text-xs text-ds-muted underline-offset-2 hover:underline"
+          className="ds-text-btn mt-2"
         >
           {showVoided ? "Hide voided" : `Show voided (${voidedCount})`}
         </button>
@@ -229,7 +229,7 @@ export function DocumentsSection({
       {adding && (
         <div className="nmbm-card nmbm-card--dense mt-3">
           <div className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               File
               <input
                 ref={fileInput}
@@ -244,7 +244,7 @@ export function DocumentsSection({
               />
             </label>
             {fileProblem && <p className="text-xs text-state-alert">{fileProblem}</p>}
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               What is it?
               <input
                 value={description}
@@ -254,7 +254,7 @@ export function DocumentsSection({
               />
             </label>
             {record.consents.length > 0 && (
-              <label className="flex flex-col gap-1 text-sm">
+              <label className="ds-field">
                 Scan of a consent form? (optional)
                 <select
                   value={consentId}

@@ -118,7 +118,7 @@ function OptionList({
       <button
         type="button"
         onClick={() => onChange([...list, blank()])}
-        className="self-start text-xs text-ds-muted underline underline-offset-2"
+        className="ds-text-btn self-start"
       >
         Add {/^[aeiou]/.test(noun) ? "an" : "a"} {noun}
       </button>

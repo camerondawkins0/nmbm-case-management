@@ -201,11 +201,11 @@ export function NoteForm({
   }
 
   return (
-    <form onSubmit={submit} className={heading ? "nmbm-card nmbm-card--dense mt-6" : "nmbm-card"}>
+    <form onSubmit={submit} className={heading ? "nmbm-card nmbm-card--dense mt-6" : "nmbm-card nmbm-card--dense"}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {heading ? <h2 className="ds-section-heading">{heading}</h2> : <span />}
+        {heading && <h2 className="ds-section-heading">{heading}</h2>}
         {templates.length > 0 && (
-          <label className="flex items-center gap-2 text-sm text-ds-secondary">
+          <label className="ds-field">
             Template
             <select value={templateId} onChange={(e) => chooseTemplate(e.target.value)} className="nmbm-control">
               <option value="">None (plain note)</option>
@@ -248,10 +248,10 @@ export function NoteForm({
           </span>
         </div>
       )}
-      <div className="mt-3 flex flex-wrap gap-4 text-sm">
+      <div className="mt-3 flex flex-wrap items-end gap-x-6 gap-y-3">
         {/* A clinical form is a session that happened: no "Could not reach". */}
         {(form ? (["contacted"] as ContactResult[]) : (["contacted", "no_contact"] as ContactResult[])).map((value) => (
-          <label key={value} className="flex items-center gap-2">
+          <label key={value} className="ds-check">
             <input
               type="radio"
               checked={contactResult === value}
@@ -260,7 +260,7 @@ export function NoteForm({
             {value === "contacted" ? "Reached them" : "Could not reach"}
           </label>
         ))}
-        <label className="ml-auto flex items-center gap-2 text-ds-secondary">
+        <label className="ds-field">
           Date of service
           <input
             type="date"

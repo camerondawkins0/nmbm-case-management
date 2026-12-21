@@ -165,7 +165,9 @@ Shared components in `packages/web/src/components/`: `app-shell.tsx`
 (the side navigation, which hides what the signed-in user cannot reach,
 collapses to icons and is a drawer on a phone; `nav-icons.tsx` draws its
 icons), `tabs.tsx` (the record's tabs), `show-more.tsx` (latest ten of a
-long list, and a button for the rest), `dates.tsx`
+long list, and a button for the rest), `page-header.tsx` (every staff
+page's title, buttons and intro), `data-table.tsx` (every table of data,
+its column widths declared; the rule is in `docs/BRANDING.md`), `dates.tsx`
 (every date on screen: `DateText`, `Timestamp`, `formatDay`), `sign-out-button.tsx`, `brand-mark.tsx`, `flags.tsx` (the attention badges derived in
 `lib/rules.ts`), and the five sections the participant record composes
 — `care-plan-section.tsx` (with `care-plan-goals.tsx`: the goals, their category tags, close, reopen and void), `consents-section.tsx`,

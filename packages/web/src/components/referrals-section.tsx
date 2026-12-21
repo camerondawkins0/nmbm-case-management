@@ -102,7 +102,7 @@ export function ReferralsSection({
       <ul className="mt-3 flex flex-col gap-2">
         {record.referrals.map((referral) => (
           <li key={referral.id} className="ds-row">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="ds-cols">
               <span className="font-medium text-ds-ink">
                 {referral.serviceType} — {referral.partnerName}
               </span>
@@ -125,7 +125,7 @@ export function ReferralsSection({
             {writable && outcomeFor !== referral.id && (
               <button
                 onClick={() => setOutcomeFor(referral.id)}
-                className="mt-1 text-xs text-ds-accent underline-offset-2 hover:underline"
+                className="ds-text-btn mt-1"
               >
                 Record what happened
               </button>

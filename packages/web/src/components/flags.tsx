@@ -11,7 +11,20 @@ export function Pill({
   tone: "alert" | "warn" | "ok" | "muted" | "gold";
   children: React.ReactNode;
 }) {
-  return <span className={`nmbm-pill nmbm-pill--${tone}`}>{children}</span>;
+  return <span className={`nmbm-pill nmbm-pill--${tone}`}>{sentenceCase(children)}</span>;
+}
+
+// A status starts with a capital wherever it is shown. Many come straight
+// from a stored value ("active", "awaiting decision"), so it is done here
+// once rather than remembered at each of them. A version ("v2") is left be.
+function sentenceCase(children: React.ReactNode): React.ReactNode {
+  if (typeof children === "string") {
+    return /^[a-z]{2}/.test(children) ? children[0]!.toUpperCase() + children.slice(1) : children;
+  }
+  if (Array.isArray(children) && typeof children[0] === "string") {
+    return [sentenceCase(children[0]), ...children.slice(1)];
+  }
+  return children;
 }
 
 // M6: the count on its own doesn't tell a worker what to do next, so

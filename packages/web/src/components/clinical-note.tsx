@@ -99,10 +99,10 @@ function Checkboxes({
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="text-xs font-medium text-ds-secondary">{legend}</legend>
+      <legend className="nmbm-label">{legend}</legend>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {options.map((o) => (
-          <label key={o.value} className="flex items-center gap-1.5">
+          <label key={o.value} className="ds-check">
             <input type="checkbox" checked={value.includes(o.value)} onChange={() => onChange(toggle(value, o.value))} />
             {o.label}
           </label>
@@ -115,7 +115,7 @@ function Checkboxes({
 function MentalStatusFields({ value, onChange }: { value: ClinicalDraft["mentalStatus"]; onChange: (next: ClinicalDraft["mentalStatus"]) => void }) {
   return (
     <fieldset className="ds-inset">
-      <legend className="text-sm font-medium text-ds-ink">Mental status</legend>
+      <legend className="ds-section-heading">Mental status</legend>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         {MENTAL_STATUS_AREAS.map((area) => (
           <Checkboxes
@@ -191,7 +191,7 @@ export function ClinicalNoteFields({
   return (
     <div className="mt-3 flex flex-col gap-4">
       <fieldset className="ds-inset">
-        <legend className="text-sm font-medium text-ds-ink">Client information</legend>
+        <legend className="ds-section-heading">Client information</legend>
         <p className="mt-1 text-sm text-ds-secondary">
           {client.name}
           {client.dateOfBirth && (
@@ -212,10 +212,10 @@ export function ClinicalNoteFields({
             <input type="time" required value={value.endTime} onChange={(e) => set("endTime", e.target.value)} className="nmbm-control" />
           </label>
           <fieldset>
-            <legend className="text-xs font-medium text-ds-secondary">Type of note</legend>
+            <legend className="nmbm-label">Type of note</legend>
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
               {SESSION_TYPE_OPTIONS.map((o) => (
-                <label key={o.value} className="flex items-center gap-1.5">
+                <label key={o.value} className="ds-check">
                   <input type="radio" name="sessionType" checked={value.sessionType === o.value} onChange={() => set("sessionType", o.value)} />
                   {o.label}
                 </label>
@@ -230,7 +230,7 @@ export function ClinicalNoteFields({
       </fieldset>
 
       <fieldset className="ds-inset">
-        <legend className="text-sm font-medium text-ds-ink">Safety / risk assessment</legend>
+        <legend className="ds-section-heading">Safety / risk assessment</legend>
         {/* None says somebody asked; it can't sit beside anything else. */}
         <Checkboxes
           legend="Danger to"
@@ -244,13 +244,13 @@ export function ClinicalNoteFields({
       </fieldset>
 
       <fieldset className="ds-inset">
-        <legend className="text-sm font-medium text-ds-ink">Status / progress</legend>
+        <legend className="ds-section-heading">Status / progress</legend>
         <div className="mt-1 grid gap-3 sm:grid-cols-2">
           <fieldset>
-            <legend className="text-xs font-medium text-ds-secondary">Status</legend>
+            <legend className="nmbm-label">Status</legend>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {CLIENT_PROGRESS_OPTIONS.map((o) => (
-                <label key={o.value} className="flex items-center gap-1.5">
+                <label key={o.value} className="ds-check">
                   {/* A second click clears it: status is optional. */}
                   <input
                     type="radio"
