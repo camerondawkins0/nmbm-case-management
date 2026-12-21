@@ -22,6 +22,7 @@ import { QuestionField } from "../../components/question-field.js";
 import { ChoiceEditor, choicesSummary, startingChoices } from "../../components/choice-editor.js";
 import { AutosaveStatus } from "../../components/autosave-status.js";
 import { saveProblem, useDraftAutosave } from "../../lib/draft-autosave.js";
+import { PageHeader } from "../../components/page-header.js";
 
 const inputClass = "nmbm-control";
 
@@ -198,39 +199,41 @@ export default function FormBuilderPage({ me }: { me: Me }) {
   return (
     <div>
       <Breadcrumbs trail={[{ label: "Forms", to: "/admin/forms" }, { label: form.name }]} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">{form.name}</h1>
-          <p className="mt-1 text-sm text-ds-muted">
+      <PageHeader
+        title={form.name}
+        intro={
+          <>
             Version {version.versionNumber} · {isDraft ? "draft — not yet in use" : "published"}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {!form.active && <Pill tone="alert">retired</Pill>}
-          {form.clinical && <Pill tone="muted">clinical</Pill>}
-          <select
-            aria-label="Version"
-            value={version.id}
-            onChange={(e) => void switchTo(e.target.value)}
-            className={inputClass}
-          >
-            {form.versions.map((v) => (
-              <option key={v.id} value={v.id}>
-                v{v.versionNumber} {v.status === "draft" ? "(draft)" : ""}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={() => {
-              setPreview((p) => !p);
-              setPreviewAnswers({});
-            }}
-            className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
-          >
-            {preview ? "Back to editing" : "Preview"}
-          </button>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            {!form.active && <Pill tone="alert">retired</Pill>}
+            {form.clinical && <Pill tone="muted">clinical</Pill>}
+            <select
+              aria-label="Version"
+              value={version.id}
+              onChange={(e) => void switchTo(e.target.value)}
+              className={inputClass}
+            >
+              {form.versions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  v{v.versionNumber} {v.status === "draft" ? "(draft)" : ""}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => {
+                setPreview((p) => !p);
+                setPreviewAnswers({});
+              }}
+              className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
+            >
+              {preview ? "Back to editing" : "Preview"}
+            </button>
+          </>
+        }
+      />
 
       {notice && (
         <p className="nmbm-alert nmbm-alert--ok mt-4">
@@ -331,7 +334,7 @@ export default function FormBuilderPage({ me }: { me: Me }) {
                           </button>
                         </div>
                       </div>
-                      <label className="flex flex-col gap-1 text-sm">
+                      <label className="ds-field">
                         Question
                         <input
                           value={q.prompt}
@@ -340,7 +343,7 @@ export default function FormBuilderPage({ me }: { me: Me }) {
                         />
                       </label>
                       <div className="flex flex-col gap-3 sm:flex-row">
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className="ds-field">
                           Answer
                           <select
                             value={q.type}
@@ -357,7 +360,7 @@ export default function FormBuilderPage({ me }: { me: Me }) {
                             ))}
                           </select>
                         </label>
-                        <label className="flex flex-1 flex-col gap-1 text-sm">
+                        <label className="ds-field flex-1">
                           Section heading (optional)
                           <input
                             value={q.section ?? ""}
@@ -366,7 +369,7 @@ export default function FormBuilderPage({ me }: { me: Me }) {
                           />
                         </label>
                       </div>
-                      <label className="flex flex-col gap-1 text-sm">
+                      <label className="ds-field">
                         Help text (optional)
                         <input
                           value={q.helpText ?? ""}
@@ -382,7 +385,7 @@ export default function FormBuilderPage({ me }: { me: Me }) {
                         onChange={(patch) => update(i, patch)}
                       />
 
-                      <label className="flex items-center gap-2 text-sm">
+                      <label className="ds-check flex">
                         <input
                           type="checkbox"
                           checked={q.required}
@@ -394,7 +397,7 @@ export default function FormBuilderPage({ me }: { me: Me }) {
                       {rule === "complex" ? (
                         <p className="text-xs text-ds-muted">
                           Has a rule with several conditions.{" "}
-                          <button onClick={() => update(i, { showIf: null })} className="underline">
+                          <button onClick={() => update(i, { showIf: null })} className="ds-text-btn">
                             Remove it
                           </button>
                         </p>
@@ -561,7 +564,7 @@ export default function FormBuilderPage({ me }: { me: Me }) {
                   await load(version.id);
                 }, form.active ? "Form retired." : "Form back in use.")
               }
-              className="text-sm text-ds-muted underline-offset-2 hover:underline"
+              className="ds-text-btn"
             >
               {form.active ? "Retire this form" : "Bring this form back into use"}
             </button>

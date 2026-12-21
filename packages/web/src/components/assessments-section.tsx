@@ -130,7 +130,7 @@ export function AssessmentsSection({
       <ul className="mt-3 flex flex-col gap-2">
         {(rows ?? []).map((a) => (
           <li key={a.id} className="ds-row">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="ds-cols">
               {a.restricted ? (
                 <span className={`font-medium ${a.status === "voided" ? "text-ds-muted line-through" : "text-ds-ink"}`}>
                   {a.formName}
@@ -214,7 +214,7 @@ export function AssessmentsSection({
             </p>
           ) : (
             <div className="flex flex-col gap-3 sm:flex-row">
-              <label className="flex flex-1 flex-col gap-1 text-sm">
+              <label className="ds-field flex-1">
                 Form
                 <select
                   value={formId}
@@ -228,7 +228,7 @@ export function AssessmentsSection({
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-sm">
+              <label className="ds-field">
                 How
                 <select
                   value={mode}

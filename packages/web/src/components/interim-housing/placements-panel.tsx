@@ -55,18 +55,17 @@ export function PlacementsPanel({ participantId, me }: { participantId: string; 
       {earlier.length > 0 && (
         <>
           <h3 className="nmbm-label mt-3">Earlier placements</h3>
-          <ul className="mt-1 flex flex-col gap-1 text-sm">
+          <ul className="mt-1 flex flex-col gap-2 text-sm">
             {earlier.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-baseline gap-x-3">
-                <span className="ds-num text-ds-muted">
+              <li key={s.id} className="ds-cols">
+                <span>
                   {s.siteName} {bedName(s)}
+                  <span className="block text-xs text-ds-muted">
+                    {HOUSING_BED_TYPE_LABELS[s.bedType]} · <DateText value={s.entryDate} /> to <DateText value={s.exitDate} />
+                    {s.exitOutcomeLabel && ` · ${s.exitOutcomeLabel}`}
+                  </span>
                 </span>
-                <span className="text-ds-muted">{HOUSING_BED_TYPE_LABELS[s.bedType]}</span>
-                <span className="ds-num text-ds-muted">
-                  <DateText value={s.entryDate} /> → <DateText value={s.exitDate} />
-                </span>
-                <span className="ds-num">{money(s.monthlyRent) || "—"}</span>
-                {s.exitOutcomeLabel && <span className="text-ds-secondary">{s.exitOutcomeLabel}</span>}
+                <span className="tabular-nums">{money(s.monthlyRent) || "—"}</span>
               </li>
             ))}
           </ul>

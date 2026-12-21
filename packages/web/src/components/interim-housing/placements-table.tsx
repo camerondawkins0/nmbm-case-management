@@ -7,6 +7,7 @@ import { useShowMore } from "../show-more.js";
 import { PersonLink } from "./bed-board.js";
 import { HOUSING_BED_TYPE_LABELS } from "@nmbm/shared";
 import { bedName, type Placement } from "./types.js";
+import { COL, DataTable } from "../data-table.js";
 
 // Every placement in the house, newest first. The rent is a column, since
 // "who is paying what" gets asked of everybody at once.
@@ -21,46 +22,41 @@ export function PlacementsTable({ rows, notShown, onOpen }: { rows: Placement[];
   }
   return (
     <div>
-      <div className="nmbm-table-wrap">
-        <table className="nmbm-table">
-          <thead>
-            <tr>
-              <th>Resident</th>
-              <th>Bed</th>
-              <th>Type</th>
-              <th>Dates</th>
-              <th className="is-right">Nights</th>
-              <th className="is-right">Rent</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {more.shown.map((s) => (
-              <tr key={s.id} className={s.exitDate ? "" : "is-clickable"} onClick={() => !s.exitDate && onOpen(s.id)}>
-                <td>
-                  <PersonLink p={s} />
-                </td>
-                <td className="is-mono">{bedName(s)}</td>
-                <td>{HOUSING_BED_TYPE_LABELS[s.bedType]}</td>
-                <td className="is-mono">
-                  <DateText value={s.entryDate} /> → {s.exitDate ? <DateText value={s.exitDate} /> : "now"}
-                </td>
-                <td className="is-right is-mono">{s.nights}</td>
-                <td className="is-right is-mono">{money(s.monthlyRent) || "—"}</td>
-                <td>
-                  {s.exitOutcomeLabel ? (
-                    <Pill tone="muted">{s.exitOutcomeLabel}</Pill>
-                  ) : s.state === "on_hold" ? (
-                    <Pill tone="warn">bed held</Pill>
-                  ) : (
-                    <Pill tone="ok">in residence</Pill>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        columns={[
+          { label: "Resident", width: COL.person },
+          { label: "Bed", width: COL.code },
+          { label: "Type", width: COL.short },
+          { label: "Dates", width: COL.dateRange },
+          { label: "Nights", width: COL.number },
+          { label: "Rent", width: COL.money },
+          { label: "Status" },
+        ]}
+      >
+        {more.shown.map((s) => (
+          <tr key={s.id} className={s.exitDate ? "" : "is-clickable"} onClick={() => !s.exitDate && onOpen(s.id)}>
+            <td>
+              <PersonLink p={s} />
+            </td>
+            <td className="ds-num">{bedName(s)}</td>
+            <td>{HOUSING_BED_TYPE_LABELS[s.bedType]}</td>
+            <td className="ds-num">
+              <DateText value={s.entryDate} /> → {s.exitDate ? <DateText value={s.exitDate} /> : "now"}
+            </td>
+            <td className="ds-num">{s.nights}</td>
+            <td className="ds-num">{money(s.monthlyRent) || "—"}</td>
+            <td>
+              {s.exitOutcomeLabel ? (
+                <Pill tone="muted">{s.exitOutcomeLabel}</Pill>
+              ) : s.state === "on_hold" ? (
+                <Pill tone="warn">bed held</Pill>
+              ) : (
+                <Pill tone="ok">in residence</Pill>
+              )}
+            </td>
+          </tr>
+        ))}
+      </DataTable>
       {more.toggle}
       {notShown > 0 && (
         <p className="mt-2 text-xs text-ds-muted">
@@ -118,11 +114,11 @@ export function PlacementsExport({ siteId }: { siteId: string }) {
       </p>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="ds-field">
-          <span>From</span>
+          From
           <input type="date" required value={from} onChange={(e) => setFrom(e.target.value)} className="nmbm-control" />
         </label>
         <label className="ds-field">
-          <span>To</span>
+          To
           <input type="date" required value={to} min={from} onChange={(e) => setTo(e.target.value)} className="nmbm-control" />
         </label>
         <button disabled={busy} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">

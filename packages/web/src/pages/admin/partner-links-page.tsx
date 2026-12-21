@@ -8,6 +8,7 @@ import { PageLoading } from "../../components/page-loading.js";
 import { Pill } from "../../components/flags.js";
 import { DateText, Timestamp } from "../../components/dates.js";
 import { CopyLine } from "../../components/participant-link.js";
+import { PageHeader } from "../../components/page-header.js";
 
 // A partner is somebody else by definition.
 const SOURCES = INCOMING_REFERRAL_SOURCES.filter((s) => s !== "self");
@@ -78,22 +79,27 @@ export default function PartnerLinksPage() {
 
   return (
     <div className="ds-record">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="ds-display">Partner links</h1>
-        {!adding && !issued && (
-          <button onClick={() => setAdding(true)} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">
-            New partner link
-          </button>
-        )}
-      </div>
-      <p className="mt-1 text-sm text-ds-muted">
-        A link a partner agency uses to refer someone to NMBM without signing in. What they send lands in{" "}
-        <Link to="/referrals-in" className="underline underline-offset-2">
-          Referrals in
-        </Link>{" "}
-        for intake to work, marked as from that partner. Anyone holding a link can send referrals with it, so give each partner
-        their own, and revoke one that goes somewhere it shouldn't.
-      </p>
+      <PageHeader
+        title="Partner links"
+        intro={
+          <>
+            A link a partner agency uses to refer someone to NMBM without signing in. What they send lands in{" "}
+            <Link to="/referrals-in" className="underline underline-offset-2">
+              Referrals in
+            </Link>{" "}
+            for intake to work, marked as from that partner. Anyone holding a link can send referrals with it, so give
+            each partner their own, and revoke one that goes somewhere it shouldn't.
+          </>
+        }
+        actions={
+          !adding &&
+          !issued && (
+            <button onClick={() => setAdding(true)} className="nmbm-btn nmbm-btn--primary nmbm-btn--md">
+              New partner link
+            </button>
+          )
+        }
+      />
 
       {error && <p className="nmbm-alert nmbm-alert--alert mt-4">{error}</p>}
 
@@ -102,11 +108,11 @@ export default function PartnerLinksPage() {
       {adding && (
         <form onSubmit={create} className="nmbm-card nmbm-card--dense mt-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Partner
               <input required value={form.partnerName} onChange={set("partnerName")} placeholder="e.g. Harbor Community Clinic" className="nmbm-control" />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Counts as
               <select value={form.sourceType} onChange={set("sourceType")} className="nmbm-control">
                 {SOURCES.map((s) => (
@@ -116,11 +122,11 @@ export default function PartnerLinksPage() {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Who to tell what happened (optional)
               <input value={form.partnerContact} onChange={set("partnerContact")} placeholder="Name, phone or email" className="nmbm-control" />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Last day it works (optional)
               <input type="date" min={todayInOrg()} value={form.expiresOn} onChange={set("expiresOn")} className="nmbm-control" />
             </label>
@@ -178,7 +184,7 @@ function LinkRow({
 }) {
   return (
     <li className="px-4 py-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ds-cols ds-cols--wide">
         <span className="font-medium text-ds-ink">{l.partnerName}</span>
         {l.state === "live" && <Pill tone="ok">{l.expiresOn ? <>works through <DateText value={l.expiresOn} /></> : "working"}</Pill>}
         {l.state === "expired" && <Pill tone="muted">expired</Pill>}
@@ -239,7 +245,7 @@ function Handover({ issued, onDone }: { issued: IssuedPartnerLink; onDone: () =>
       {/* One column inside the alert, which otherwise lays its children
           out side by side and squeezes the link to a few characters. */}
       <div className="w-full">
-      <h2 className="text-sm font-semibold text-ds-ink">Send this to {issued.link.partnerName}</h2>
+      <h2 className="ds-section-heading">Send this to {issued.link.partnerName}</h2>
       <p className="mt-1 text-sm text-ds-secondary">
         Shown once: it can't be looked up again. If it's lost, replace it, and the old one stops working.
       </p>

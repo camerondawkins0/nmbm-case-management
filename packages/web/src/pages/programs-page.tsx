@@ -7,6 +7,7 @@ import type { AssignableWorker, Me, ProgramSummary } from "../lib/types.js";
 import { Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
 import { todayInOrg } from "@nmbm/shared";
+import { PageHeader } from "../components/page-header.js";
 
 const inputClass = "nmbm-control";
 
@@ -55,21 +56,20 @@ export default function ProgramsPage({ me }: { me: Me }) {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="ds-display">Programs</h1>
-        {manage && !adding && (
-          <button
-            onClick={() => setAdding(true)}
-            className="nmbm-btn nmbm-btn--dark nmbm-btn--md"
-          >
-            New program
-          </button>
-        )}
-      </div>
-      <p className="mt-1 text-sm text-ds-muted">
-        Attendance here is evidence someone outside NMBM relies on — every mark records who took
-        it and when.
-      </p>
+      <PageHeader
+        title="Programs"
+        intro={
+          <>Attendance here is evidence someone outside NMBM relies on — every mark records who took it and when.</>
+        }
+        actions={
+          manage &&
+          !adding && (
+            <button onClick={() => setAdding(true)} className="nmbm-btn nmbm-btn--primary nmbm-btn--md">
+              New program
+            </button>
+          )
+        }
+      />
 
       {notice && (
         <p className="nmbm-alert nmbm-alert--ok mt-4">{notice}</p>
@@ -110,7 +110,7 @@ export default function ProgramsPage({ me }: { me: Me }) {
             {manage && editing !== program.id && (
               <button
                 onClick={() => setEditing(program.id)}
-                className="mt-1 text-xs text-ds-muted underline underline-offset-2 hover:text-ds-ink"
+                className="ds-text-btn mt-1"
               >
                 Edit program and completion rules
               </button>
@@ -136,7 +136,7 @@ export default function ProgramsPage({ me }: { me: Me }) {
                 {program.cohorts.map((cohort) => (
                   <li
                     key={cohort.id}
-                    className="ds-row flex flex-wrap items-center justify-between gap-2"
+                    className="ds-row ds-cols"
                   >
                     <span>
                       <Link
@@ -181,7 +181,7 @@ export default function ProgramsPage({ me }: { me: Me }) {
               ) : (
                 <button
                   onClick={() => setCohortFor(program.id)}
-                  className="mt-3 text-sm text-ds-muted underline underline-offset-2 hover:text-ds-ink"
+                  className="ds-text-btn mt-3"
                 >
                   Add a cohort
                 </button>
@@ -232,19 +232,19 @@ function CohortForm({
         });
       }}
     >
-      <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+      <label className="ds-field sm:col-span-2">
         Cohort name
         <input required value={form.name} onChange={set("name")} placeholder="e.g. Spring 2027, Tuesday evenings" className={inputClass} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Starts
         <input type="date" required value={form.startDate} onChange={set("startDate")} className={inputClass} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Ends (optional)
         <input type="date" value={form.endDate} min={form.startDate} onChange={set("endDate")} className={inputClass} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Facilitator (optional)
         <select value={form.facilitatorId} onChange={set("facilitatorId")} className={inputClass}>
           <option value="">Not set</option>
@@ -255,7 +255,7 @@ function CohortForm({
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Sessions needed to complete (optional)
         <input type="number" min={1} value={form.requiredSessions} onChange={set("requiredSessions")} className={inputClass} />
       </label>
@@ -322,17 +322,17 @@ function ProgramForm({
         });
       }}
     >
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Name
         <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Parenting Skills" className={inputClass} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Description (optional)
         <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputClass} />
       </label>
       <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">
-        <legend className="mb-1 font-medium">What completing it takes</legend>
-        <label className="flex flex-wrap items-center gap-2">
+        <legend className="nmbm-label">What completing it takes</legend>
+        <label className="ds-field items-start">
           Classes needed to complete
           <input
             type="number"
@@ -344,11 +344,11 @@ function ProgramForm({
           />
           <span className="text-xs text-ds-muted">The starting number for new cohorts; each cohort can change its own.</span>
         </label>
-        <label className="flex items-center gap-2">
+        <label className="ds-check">
           <input type="checkbox" checked={form.lateCounts} onChange={(e) => setForm({ ...form, lateCounts: e.target.checked })} />
           A late arrival counts as attending
         </label>
-        <label className="flex items-center gap-2">
+        <label className="ds-check">
           <input type="checkbox" checked={form.excusedCounts} onChange={(e) => setForm({ ...form, excusedCounts: e.target.checked })} />
           An excused absence counts as attending
         </label>
@@ -358,7 +358,7 @@ function ProgramForm({
         </p>
       </fieldset>
       {program && (
-        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <label className="ds-check flex sm:col-span-2">
           <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
           Still offered (a retired program keeps its cohorts and records but takes no new cohorts)
         </label>

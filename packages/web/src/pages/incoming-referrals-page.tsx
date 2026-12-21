@@ -6,6 +6,8 @@ import { PAYER_OPTIONS, REFERRAL_CLOSE_LABELS, REFERRAL_SOURCE_LABELS } from "..
 import type { IncomingReferralRow } from "../lib/types.js";
 import { Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
+import { PageHeader } from "../components/page-header.js";
+import { TabList, TabPanel } from "../components/tabs.js";
 
 type View = "open" | "outcome_owed" | "all";
 const VIEWS: { value: View; label: string }[] = [
@@ -78,21 +80,22 @@ export default function IncomingReferralsPage() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="ds-display">Referrals in</h1>
-        {!adding && (
-          <button
-            onClick={() => setAdding(true)}
-            className="nmbm-btn nmbm-btn--dark nmbm-btn--md"
-          >
-            Record a referral
-          </button>
-        )}
-      </div>
-      <p className="mt-1 text-sm text-ds-muted">
-        People referred to NMBM by a plan, hospital, court or partner. Each one stays here until
-        they're admitted or the referral is closed, and the referrer is owed word of what happened.
-      </p>
+      <PageHeader
+        title="Referrals in"
+        intro={
+          <>
+            People referred to NMBM by a plan, hospital, court or partner. Each one stays here until they're admitted or
+            the referral is closed, and the referrer is owed word of what happened.
+          </>
+        }
+        actions={
+          !adding && (
+            <button onClick={() => setAdding(true)} className="nmbm-btn nmbm-btn--primary nmbm-btn--md">
+              Record a referral
+            </button>
+          )
+        }
+      />
 
       {notice && (
         <p className="nmbm-alert nmbm-alert--ok mt-4">{notice}</p>
@@ -106,11 +109,11 @@ export default function IncomingReferralsPage() {
       {adding && (
         <form onSubmit={save} className="nmbm-card nmbm-card--dense mt-4">
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Received
               <input type="date" required value={form.receivedDate} max={today()} onChange={set("receivedDate")} className={inputClass} />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               From
               <select value={form.sourceType} onChange={set("sourceType")} className={inputClass}>
                 {INCOMING_REFERRAL_SOURCES.map((s) => (
@@ -121,34 +124,34 @@ export default function IncomingReferralsPage() {
               </select>
             </label>
             {form.sourceType !== "self" && (
-              <label className="flex flex-col gap-1 text-sm">
+              <label className="ds-field">
                 Who exactly
                 <input value={form.sourceName} onChange={set("sourceName")} placeholder="e.g. Molina care team" className={inputClass} />
               </label>
             )}
             {form.sourceType !== "self" && (
-              <label className="flex flex-col gap-1 text-sm sm:col-span-3">
+              <label className="ds-field sm:col-span-3">
                 Their contact (to report back)
                 <input value={form.sourceContact} onChange={set("sourceContact")} placeholder="Name, phone or email" className={inputClass} />
               </label>
             )}
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               First name
               <input required value={form.firstName} onChange={set("firstName")} className={inputClass} />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Last name
               <input required value={form.lastName} onChange={set("lastName")} className={inputClass} />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Date of birth (if given)
               <input type="date" value={form.dateOfBirth} onChange={set("dateOfBirth")} className={inputClass} />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Phone
               <input value={form.phone} onChange={set("phone")} className={inputClass} />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Payer
               <select value={form.payer} onChange={set("payer")} className={inputClass}>
                 <option value="">Not known</option>
@@ -159,7 +162,7 @@ export default function IncomingReferralsPage() {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-sm sm:col-span-3">
+            <label className="ds-field sm:col-span-3">
               Why they were referred
               <textarea required rows={3} value={form.reason} onChange={set("reason")} className={inputClass} />
             </label>
@@ -175,54 +178,53 @@ export default function IncomingReferralsPage() {
         </form>
       )}
 
-      <div className="mt-6 flex gap-1 border-b border-ds-border">
-        {VIEWS.map((v) => (
-          <button
-            key={v.value}
-            onClick={() => setView(v.value)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${view === v.value ? "border-nmbm-ink font-medium text-ds-ink" : "border-transparent text-ds-muted"}`}
-          >
-            {v.label}
-            {v.value === "open" && counts ? ` (${counts.open})` : ""}
-            {v.value === "outcome_owed" && counts ? ` (${counts.outcomeOwed})` : ""}
-          </button>
-        ))}
-      </div>
+      <TabList
+        tabs={VIEWS.map((v) => {
+          const n = v.value === "open" ? counts?.open : v.value === "outcome_owed" ? counts?.outcomeOwed : undefined;
+          return { id: v.value, label: n === undefined ? v.label : `${v.label} (${n})` };
+        })}
+        active={view}
+        onChange={(id) => setView(id as View)}
+        idPrefix="referrals"
+        label="Referrals in"
+      />
 
-      {!rows ? (
-        <p className="mt-4 text-sm text-ds-muted">Loading…</p>
-      ) : rows.length === 0 ? (
-        <p className="mt-4 text-sm text-ds-muted">
-          {view === "open" ? "Nothing waiting." : view === "outcome_owed" ? "Every referrer has been told." : "No referrals yet."}
-        </p>
-      ) : (
-        <ul className="ds-list mt-4">
-          {rows.map((r) => (
-            <li key={r.id} className="px-4 py-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link to={`/referrals-in/${r.id}`} className="font-medium text-ds-ink hover:underline">
-                  {r.firstName} {r.lastName}
-                </Link>
-                {r.status === "new" && <Pill tone={r.daysWaiting > 2 ? "alert" : "warn"}>new · {r.daysWaiting}d</Pill>}
-                {r.status === "contacting" && <Pill tone="warn">{r.attempts} note{r.attempts === 1 ? "" : "s"}</Pill>}
-                {r.status === "admitted" && <Pill tone="ok">admitted</Pill>}
-                {r.status === "closed" && <Pill tone="muted">{r.closeReason ? REFERRAL_CLOSE_LABELS[r.closeReason] : "closed"}</Pill>}
-              </div>
-              <p className="mt-0.5 text-xs text-ds-muted">
-                {r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]}
-                {r.viaPartnerLink && " (partner link)"} · received <DateText value={r.receivedDate} />
-                {r.dateOfBirth && (
-                  <>
-                    {" "}
-                    · born <DateText value={r.dateOfBirth} />
-                  </>
-                )}
-              </p>
-              <p className="mt-1 line-clamp-2 text-xs text-ds-secondary">{r.reason}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <TabPanel id={view} active={view} idPrefix="referrals">
+        {!rows ? (
+          <p className="mt-4 text-sm text-ds-muted">Loading…</p>
+        ) : rows.length === 0 ? (
+          <p className="mt-4 text-sm text-ds-muted">
+            {view === "open" ? "Nothing waiting." : view === "outcome_owed" ? "Every referrer has been told." : "No referrals yet."}
+          </p>
+        ) : (
+          <ul className="ds-list">
+            {rows.map((r) => (
+              <li key={r.id} className="px-4 py-3 text-sm">
+                <div className="ds-cols ds-cols--wide">
+                  <Link to={`/referrals-in/${r.id}`} className="ds-person hover:underline">
+                    {r.firstName} {r.lastName}
+                  </Link>
+                  {r.status === "new" && <Pill tone={r.daysWaiting > 2 ? "alert" : "warn"}>new · {r.daysWaiting}d</Pill>}
+                  {r.status === "contacting" && <Pill tone="warn">{r.attempts} note{r.attempts === 1 ? "" : "s"}</Pill>}
+                  {r.status === "admitted" && <Pill tone="ok">admitted</Pill>}
+                  {r.status === "closed" && <Pill tone="muted">{r.closeReason ? REFERRAL_CLOSE_LABELS[r.closeReason] : "closed"}</Pill>}
+                </div>
+                <p className="mt-0.5 text-xs text-ds-muted">
+                  {r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]}
+                  {r.viaPartnerLink && " (partner link)"} · received <DateText value={r.receivedDate} />
+                  {r.dateOfBirth && (
+                    <>
+                      {" "}
+                      · born <DateText value={r.dateOfBirth} />
+                    </>
+                  )}
+                </p>
+                <p className="mt-1 line-clamp-2 text-xs text-ds-secondary">{r.reason}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </TabPanel>
     </div>
   );
 }

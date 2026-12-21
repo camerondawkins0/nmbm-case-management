@@ -8,6 +8,7 @@ import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
 import { DateText } from "../components/dates.js";
 import { NoteForm, startFromSearch } from "../components/note-form.js";
+import { PageHeader } from "../components/page-header.js";
 
 // Writing a note, on a page of its own: every note, a voicemail or a SOAP
 // session alike. On the record's overview the form
@@ -50,18 +51,22 @@ export default function NewNotePage({ me }: { me: Me }) {
   return (
     <div className="ds-centered">
       <Breadcrumbs trail={trail} />
-      <h1 className="ds-display">New note</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        <Link to={recordHref} className="ds-link">
-          {client}
-        </Link>
-        {record.dateOfBirth && (
+      <PageHeader
+        title="New note"
+        intro={
           <>
-            {" "}
-            · Born <DateText value={record.dateOfBirth} />
+            <Link to={recordHref} className="ds-link">
+              {client}
+            </Link>
+            {record.dateOfBirth && (
+              <>
+                {" "}
+                · Born <DateText value={record.dateOfBirth} />
+              </>
+            )}
           </>
-        )}
-      </p>
+        }
+      />
       {canWrite ? (
         <div className="mt-6">
           <NoteForm

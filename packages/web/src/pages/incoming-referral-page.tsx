@@ -9,6 +9,7 @@ import type { IncomingReferralDetail } from "../lib/types.js";
 import { Pill } from "../components/flags.js";
 import { useParticipantSearch } from "../components/participant-search.js";
 import { DateText, Timestamp } from "../components/dates.js";
+import { PageHeader } from "../components/page-header.js";
 
 const inputClass = "nmbm-control";
 
@@ -66,29 +67,40 @@ export default function IncomingReferralPage() {
   return (
     <div>
       <Breadcrumbs trail={[{ label: "Referrals in", to: "/referrals-in" }, { label: `${r.firstName} ${r.lastName}` }]} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">
+      <PageHeader
+        title={
+          <>
             {r.firstName} {r.lastName}
-          </h1>
-          <p className="mt-1 text-sm text-ds-muted">
+          </>
+        }
+        intro={
+          <>
             Referred by {r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]}
             {r.sourceName && ` (${REFERRAL_SOURCE_LABELS[r.sourceType].toLowerCase()})`} · received{" "}
             <DateText value={r.receivedDate} />
             {r.partnerLinkId ? (
               <>
                 {" "}
-                · sent through their partner link{r.reference && <>, reference <span className="font-mono">{r.reference}</span></>}
+                · sent through their partner link
+                {r.reference && (
+                  <>
+                    , reference <span className="font-mono">{r.reference}</span>
+                  </>
+                )}
               </>
             ) : (
               <> · recorded by {r.recordedByName}</>
             )}
-          </p>
-        </div>
-        {r.status === "admitted" && <Pill tone="ok">admitted</Pill>}
-        {r.status === "closed" && <Pill tone="muted">closed</Pill>}
-        {open && <Pill tone="warn">{r.status === "new" ? "new" : "in hand"}</Pill>}
-      </div>
+          </>
+        }
+        actions={
+          <>
+            {r.status === "admitted" && <Pill tone="ok">admitted</Pill>}
+            {r.status === "closed" && <Pill tone="muted">closed</Pill>}
+            {open && <Pill tone="warn">{r.status === "new" ? "new" : "in hand"}</Pill>}
+          </>
+        }
+      />
 
       {notice && (
         <p className="nmbm-alert nmbm-alert--ok mt-4">{notice}</p>
@@ -104,33 +116,33 @@ export default function IncomingReferralPage() {
       <div className={`${open ? "ds-split " : ""}mt-6`}>
       <div className="ds-col">
       <section className="nmbm-card nmbm-card--dense mt-6">
-        <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        <dl className="ds-facts ds-facts--two">
           <div>
-            <dt className="text-xs text-ds-muted">Date of birth</dt>
+            <dt>Date of birth</dt>
             <dd>{r.dateOfBirth ?? "Not given"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-ds-muted">Phone</dt>
+            <dt>Phone</dt>
             <dd>{r.phone ? formatPhone(r.phone) : "Not given"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-ds-muted">Payer</dt>
+            <dt>Payer</dt>
             <dd>{payer ?? (r.insuranceProvider ? `${r.insuranceProvider} (as the referrer wrote it)` : "Not known")}</dd>
           </div>
           {address && (
             <div className="sm:col-span-2">
-              <dt className="text-xs text-ds-muted">Address</dt>
+              <dt>Address</dt>
               <dd>{address}</dd>
             </div>
           )}
           <div>
-            <dt className="text-xs text-ds-muted">Referrer's contact</dt>
+            <dt>Referrer's contact</dt>
             <dd>{r.sourceContact ?? "—"}</dd>
           </div>
           {r.partnerLinkId ? (
             <>
               <div className="sm:col-span-2">
-                <dt className="text-xs text-ds-muted">Needs ticked</dt>
+                <dt>Needs ticked</dt>
                 <dd>
                   {r.requestedNeeds && r.requestedNeeds.length > 0 ? (
                     <ul className="mt-1 flex flex-wrap gap-1.5">
@@ -146,12 +158,12 @@ export default function IncomingReferralPage() {
                 </dd>
               </div>
               <div className="sm:col-span-2">
-                <dt className="text-xs text-ds-muted">Additional needs</dt>
+                <dt>Additional needs</dt>
                 <dd className="whitespace-pre-wrap">{r.additionalNeeds ?? "None given"}</dd>
               </div>
               {r.consentAttestedAt && (
                 <div className="sm:col-span-2">
-                  <dt className="text-xs text-ds-muted">Consent</dt>
+                  <dt>Consent</dt>
                   <dd>
                     The partner confirmed the person agreed to be referred and to these details being shared (
                     <Timestamp at={r.consentAttestedAt} withTime />
@@ -162,7 +174,7 @@ export default function IncomingReferralPage() {
             </>
           ) : (
             <div className="sm:col-span-2">
-              <dt className="text-xs text-ds-muted">Why they were referred</dt>
+              <dt>Why they were referred</dt>
               <dd className="whitespace-pre-wrap">{r.reason}</dd>
             </div>
           )}
@@ -253,14 +265,14 @@ export default function IncomingReferralPage() {
 
       {open && (
         <section className="nmbm-card nmbm-card--dense mt-8">
-          <h2 className="text-sm font-semibold text-ds-ink">What happens next</h2>
+          <h2 className="ds-section-heading">What happens next</h2>
 
           {matches && matches.length > 0 && (
             <div className="mt-3">
               <p className="text-sm text-ds-secondary">Already known to NMBM? Records that match:</p>
               <ul className="ds-list mt-2">
                 {matches.map((m) => (
-                  <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <li key={m.id} className="ds-cols ds-cols--middle px-3 py-2 text-sm">
                     <span>
                       <span className="font-medium">
                         {m.firstName} {m.lastName}
@@ -327,7 +339,7 @@ export default function IncomingReferralPage() {
                 ).then((ok) => ok && setClosing(false));
               }}
             >
-              <label className="flex flex-col gap-1 text-sm">
+              <label className="ds-field">
                 Reason
                 <select
                   value={closeReason}
@@ -341,7 +353,7 @@ export default function IncomingReferralPage() {
                   ))}
                 </select>
               </label>
-              <label className="flex flex-1 flex-col gap-1 text-sm">
+              <label className="ds-field flex-1">
                 Note (optional)
                 <input value={closeNote} onChange={(e) => setCloseNote(e.target.value)} className={inputClass} />
               </label>

@@ -14,6 +14,7 @@ import {
   type IntakeFiles,
   type IntakeSignatures,
 } from "../components/intake-form-fields.js";
+import { PageHeader } from "../components/page-header.js";
 
 // The intake form for somebody already on the caseload whose stay's
 // intake isn't finished: opened for staff at readmission, one the
@@ -126,7 +127,7 @@ export default function RecordIntakePage() {
   }
 
   return (
-    <div className="ds-record">
+    <div className="ds-centered">
       <Breadcrumbs
         trail={[
           { label: PARTICIPANT_LABEL_PLURAL, to: "/participants" },
@@ -134,10 +135,10 @@ export default function RecordIntakePage() {
           { label: "Intake form" },
         ]}
       />
-      <h1 className="ds-display">Intake form for {name}</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        Filed against the current stay. Consents agreed to are recorded on the record, and files go to its documents.
-      </p>
+      <PageHeader
+        title={<>Intake form for {name}</>}
+        intro="Filed against the current stay. Consents agreed to are recorded on the record, and files go to its documents."
+      />
 
       {error && <p className="nmbm-alert nmbm-alert--alert mt-4">{error}</p>}
       {underWay?.mode === "self" && (

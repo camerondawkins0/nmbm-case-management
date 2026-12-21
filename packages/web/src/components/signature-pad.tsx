@@ -225,7 +225,7 @@ function DrawnSignature({
       </div>
       <div className="flex items-center gap-3">
         {!disabled && !empty && (
-          <button type="button" onClick={clear} className="text-xs text-ds-muted underline underline-offset-2 hover:text-ds-ink">
+          <button type="button" onClick={clear} className="ds-text-btn">
             Clear and sign again
           </button>
         )}

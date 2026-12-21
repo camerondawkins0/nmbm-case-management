@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   ECM_EVENT_TYPE_LABELS,
@@ -25,6 +25,8 @@ import { DateText, Timestamp } from "../components/dates.js";
 import { Pill } from "../components/flags.js";
 import { money } from "../components/housing-section.js";
 import type { BillingContract, BillingProfile, BillingSetup, CsRate, EcmInvoice, HcpcsCode } from "../components/billing/types.js";
+import { COL, DataTable } from "../components/data-table.js";
+import { PageHeader } from "../components/page-header.js";
 
 const field = "nmbm-control";
 const label = "ds-field";
@@ -53,16 +55,18 @@ export default function BillingPage({ me }: { me: Me }) {
 
   return (
     <div>
-      <h1 className="ds-display">Billing</h1>
-      <p className="mt-1 max-w-3xl text-sm text-ds-secondary">
-        CalAIM Enhanced Care Management and Community Supports, billed to health plans. Clients are enrolled and notes
-        billed on the client's record, and housing work is billed beside it in the Housing section; invoices are raised
-        here.
-      </p>
+      <PageHeader
+        title="Billing"
+        intro={
+          <>
+            CalAIM Enhanced Care Management and Community Supports, billed to health plans. Clients are enrolled and
+            notes billed on the client's record, and housing work is billed beside it in the Housing section; invoices
+            are raised here.
+          </>
+        }
+      />
       {tabs.length > 1 && (
-        <div className="mt-4">
-          <TabList tabs={tabs} active={tab} onChange={choose} idPrefix="billing" label="Billing" />
-        </div>
+        <TabList tabs={tabs} active={tab} onChange={choose} idPrefix="billing" label="Billing" />
       )}
       {can(me, "billing.invoice") && (
         <TabPanel id="invoices" active={tab} idPrefix="billing">
@@ -149,75 +153,70 @@ function Invoices({ me }: { me: Me }) {
         ) : invoices.length === 0 ? (
           <p className="mt-2 text-sm text-ds-muted">None raised yet.</p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="ds-table w-full text-sm">
-              <thead>
-                <tr>
-                  <th className="text-left">Invoice</th>
-                  <th className="text-left">Contract</th>
-                  <th className="text-left">Period</th>
-                  <th className="text-right">Lines</th>
-                  <th className="text-right">Total</th>
-                  <th className="text-left">Status</th>
-                  <th className="text-left">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((i) => (
-                  <tr key={i.id}>
-                    <td>
-                      <span className="font-mono">{i.invoiceNumber}</span>
+          <div className="mt-3">
+            <DataTable
+              columns={[
+                { label: "Invoice", width: COL.person },
+                { label: "Contract" },
+                { label: "Period", width: COL.dateRange },
+                { label: "Lines", width: COL.number },
+                { label: "Total", width: COL.money },
+                { label: "Status", width: COL.short },
+                { label: "Actions", width: COL.actions, hideLabel: true },
+              ]}
+            >
+              {invoices.map((i) => (
+                <tr key={i.id}>
+                  <td>
+                    <span className="ds-num">{i.invoiceNumber}</span>
+                    <span className="block text-xs text-ds-muted">
+                      <DateText value={i.invoiceDate} /> · {i.generatedByName}
+                    </span>
+                  </td>
+                  <td>
+                    {i.contractName}
+                    <span className="block text-xs text-ds-muted">{i.program === "ecm" ? "ECM" : "Community Supports"}</span>
+                  </td>
+                  <td>
+                    <DateText value={i.periodStart} /> to <DateText value={i.periodEnd} />
+                  </td>
+                  <td>{i.encounterCount}</td>
+                  <td>{money(i.totalAmount)}</td>
+                  <td>
+                    <Pill tone={STATUS_TONE[i.status]}>{ECM_INVOICE_STATUS_LABELS[i.status]}</Pill>
+                    {i.statusChangedAt && (
                       <span className="block text-xs text-ds-muted">
-                        <DateText value={i.invoiceDate} /> · {i.generatedByName}
+                        <Timestamp at={i.statusChangedAt} />
                       </span>
-                    </td>
-                    <td>
-                      {i.contractName}
-                      <span className="block text-xs text-ds-muted">{i.program === "ecm" ? "ECM" : "Community Supports"}</span>
-                    </td>
-                    <td>
-                      <DateText value={i.periodStart} /> to <DateText value={i.periodEnd} />
-                    </td>
-                    <td className="text-right">{i.encounterCount}</td>
-                    <td className="text-right">{money(i.totalAmount)}</td>
-                    <td>
-                      <Pill tone={STATUS_TONE[i.status]}>{ECM_INVOICE_STATUS_LABELS[i.status]}</Pill>
-                      {i.statusChangedAt && (
-                        <span className="block text-xs text-ds-muted">
-                          <Timestamp at={i.statusChangedAt} />
-                        </span>
+                    )}
+                  </td>
+                  <td>
+                    <div className="flex flex-col gap-2">
+                      {seesEveryone && (
+                        <button className={small} onClick={() => download(i)}>
+                          Download
+                        </button>
                       )}
-                    </td>
-                    <td>
-                      <div className="flex flex-wrap gap-2">
-                        {seesEveryone && (
-                          <button className={small} onClick={() => download(i)}>
-                            Download
-                          </button>
-                        )}
-                        {i.status !== "voided" && (
-                          <select
-                            className={`${field} w-auto`}
-                            aria-label={`Status of invoice ${i.invoiceNumber}`}
-                            value=""
-                            onChange={(e) => e.target.value && setStatus(i, e.target.value as EcmInvoiceStatus)}
-                          >
-                            <option value="">Mark as…</option>
-                            {ECM_INVOICE_STATUSES.filter((s) => s !== i.status).map((s) => (
-                              <option key={s} value={s}>
-                                {ECM_INVOICE_STATUS_LABELS[s]}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      {i.status !== "voided" && (
+                        <select
+                          className={`${field} w-full`}
+                          aria-label={`Status of invoice ${i.invoiceNumber}`}
+                          value=""
+                          onChange={(e) => e.target.value && setStatus(i, e.target.value as EcmInvoiceStatus)}
+                        >
+                          <option value="">Mark as…</option>
+                          {ECM_INVOICE_STATUSES.filter((s) => s !== i.status).map((s) => (
+                            <option key={s} value={s}>
+                              {ECM_INVOICE_STATUS_LABELS[s]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
           </div>
         )}
         <p className="mt-3 text-xs text-ds-muted">
@@ -423,31 +422,28 @@ function EcmCodes({ codes }: { codes: HcpcsCode[] }) {
         What a billed note is coded as, worked out from its kind, how it was delivered and whether clinical staff wrote
         it. From DHCS's HCPCS coding guidance; changed only when DHCS changes it.
       </p>
-      <div className="mt-3 overflow-x-auto">
-        <table className="ds-table w-full text-sm">
-          <thead>
-            <tr>
-              <th className="text-left">Code</th>
-              <th className="text-left">Kind</th>
-              <th className="text-left">Delivered</th>
-              <th className="text-left">Staff</th>
-              <th className="text-left">Unit</th>
-              <th className="text-left">Guidance</th>
+      <div className="mt-3">
+        <DataTable
+          columns={[
+            { label: "Code", width: COL.id },
+            { label: "Kind", width: COL.staff },
+            { label: "Delivered", width: COL.staff },
+            { label: "Staff", width: COL.staff },
+            { label: "Unit", width: COL.staff },
+            { label: "Guidance", width: COL.staff },
+          ]}
+        >
+          {codes.map((c) => (
+            <tr key={c.id} className={c.active ? "" : "text-ds-muted line-through"}>
+              <td className="ds-num">{codeText(c)}</td>
+              <td>{c.eventType ? ECM_EVENT_TYPE_LABELS[c.eventType] : "—"}</td>
+              <td>{c.modality ? ECM_MODALITY_LABELS[c.modality] : "Either"}</td>
+              <td>{c.staffType ? ECM_STAFF_TYPE_LABELS[c.staffType] : "Anyone"}</td>
+              <td>{c.unit ?? "Set by the contract"}</td>
+              <td>{c.dhcsGuidanceVersion}</td>
             </tr>
-          </thead>
-          <tbody>
-            {codes.map((c) => (
-              <tr key={c.id} className={c.active ? "" : "text-ds-muted line-through"}>
-                <td className="font-mono">{codeText(c)}</td>
-                <td>{c.eventType ? ECM_EVENT_TYPE_LABELS[c.eventType] : "—"}</td>
-                <td>{c.modality ? ECM_MODALITY_LABELS[c.modality] : "Either"}</td>
-                <td>{c.staffType ? ECM_STAFF_TYPE_LABELS[c.staffType] : "Anyone"}</td>
-                <td>{c.unit ?? "Set by the contract"}</td>
-                <td>{c.dhcsGuidanceVersion}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          ))}
+        </DataTable>
       </div>
     </section>
   );
@@ -465,21 +461,20 @@ function CommunitySupportsCodes({ codes }: { codes: HcpcsCode[] }) {
         and Housing Tenancy and Sustaining are billed from the Housing section of a client's record; the rest are here
         for reference until NMBM provide those services.
       </p>
-      <div className="mt-3 overflow-x-auto">
-        <table className="ds-table w-full text-sm">
-          <thead>
-            <tr>
-              <th className="text-left">Code</th>
-              <th className="text-left">Description</th>
-              <th className="text-left">Unit</th>
-              <th className="text-left">DHCS asks for</th>
-              <th className="text-left">Guidance</th>
-            </tr>
-          </thead>
+      <div className="mt-3">
+        <DataTable
+          columns={[
+            { label: "Code", width: COL.id },
+            { label: "Description" },
+            { label: "Unit", width: COL.staff },
+            { label: "DHCS asks for" },
+            { label: "Guidance", width: COL.staff },
+          ]}
+        >
           {services.map((service) => (
-            <tbody key={service}>
+            <Fragment key={service}>
               <tr>
-                <th colSpan={5} className="pt-4 text-left font-semibold">
+                <th colSpan={5} scope="colgroup">
                   {service}
                 </th>
               </tr>
@@ -487,16 +482,16 @@ function CommunitySupportsCodes({ codes }: { codes: HcpcsCode[] }) {
                 .filter((c) => c.service === service)
                 .map((c) => (
                   <tr key={c.id} className={c.active ? "" : "text-ds-muted line-through"}>
-                    <td className="font-mono whitespace-nowrap">{codeText(c)}</td>
+                    <td className="ds-num">{codeText(c)}</td>
                     <td>{c.description}</td>
                     <td>{c.unit ?? "Not given"}</td>
                     <td>{c.billingNote ?? ""}</td>
                     <td>{c.dhcsGuidanceVersion}</td>
                   </tr>
                 ))}
-            </tbody>
+            </Fragment>
           ))}
-        </table>
+        </DataTable>
       </div>
     </section>
   );
@@ -602,7 +597,7 @@ function Contracts({ contracts, onSaved, onError }: { contracts: BillingContract
       ) : (
         <ul className="ds-list mt-3">
           {contracts.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+            <li key={c.id} className="ds-cols ds-cols--middle px-4 py-3 text-sm">
               <span className={c.active ? "text-ds-ink" : "text-ds-muted"}>
                 <span className="font-medium">{c.name}</span>
                 <span className="block text-xs text-ds-muted">
@@ -698,7 +693,7 @@ function StaffNpis({ staff, onSaved, onError }: { staff: BillingSetup["staff"]; 
           const value = drafts[s.id] ?? s.npi ?? "";
           const changed = drafts[s.id] !== undefined && drafts[s.id] !== (s.npi ?? "");
           return (
-            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+            <li key={s.id} className="ds-cols ds-cols--middle px-4 py-3 text-sm">
               <span className={s.active ? "text-ds-ink" : "text-ds-muted"}>
                 {s.displayName}
                 {!s.active && " (deactivated)"}
@@ -768,41 +763,36 @@ function CsRates({
         can still be typed where there's none. A new rate replaces the old one, and work already billed keeps its cost.
       </p>
       {rates.length > 0 && (
-        <div className="mt-3 overflow-x-auto">
-          <table className="ds-table w-full text-sm">
-            <thead>
-              <tr>
-                <th className="text-left">Contract</th>
-                <th className="text-left">Code</th>
-                <th className="text-left">Service</th>
-                <th className="text-right">Rate</th>
-                <th className="text-left">
-                  <span className="sr-only">Actions</span>
-                </th>
+        <div className="mt-3">
+          <DataTable
+            columns={[
+              { label: "Contract", width: COL.dateRange },
+              { label: "Code", width: COL.id },
+              { label: "Service" },
+              { label: "Rate", width: COL.money },
+              { label: "Actions", width: COL.actions, hideLabel: true },
+            ]}
+          >
+            {rates.map((r) => (
+              <tr key={r.id}>
+                <td>{r.contractName}</td>
+                <td className="ds-num">{r.hcpcsCode + (r.modifier ? `-${r.modifier.replace(/,/g, "-")}` : "")}</td>
+                <td>
+                  {r.service}
+                  <span className="block text-xs text-ds-muted">
+                    {r.description}
+                    {r.unit && ` · ${r.unit.toLowerCase()}`}
+                  </span>
+                </td>
+                <td>{money(r.rate)}</td>
+                <td>
+                  <button className="ds-text-btn" onClick={() => retire(r)}>
+                    Take off
+                  </button>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {rates.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.contractName}</td>
-                  <td className="font-mono">{r.hcpcsCode + (r.modifier ? `-${r.modifier.replace(/,/g, "-")}` : "")}</td>
-                  <td>
-                    {r.service}
-                    <span className="block text-xs text-ds-muted">
-                      {r.description}
-                      {r.unit && ` · ${r.unit.toLowerCase()}`}
-                    </span>
-                  </td>
-                  <td className="text-right">{money(r.rate)}</td>
-                  <td>
-                    <button className="text-xs underline" onClick={() => retire(r)}>
-                      Take off
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </DataTable>
         </div>
       )}
       {contracts.length === 0 ? (
