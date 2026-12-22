@@ -7,6 +7,7 @@ import { StaffInvites, type RoleChoice as Role } from "./staff-invites.js";
 import { StaffExtras } from "./staff-extras.js";
 import { STALE_ACCOUNT_DAYS, todayInOrg } from "@nmbm/shared";
 import { formatDay } from "../../components/dates.js";
+import { PageHeader } from "../../components/page-header.js";
 
 // Whole days since a sign-in, in NMBM's own day.
 function daysSince(at: string) {
@@ -62,14 +63,18 @@ export default function AdminUsersPage() {
 
   return (
     <div>
-      <h1 className="ds-display">Staff and roles</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        Accounts are created the first time someone signs in with Google. Roles decide what
-        they can see and do. Add someone before then to have their roles ready when they arrive.
-        When one person needs something their role doesn't give, without giving it to everyone in
-        the role, add it as an extra permission on their card. An active account nobody has signed in
-        to for {STALE_ACCOUNT_DAYS} days is marked, so you can check whether that person still needs it.
-      </p>
+      <PageHeader
+        title="Staff and roles"
+        intro={
+          <>
+            Accounts are created the first time someone signs in with Google. Roles decide what they can see and do. Add
+            someone before then to have their roles ready when they arrive. When one person needs something their role
+            doesn't give, without giving it to everyone in the role, add it as an extra permission on their card. An
+            active account nobody has signed in to for {STALE_ACCOUNT_DAYS} days is marked, so you can check whether
+            that person still needs it.
+          </>
+        }
+      />
 
       {error && (
         <p className="nmbm-alert nmbm-alert--alert mt-4">
@@ -84,10 +89,10 @@ export default function AdminUsersPage() {
       <ul className="ds-tiles ds-tiles--wide mt-3">
         {users.map((user) => (
           <li key={user.id} className="nmbm-card nmbm-card--dense">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="ds-cols">
               <div>
                 <span className="font-medium text-ds-ink">{user.displayName}</span>
-                <span className="ml-2 text-sm text-ds-muted">{user.email}</span>
+                <span className="block text-sm text-ds-muted">{user.email}</span>
                 <span className="block text-xs text-ds-muted">
                   {user.lastSignedInAt ? `Last signed in ${formatDay(user.lastSignedInAt)}` : "Has never signed in"}
                 </span>

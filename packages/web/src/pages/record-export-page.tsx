@@ -29,6 +29,7 @@ import type { RecordExport } from "../lib/types.js";
 import { money } from "../components/housing-section.js";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { ClinicalNoteView, staffKind } from "../components/clinical-note.js";
+import { PageHeader } from "../components/page-header.js";
 
 const words = (code: string) => code.replace(/_/g, " ");
 // The Long Beach day, not the UTC one slicing the timestamp gave: an evening
@@ -101,14 +102,17 @@ export default function RecordExportPage() {
 
   if (!doc) {
     return (
-      <div className="max-w-xl">
+      <div className="ds-centered">
         <Breadcrumbs trail={trail} />
-        <h1 className="ds-display">Export the full record</h1>
-        <p className="mt-1 text-sm text-ds-muted">
-          Everything on this person's record, as one document to print, save as a PDF or send on.
-          Sending a whole record outside NMBM is a disclosure: the export is logged with your name
-          and the reason below.
-        </p>
+        <PageHeader
+          title="Export the full record"
+          intro={
+            <>
+              Everything on this person's record, as one document to print, save as a PDF or send on. Sending a whole
+              record outside NMBM is a disclosure: the export is logged with your name and the reason below.
+            </>
+          }
+        />
         {error && (
           <p className="nmbm-alert nmbm-alert--alert mt-4">
             {error}
@@ -116,15 +120,15 @@ export default function RecordExportPage() {
         )}
         <form onSubmit={create} className="mt-6 flex flex-col gap-3">
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1 text-sm font-medium text-ds-ink">What is it for?</legend>
+            <legend className="nmbm-label">What is it for?</legend>
             {RECORD_EXPORT_PURPOSES.map((p) => (
-              <label key={p} className="flex items-center gap-2 text-sm">
+              <label key={p} className="ds-check flex">
                 <input type="radio" name="purpose" checked={purpose === p} onChange={() => setPurpose(p)} />
                 {EXPORT_PURPOSE_LABELS[p]}
               </label>
             ))}
           </fieldset>
-          <label className="flex flex-col gap-1 text-sm">
+          <label className="ds-field">
             {purpose === "other" ? "Say what it's for" : "Reference or note (optional)"}
             <input
               value={note}
@@ -149,7 +153,7 @@ export default function RecordExportPage() {
   const payer = PAYER_OPTIONS.find((o) => o.value === p.payer)?.label ?? "Not recorded";
 
   return (
-    <div className="max-w-3xl text-ds-ink">
+    <div className="ds-centered text-ds-ink">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Breadcrumbs trail={trail} />
         <div className="flex gap-2">

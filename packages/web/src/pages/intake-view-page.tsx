@@ -8,6 +8,7 @@ import { PageLoading } from "../components/page-loading.js";
 import { DateText, Timestamp } from "../components/dates.js";
 import { Pill } from "../components/flags.js";
 import { IntakeText } from "../components/intake-form-fields.js";
+import { PageHeader } from "../components/page-header.js";
 
 // One intake as it was filled in, against the version it was filled in
 // on: each answer next to the question as it was worded, each consent
@@ -48,7 +49,7 @@ export default function IntakeViewPage() {
   }
 
   return (
-    <div className="ds-record">
+    <div className="ds-centered">
       <Breadcrumbs
         trail={[
           { label: PARTICIPANT_LABEL_PLURAL, to: "/participants" },
@@ -56,10 +57,10 @@ export default function IntakeViewPage() {
           { label: "Intake form" },
         ]}
       />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">{intake.formName}</h1>
-          <p className="mt-1 text-sm text-ds-muted">
+      <PageHeader
+        title={intake.formName}
+        intro={
+          <>
             {name && `${name} · `}version {intake.versionNumber} ·{" "}
             {intake.completedAt ? (
               <>
@@ -72,12 +73,14 @@ export default function IntakeViewPage() {
                 {intake.startedByName && ` by ${intake.startedByName}`} · not finished yet
               </>
             )}
-          </p>
-        </div>
-        <button onClick={() => window.print()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md print:hidden">
-          Print
-        </button>
-      </div>
+          </>
+        }
+        actions={
+          <button onClick={() => window.print()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md print:hidden">
+            Print
+          </button>
+        }
+      />
 
       <div className="mt-6 flex flex-col gap-4">
         {groups

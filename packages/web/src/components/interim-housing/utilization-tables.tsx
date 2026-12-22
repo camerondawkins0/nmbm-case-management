@@ -3,6 +3,7 @@ import { api, ApiError } from "../../lib/api.js";
 import { Dialog } from "../dialog.js";
 import { HOUSING_BED_TYPE_LABELS, type HousingBedType } from "@nmbm/shared";
 import type { UtilizationMonth, UtilizationQuarter } from "./types.js";
+import { COL, DataTable } from "../data-table.js";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const num = (v: number | null) => (v === null ? "—" : String(Math.round(v * 10) / 10));
@@ -44,79 +45,69 @@ export function UtilizationTables({
       )}
       <section>
         <h2 className="ds-section-heading mb-2">By month</h2>
-        <div className="nmbm-table-wrap">
-          <table className="nmbm-table">
-            <thead>
-              <tr>
-                <th>Month</th>
-                <th className="is-right">Beds in service</th>
-                <th className="is-right">Occupancy</th>
-                <th className="is-right">Admissions</th>
-                <th className="is-right">Exits</th>
-                <th className="is-right">Avg stay (days)</th>
-                <th>Notes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...monthly].reverse().map((m) => (
-                <tr key={m.month}>
-                  <td className="is-mono">{m.month.slice(0, 7)}</td>
-                  <td className="is-right is-mono">
-                    {m.bedsInService}
-                    {m.totalBedsOverride !== null && <span className="ml-1 text-xs text-ds-muted">set by hand</span>}
-                  </td>
-                  <td className="is-right is-mono font-semibold">{pct(m.occupancyRate)}</td>
-                  <td className="is-right is-mono">{m.admissions}</td>
-                  <td className="is-right is-mono">{m.exits}</td>
-                  <td className="is-right is-mono">{num(m.averageStayDays)}</td>
-                  <td>
-                    {canEdit ? (
-                      <button type="button" className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm" onClick={() => setEditing(m)}>
-                        {m.narrative ? "Notes" : "Add notes"}
-                      </button>
-                    ) : (
-                      <span className="text-xs text-ds-muted">{m.narrative ? "Has notes" : ""}</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          columns={[
+            { label: "Month", width: COL.date },
+            { label: "Beds in service", width: COL.number },
+            { label: "Occupancy", width: COL.number },
+            { label: "Admissions", width: COL.number },
+            { label: "Exits", width: COL.number },
+            { label: "Avg stay (days)", width: COL.number },
+            { label: "Notes", width: COL.number },
+          ]}
+        >
+          {[...monthly].reverse().map((m) => (
+            <tr key={m.month}>
+              <td className="ds-num">{m.month.slice(0, 7)}</td>
+              <td className="ds-num">
+                {m.bedsInService}
+                {m.totalBedsOverride !== null && <span className="ml-1 text-xs text-ds-muted">set by hand</span>}
+              </td>
+              <td className="ds-num font-semibold">{pct(m.occupancyRate)}</td>
+              <td className="ds-num">{m.admissions}</td>
+              <td className="ds-num">{m.exits}</td>
+              <td className="ds-num">{num(m.averageStayDays)}</td>
+              <td>
+                {canEdit ? (
+                  <button type="button" className="ds-text-btn" onClick={() => setEditing(m)}>
+                    {m.narrative ? "Notes" : "Add notes"}
+                  </button>
+                ) : (
+                  <span className="text-xs text-ds-muted">{m.narrative ? "Has notes" : ""}</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </DataTable>
       </section>
 
       <section>
         <h2 className="ds-section-heading mb-2">By quarter</h2>
-        <div className="nmbm-table-wrap">
-          <table className="nmbm-table">
-            <thead>
-              <tr>
-                <th>Quarter</th>
-                <th className="is-right">Residents</th>
-                <th className="is-right">Exits</th>
-                <th className="is-right">Positive housing</th>
-                <th className="is-right">Employment</th>
-                <th className="is-right">Education</th>
-                <th className="is-right">Housed at 90 days</th>
-                <th className="is-right">Occupancy</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...quarterly].reverse().map((q) => (
-                <tr key={q.quarter}>
-                  <td>{q.quarter}</td>
-                  <td className="is-right is-mono">{q.residentsServed}</td>
-                  <td className="is-right is-mono">{q.exits}</td>
-                  <td className="is-right is-mono">{pct(q.positiveHousingRate)}</td>
-                  <td className="is-right is-mono">{pct(q.employmentRate)}</td>
-                  <td className="is-right is-mono">{pct(q.educationRate)}</td>
-                  <td className="is-right is-mono">{pct(q.housedAt90Rate)}</td>
-                  <td className="is-right is-mono">{pct(q.occupancyRate)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          columns={[
+            { label: "Quarter", width: COL.date },
+            { label: "Residents", width: COL.number },
+            { label: "Occupancy", width: COL.number },
+            { label: "Exits", width: COL.number },
+            { label: "Positive housing", width: COL.number },
+            { label: "Employment", width: COL.number },
+            { label: "Education", width: COL.number },
+            { label: "Housed at 90 days", width: COL.number },
+          ]}
+        >
+          {[...quarterly].reverse().map((q) => (
+            <tr key={q.quarter}>
+              <td>{q.quarter}</td>
+              <td className="ds-num">{q.residentsServed}</td>
+              <td className="ds-num font-semibold">{pct(q.occupancyRate)}</td>
+              <td className="ds-num">{q.exits}</td>
+              <td className="ds-num">{pct(q.positiveHousingRate)}</td>
+              <td className="ds-num">{pct(q.employmentRate)}</td>
+              <td className="ds-num">{pct(q.educationRate)}</td>
+              <td className="ds-num">{pct(q.housedAt90Rate)}</td>
+            </tr>
+          ))}
+        </DataTable>
         <p className="mt-2 max-w-[80ch] text-xs text-ds-muted">
           A dash means nobody has been asked yet, which isn't the same as zero: education comes from the question on each placement, and the
           90-day figure from the calls actually made. What each exit outcome counts as is set in Settings, under Housing lists. Bed nights
@@ -165,11 +156,11 @@ function MonthNoteDialog({ siteId, month, onClose, onSaved }: { siteId: string; 
         }}
       >
         <label className="ds-field">
-          <span>Narrative</span>
+          Narrative
           <textarea className="nmbm-control" rows={5} value={narrative} onChange={(e) => setNarrative(e.target.value)} />
         </label>
         <label className="ds-field">
-          <span>Beds in service (overrides the count from beds and outages)</span>
+          Beds in service (overrides the count from beds and outages)
           <input type="number" min={0} className="nmbm-control is-mono w-32" value={override} placeholder={String(month.bedsInService)} onChange={(e) => setOverride(e.target.value)} />
           <p className="text-xs text-ds-muted">Leave empty to use the beds and outages on record. Set it only for a month whose bed count can't be rebuilt.</p>
         </label>

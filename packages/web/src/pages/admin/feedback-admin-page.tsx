@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import type { FeedbackCategory, FeedbackStatus } from "@nmbm/shared";
 import { Timestamp } from "../../components/dates.js";
+import { COL, DataTable } from "../../components/data-table.js";
+import { PageHeader } from "../../components/page-header.js";
+import { FEEDBACK_CATEGORY_LABELS, FEEDBACK_STATUS_LABELS } from "../../lib/labels.js";
 
 type FeedbackItem = {
   id: string;
@@ -53,52 +56,50 @@ export default function FeedbackAdminPage() {
 
   return (
     <div>
-      <h1 className="ds-display">Feedback queue</h1>
-      <p className="mt-1 text-sm text-ds-muted">Issues and ideas staff send from "Report an issue", newest first.</p>
+      <PageHeader
+        title="Feedback queue"
+        intro={<>Issues and ideas staff send from "Report an issue", newest first.</>}
+      />
       {error && <p className="nmbm-alert nmbm-alert--alert mt-4">{error}</p>}
 
-      <div className="ds-panel mt-6">
-        <div className="ds-panel__scroll">
-          <table className="ds-table min-w-[640px]">
-            <thead>
-              <tr>
-                <th>Subject</th>
-                <th>Category</th>
-                <th>Submitted</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id} className="align-top">
-                  <td>
-                    <div className="font-medium text-ds-ink">{item.subject}</div>
-                    <div className="max-w-md text-ds-muted">{item.description}</div>
-                  </td>
-                  <td>{item.category}</td>
-                  <td>
-                    <Timestamp at={item.createdAt} />
-                  </td>
-                  <td>
-                    <select
-                      value={item.status}
-                      disabled={savingId === item.id}
-                      onChange={(e) => updateStatus(item.id, e.target.value as FeedbackStatus)}
-                      className="nmbm-control nmbm-select"
-                    >
-                      {STATUS_OPTIONS.map((status) => (
-                        <option key={status} value={status}>
-                          {status}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {items.length === 0 && !error && <p className="ds-panel__empty">Nothing has been reported yet.</p>}
+      <div className="mt-6">
+        <DataTable
+          columns={[
+            { label: "Subject" },
+            { label: "Category", width: COL.short },
+            { label: "Submitted", width: COL.date },
+            { label: "Status", width: COL.staff },
+          ]}
+          footer={items.length === 0 && !error && <p className="ds-panel__empty">Nothing has been reported yet.</p>}
+        >
+          {items.map((item) => (
+            <tr key={item.id}>
+              <td>
+                <div className="font-medium text-ds-ink">{item.subject}</div>
+                <div className="text-ds-muted">{item.description}</div>
+              </td>
+              <td>{FEEDBACK_CATEGORY_LABELS[item.category]}</td>
+              <td>
+                <Timestamp at={item.createdAt} />
+              </td>
+              <td>
+                <select
+                  value={item.status}
+                  disabled={savingId === item.id}
+                  onChange={(e) => updateStatus(item.id, e.target.value as FeedbackStatus)}
+                  aria-label={`Status of "${item.subject}"`}
+                  className="nmbm-control nmbm-select w-full"
+                >
+                  {STATUS_OPTIONS.map((status) => (
+                    <option key={status} value={status}>
+                      {FEEDBACK_STATUS_LABELS[status]}
+                    </option>
+                  ))}
+                </select>
+              </td>
+            </tr>
+          ))}
+        </DataTable>
       </div>
     </div>
   );

@@ -35,6 +35,7 @@ import { SearchResults, useParticipantSearch } from "../components/participant-s
 import { PAYER_OPTIONS } from "../lib/labels.js";
 import { DetailsFields, detailsPayload, emptyDetails, hiddenDetailsFor } from "../components/client-details.js";
 import { DateText } from "../components/dates.js";
+import { PageHeader } from "../components/page-header.js";
 
 const PAYERS = PAYER_OPTIONS;
 
@@ -261,11 +262,15 @@ export default function IntakePage({ me }: { me: Me }) {
     return (
       <div>
         <Breadcrumbs trail={[{ label: PARTICIPANT_LABEL_PLURAL, to: "/participants" }, { label: `New ${PARTICIPANT_LABEL.toLowerCase()}` }]} />
-        <h1 className="ds-display">{handover.who} admitted</h1>
-        <p className="mt-1 text-sm text-ds-muted">
-          Their intake form is waiting for them. The record shows it as under way until they send it, and you can make a
-          new code or link from there.
-        </p>
+        <PageHeader
+          title={<>{handover.who} admitted</>}
+          intro={
+            <>
+              Their intake form is waiting for them. The record shows it as under way until they send it, and you can
+              make a new code or link from there.
+            </>
+          }
+        />
         <div className="max-w-xl">
           {handover.kiosk && <KioskHandover issued={handover.kiosk} onDone={handover.next} />}
           {handover.link && <LinkHandover issued={handover.link} onDone={handover.next} />}
@@ -277,10 +282,10 @@ export default function IntakePage({ me }: { me: Me }) {
   return (
     <div>
       <Breadcrumbs trail={[{ label: PARTICIPANT_LABEL_PLURAL, to: "/participants" }, { label: `New ${PARTICIPANT_LABEL.toLowerCase()}` }]} />
-      <h1 className="ds-display">New {PARTICIPANT_LABEL.toLowerCase()}</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        Opens an episode and starts the 30-day care plan countdown.
-      </p>
+      <PageHeader
+        title={<>New {PARTICIPANT_LABEL.toLowerCase()}</>}
+        intro="Opens an episode and starts the 30-day care plan countdown."
+      />
 
       {referral && (
         <p className="nmbm-alert nmbm-alert--info mt-4">
@@ -299,7 +304,7 @@ export default function IntakePage({ me }: { me: Me }) {
         {/* What admission needs on the left, the optional details beside it,
             so the whole form fits on a laptop screen without scrolling. */}
         <div className="ds-split ds-split--even">
-        <div className="nmbm-card flex flex-col gap-4">
+        <div className="nmbm-card nmbm-card--dense flex flex-col gap-4">
         <h2 className="ds-section-heading">Admission</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={label}>
@@ -410,7 +415,7 @@ export default function IntakePage({ me }: { me: Me }) {
         </label>
         </div>
 
-        <div className="nmbm-card">
+        <div className="nmbm-card nmbm-card--dense">
           <DetailsFields value={details} onChange={setDetails} hidden={hiddenDetails} />
         </div>
         </div>
@@ -450,7 +455,7 @@ export default function IntakePage({ me }: { me: Me }) {
                     ["link", "The participant, from a link"],
                   ] as const
                 ).map(([value, text]) => (
-                  <label key={value} className="flex items-center gap-2 text-sm">
+                  <label key={value} className="ds-check flex">
                     <input type="radio" name="intake-filler" checked={filler === value} onChange={() => setFiller(value)} />
                     {text}
                   </label>
@@ -539,7 +544,7 @@ export default function IntakePage({ me }: { me: Me }) {
         {possibleDuplicate && (
           <div className="nmbm-alert nmbm-alert--alert">
             <p>{possibleDuplicate}</p>
-            <label className="mt-3 flex items-center gap-2 text-ds-ink">
+            <label className="ds-check mt-3 flex">
               <input
                 type="checkbox"
                 checked={confirmedDifferent}
