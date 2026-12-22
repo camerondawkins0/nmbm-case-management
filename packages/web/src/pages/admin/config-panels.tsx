@@ -129,6 +129,12 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
   const retired = list.items.filter((i) => i.retiredAt && !parentOf(i)?.retiredAt);
   const [editing, setEditing] = useState<string | null>(null);
   const [addingTo, setAddingTo] = useState<string | null>(null);
+  // Which services show their subcategories. None to start with: a page
+  // of every subcategory is a long one to find a service in.
+  const [opened, setOpened] = useState<string[]>([]);
+  const show = (id: string) => setOpened((now) => (now.includes(id) ? now : [...now, id]));
+  const withSubcategories = active.filter((i) => subcategories(i).length > 0);
+  const allOpen = withSubcategories.every((i) => opened.includes(i.id));
   const [retiring, setRetiring] = useState<string | null>(null);
   const isForms = listKey === "consent_forms";
   const isOutcomes = listKey === "housing_exit_outcomes";
@@ -152,122 +158,148 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
       `Moved "${group[from].label}".`,
     );
 
+  // An item's name, and what there is to say about it.
+  const words = (item: AdminItem) => {
+    const n = subcategories(item).length;
+    const about = [
+      n > 0 && `${n} subcategor${n === 1 ? "y" : "ies"}`,
+      item.consentType && CONSENT_TYPE_LABELS[item.consentType],
+      isOutcomes && countsWords(item.exitCounts),
+      item.description,
+      ...usedOn(item),
+    ].filter(Boolean);
+    return (
+      <>
+        <span className="block text-sm font-medium text-ds-ink">{item.label}</span>
+        {about.length > 0 && <span className="block text-xs text-ds-muted">{about.join(" · ")}</span>}
+      </>
+    );
+  };
+
   // One item, with its subcategories under it when it's a service that
   // has some. `group` is the items it's ordered among.
   const row = (item: AdminItem, i: number, group: AdminItem[]) =>
-      editing === item.id ? (
-        <li key={item.id} className="p-3">
-          <ItemForm
-            isForms={isForms}
-            isOutcomes={isOutcomes}
-            noun={item.parentId ? "subcategory" : noun}
-            initial={item}
-            // One level deep: a service with subcategories stays where it is.
-            parents={nested && !list.items.some((x) => x.parentId === item.id) ? active.filter((x) => x.id !== item.id) : undefined}
-            busy={busy}
-            submitLabel="Save"
-            onCancel={() => setEditing(null)}
-            onSubmit={async (v) => {
-              if (await change(`/api/admin/config/items/${item.id}`, "PATCH", v, `Saved "${v.label}".`)) setEditing(null);
-            }}
-          />
-          {under(item)}
-        </li>
-      ) : (
-        <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-          <span className="ds-num w-6 text-right text-xs text-ds-muted">{i + 1}</span>
-          <span className="min-w-40 flex-1">
-            <span className="block text-sm font-medium text-ds-ink">{item.label}</span>
-            {(item.description || item.consentType || isOutcomes || usedOn(item).length > 0) && (
-              <span className="block text-xs text-ds-muted">
-                {[
-                  item.consentType && CONSENT_TYPE_LABELS[item.consentType],
-                  isOutcomes && countsWords(item.exitCounts),
-                  item.description,
-                  ...usedOn(item),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            )}
-          </span>
-          <span className="flex flex-wrap gap-1">
+    editing === item.id ? (
+      <li key={item.id} className="p-3">
+        <ItemForm
+          isForms={isForms}
+          isOutcomes={isOutcomes}
+          noun={item.parentId ? "subcategory" : noun}
+          initial={item}
+          // One level deep: a service with subcategories stays where it is.
+          parents={nested && !list.items.some((x) => x.parentId === item.id) ? active.filter((x) => x.id !== item.id) : undefined}
+          busy={busy}
+          submitLabel="Save"
+          onCancel={() => setEditing(null)}
+          onSubmit={async (v) => {
+            if (await change(`/api/admin/config/items/${item.id}`, "PATCH", v, `Saved "${v.label}".`)) {
+              setEditing(null);
+              // Moved under a service: opened, so it isn't seen to vanish.
+              if (v.parentId && v.parentId !== item.parentId) show(v.parentId);
+            }
+          }}
+        />
+        {under(item)}
+      </li>
+    ) : (
+      <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+        <span className="ds-num w-6 text-right text-xs text-ds-muted">{i + 1}</span>
+        {subcategories(item).length > 0 ? (
+          <button
+            type="button"
+            aria-expanded={opened.includes(item.id)}
+            onClick={() => setOpened(opened.includes(item.id) ? opened.filter((x) => x !== item.id) : [...opened, item.id])}
+            className="flex min-w-40 flex-1 items-center gap-2 text-left"
+          >
+            <Chevron open={opened.includes(item.id)} />
+            <span className="min-w-0">{words(item)}</span>
+          </button>
+        ) : (
+          // Its name lines up with those that have the arrow.
+          <span className={`min-w-40 flex-1 ${!item.parentId && withSubcategories.length > 0 ? "pl-6" : ""}`}>{words(item)}</span>
+        )}
+        <span className="flex flex-wrap gap-1">
+          <button
+            type="button"
+            disabled={busy || i === 0}
+            onClick={() => reorder(group, i, i - 1)}
+            className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+            aria-label={`Move "${item.label}" up`}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            disabled={busy || i === group.length - 1}
+            onClick={() => reorder(group, i, i + 1)}
+            className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+            aria-label={`Move "${item.label}" down`}
+          >
+            ↓
+          </button>
+          {nested && !item.parentId && (
             <button
               type="button"
-              disabled={busy || i === 0}
-              onClick={() => reorder(group, i, i - 1)}
-              className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
-              aria-label={`Move "${item.label}" up`}
+              disabled={busy}
+              aria-expanded={addingTo === item.id}
+              onClick={() => {
+                setAddingTo(addingTo === item.id ? null : item.id);
+                // What's there already, beside the form for one more.
+                show(item.id);
+              }}
+              className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
             >
-              ↑
+              Add subcategory<span className="nmbm-sr"> under {item.label}</span>
             </button>
-            <button
-              type="button"
-              disabled={busy || i === group.length - 1}
-              onClick={() => reorder(group, i, i + 1)}
-              className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
-              aria-label={`Move "${item.label}" down`}
-            >
-              ↓
-            </button>
-            {nested && !item.parentId && (
+          )}
+          <button type="button" disabled={busy} onClick={() => setEditing(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+            Edit<span className="nmbm-sr"> {item.label}</span>
+          </button>
+          <button type="button" disabled={busy} onClick={() => setRetiring(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+            Retire<span className="nmbm-sr"> {item.label}</span>
+          </button>
+        </span>
+        {retiring === item.id && (
+          <div className="nmbm-alert nmbm-alert--warn mt-2 w-full flex-wrap items-center" role="alertdialog" aria-label={`Retire ${item.label}`}>
+            <p className="flex-1">
+              Retire “{item.label}”? It comes off the form{subcategories(item).length > 0 && ", and its subcategories with it"}.
+              {item.notesUsing > 0 && ` The ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"} that name it keep it.`}
+              {item.staysUsing > 0 && ` The ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"} that name it keep it.`}
+              {item.goalsUsing > 0 && ` The ${item.goalsUsing} goal${item.goalsUsing === 1 ? "" : "s"} tagged with it keep it.`}
+              {item.clientsUsing > 0 &&
+                ` The ${item.clientsUsing} client${item.clientsUsing === 1 ? "" : "s"} tagged with it keep it, and it can't be put on anyone new.`}
+              {item.templatesUsing > 0 && ` ${item.templatesUsing} template${item.templatesUsing === 1 ? " uses" : "s use"} it and will leave the service for the worker to choose.`}
+              {" "}You can bring it back later.
+            </p>
+            <span className="flex gap-2">
               <button
                 type="button"
                 disabled={busy}
-                aria-expanded={addingTo === item.id}
-                onClick={() => setAddingTo(addingTo === item.id ? null : item.id)}
-                className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
+                onClick={async () => {
+                  if (await change(`/api/admin/config/items/${item.id}/retire`, "POST", undefined, `Retired "${item.label}".`)) setRetiring(null);
+                }}
+                className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
               >
-                Add subcategory<span className="nmbm-sr"> under {item.label}</span>
+                Yes, retire it
               </button>
-            )}
-            <button type="button" disabled={busy} onClick={() => setEditing(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-              Edit<span className="nmbm-sr"> {item.label}</span>
-            </button>
-            <button type="button" disabled={busy} onClick={() => setRetiring(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-              Retire<span className="nmbm-sr"> {item.label}</span>
-            </button>
-          </span>
-          {retiring === item.id && (
-            <div className="nmbm-alert nmbm-alert--warn mt-2 w-full flex-wrap items-center" role="alertdialog" aria-label={`Retire ${item.label}`}>
-              <p className="flex-1">
-                Retire “{item.label}”? It comes off the form{subcategories(item).length > 0 && ", and its subcategories with it"}.
-                {item.notesUsing > 0 && ` The ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"} that name it keep it.`}
-                {item.staysUsing > 0 && ` The ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"} that name it keep it.`}
-                {item.goalsUsing > 0 && ` The ${item.goalsUsing} goal${item.goalsUsing === 1 ? "" : "s"} tagged with it keep it.`}
-                {item.clientsUsing > 0 &&
-                  ` The ${item.clientsUsing} client${item.clientsUsing === 1 ? "" : "s"} tagged with it keep it, and it can't be put on anyone new.`}
-                {item.templatesUsing > 0 && ` ${item.templatesUsing} template${item.templatesUsing === 1 ? " uses" : "s use"} it and will leave the service for the worker to choose.`}
-                {" "}You can bring it back later.
-              </p>
-              <span className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (await change(`/api/admin/config/items/${item.id}/retire`, "POST", undefined, `Retired "${item.label}".`)) setRetiring(null);
-                  }}
-                  className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
-                >
-                  Yes, retire it
-                </button>
-                <button type="button" onClick={() => setRetiring(null)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-                  Keep it
-                </button>
-              </span>
-            </div>
-          )}
-          {under(item)}
-        </li>
-      );
+              <button type="button" onClick={() => setRetiring(null)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+                Keep it
+              </button>
+            </span>
+          </div>
+        )}
+        {under(item)}
+      </li>
+    );
 
   // A service's subcategories, in their own order, and the form for one more.
   const under = (item: AdminItem) => {
     const subs = subcategories(item);
-    if (item.parentId || (subs.length === 0 && addingTo !== item.id)) return null;
+    const open = subs.length > 0 && opened.includes(item.id);
+    if (item.parentId || (!open && addingTo !== item.id)) return null;
     return (
       <div className="mt-1 w-full pl-3 sm:pl-9">
-        {subs.length > 0 && (
+        {open && (
           <ol className="ds-list" aria-label={`Subcategories of ${item.label}`}>
             {subs.map((sub, i) => row(sub, i, subs))}
           </ol>
@@ -294,9 +326,20 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
 
   return (
     <section className="nmbm-card nmbm-card--dense" aria-labelledby={`list-${listKey}`}>
-      <h2 id={`list-${listKey}`} className="ds-section-heading">
-        {list.label}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={`list-${listKey}`} className="ds-section-heading">
+          {list.label}
+        </h2>
+        {withSubcategories.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setOpened(allOpen ? [] : withSubcategories.map((i) => i.id))}
+            className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+          >
+            {allOpen ? "Close all" : "Open all"}
+          </button>
+        )}
+      </div>
       <p className="mt-1 text-sm text-ds-muted">
         {list.description} Offered on: {list.usedOn}.
       </p>
@@ -354,6 +397,23 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
         </details>
       )}
     </section>
+  );
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      className={`h-4 w-4 shrink-0 text-ds-muted transition-transform ${open ? "rotate-90" : ""}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 3.5 10.5 8 6 12.5" />
+    </svg>
   );
 }
 
