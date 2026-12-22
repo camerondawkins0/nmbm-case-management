@@ -1,9 +1,9 @@
 import { DOCUMENT_CONTENT_TYPES, DOCUMENT_MAX_BYTES } from "@nmbm/shared";
-import { api, ApiError } from "./api.js";
+import { api, apiFile, ApiError } from "./api.js";
 import type { SignedUpload } from "./types.js";
 
-// Uploading a file to a client's record and opening one, for the Documents
-// section and for anything else that keeps a file there (a receipt).
+// Uploading a file to a client's record and fetching one to view
+// (components/document-viewer.tsx), for the Documents section and for anything else that keeps a file there (a receipt).
 
 type UploadStart = { documentId: string; upload: SignedUpload };
 
@@ -47,20 +47,10 @@ export async function uploadDocument(participantId: string, file: File, descript
   return start.documentId;
 }
 
-/** Opens a document in a new tab. Throws what the server said if it can't. */
-export async function openDocument(id: string) {
-  // Opened before the request so the browser treats it as the click's
-  // own window rather than a pop-up to block.
-  const tab = window.open("", "_blank");
-  try {
-    const { url } = await api<{ url: string }>(`/api/documents/${id}/download-url`);
-    if (tab) {
-      // The new tab mustn't be able to reach back into this one.
-      tab.opener = null;
-      tab.location.href = url;
-    } else window.location.assign(url);
-  } catch (e) {
-    tab?.close();
-    throw e;
-  }
+/**
+ * The document itself, from the app's own address. Each call is an opening
+ * in the audit log, so fetch once and keep it for as long as it's on screen.
+ */
+export function fetchDocument(id: string, signal?: AbortSignal) {
+  return apiFile(`/api/documents/${id}/file`, { signal });
 }

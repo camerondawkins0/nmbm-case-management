@@ -10,7 +10,8 @@ import {
   type IntakeItemKind,
 } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
-import { AddItemBar, ITEM_KIND_LABELS, ItemEditor, ItemSummary, PublishProblems, targetsBefore } from "../../components/item-editor.js";
+import { BuilderBar } from "../../components/builder-bar.js";
+import { ITEM_KIND_LABELS, ItemEditor, ItemSummary, targetsBefore } from "../../components/item-editor.js";
 import type { IntakeFormDetail, IntakeItem, IntakeVersion } from "../../lib/types.js";
 import { Breadcrumbs } from "../../components/breadcrumbs.js";
 import { PageLoading } from "../../components/page-loading.js";
@@ -310,37 +311,35 @@ export default function IntakeBuilderPage() {
             </ol>
 
             {isDraft && (
-              <div className="sticky bottom-0 mt-4 flex flex-col gap-2 border-t border-ds-border bg-ds-surface py-3">
-                <AddItemBar
-                  kinds={["section", "question", "document", "consent", "info"]}
-                  onAdd={(kind) => setItems((xs) => [...xs, blank(kind)])}
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    disabled={busy || problems.length > 0}
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          "Publish this version? New intakes will use it from now on, and it can't be edited afterward.",
-                        )
+              <BuilderBar
+                kinds={["section", "question", "document", "consent", "info"]}
+                labels={ITEM_KIND_LABELS}
+                onAdd={(kind) => setItems((xs) => [...xs, blank(kind)])}
+                problems={problems}
+              >
+                <button
+                  disabled={busy || problems.length > 0}
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        "Publish this version? New intakes will use it from now on, and it can't be edited afterward.",
                       )
-                        return;
-                      run(async () => {
-                        // Published as last saved, which is everything typed:
-                        // the server refuses if another tab has saved since.
-                        const revision = await autosave.flush();
-                        await api(`/api/intake-versions/${version.id}/publish`, { method: "POST", body: JSON.stringify({ revision }) });
-                        await load(version.id);
-                      }, `Version ${version.versionNumber} published.`);
-                    }}
-                    className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
-                  >
-                    Publish
-                  </button>
-                  <AutosaveStatus autosave={autosave} />
-                </div>
-                <PublishProblems problems={problems} />
-              </div>
+                    )
+                      return;
+                    run(async () => {
+                      // Published as last saved, which is everything typed:
+                      // the server refuses if another tab has saved since.
+                      const revision = await autosave.flush();
+                      await api(`/api/intake-versions/${version.id}/publish`, { method: "POST", body: JSON.stringify({ revision }) });
+                      await load(version.id);
+                    }, `Version ${version.versionNumber} published.`);
+                  }}
+                  className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
+                >
+                  Publish
+                </button>
+                <AutosaveStatus autosave={autosave} />
+              </BuilderBar>
             )}
 
             <div className="mt-8 flex flex-col gap-3 border-t border-ds-border pt-4 text-sm">

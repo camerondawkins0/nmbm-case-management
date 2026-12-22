@@ -23,7 +23,7 @@ function describeIssues(issues: { path?: (string | number)[]; message?: string }
 }
 
 // Every call is same-origin with the session cookie.
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function send(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(path, {
     credentials: "include",
     headers: init?.body ? { "Content-Type": "application/json" } : undefined,
@@ -62,5 +62,18 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(res.status, message, code);
   }
-  return res.json() as Promise<T>;
+  return res;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await send(path, init)).json() as Promise<T>;
+}
+
+export type FetchedFile = { blob: Blob; filename: string };
+
+/** A file rather than JSON, with the name the server gave it. */
+export async function apiFile(path: string, init?: RequestInit): Promise<FetchedFile> {
+  const res = await send(path, init);
+  const named = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("content-disposition") ?? "");
+  return { blob: await res.blob(), filename: named ? decodeURIComponent(named[1]) : "document" };
 }

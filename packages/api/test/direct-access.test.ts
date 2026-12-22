@@ -333,7 +333,7 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
     "make a new kiosk code": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/kiosk` },
     "end a kiosk session": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/kiosk/end` },
     "confirm an upload": { as: asOutsider, method: "post", id: () => x.documentId, url: (id) => `/api/documents/${id}/confirm` },
-    "download a document": { as: asOutsider, method: "get", id: () => x.documentId, url: (id) => `/api/documents/${id}/download-url` },
+    "open a document": { as: asOutsider, method: "get", id: () => x.documentId, url: (id) => `/api/documents/${id}/file` },
     "void a document": { as: asOutsider, method: "post", id: () => x.documentId, url: (id) => `/api/documents/${id}/void`, body: () => ({ reason: "x" }) },
     "approve a note": { as: narrow(["notes.approve"]), method: "post", id: () => x.noteId, url: (id) => `/api/notes/${id}/approve` },
     "return a note": { as: narrow(["notes.approve"]), method: "post", id: () => x.noteId, url: (id) => `/api/notes/${id}/return`, body: () => ({ reviewNote: "x" }) },

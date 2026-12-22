@@ -41,6 +41,7 @@ anything that carries the look comes from the system.
 | A record's particulars | `ds-facts`; answers read down a column, `ds-answers` |
 | A small action in a line of text | `ds-text-btn` |
 | A list of rows | `ds-list`; a lone row `ds-row`; an inline form inside a card `ds-inset` |
+| A builder's add-and-publish bar | `<BuilderBar>` in `components/builder-bar.tsx` (`ds-builderbar`) |
 | A message | `nmbm-alert nmbm-alert--alert`, `--warn`, `--ok` or `--info` |
 | A status | `<Pill tone=…>` in `components/flags.tsx`, which renders `nmbm-pill` |
 | A participant's name | `ds-person` (serif) |

@@ -156,9 +156,11 @@ is handed over.
 ## Documents and files
 
 - Uploaded documents go to a private bucket with public access
-  prevention. Each file is reached only through a 15-minute signed link
-  the app gives out after checking the person can see that record, and
-  each opening is audited.
+  prevention, straight from the browser on a signed link that lasts 15
+  minutes. A file is read only through the app, which checks on every
+  request that the person can see that record, and audits each opening.
+  It opens inside the app, so no link to storage reaches the browser to
+  be copied or left in its history.
 - The bucket has a seven-year retention policy in production, so nothing
   can be deleted or overwritten early. See `docs/DEPLOY.md`.
 - Every CSV the app produces goes through `lib/csv.ts`, which stops a

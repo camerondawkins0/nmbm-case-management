@@ -9,12 +9,13 @@ import {
   type FinancialAssistanceKind,
   type PaymentMethod,
 } from "@nmbm/shared";
-import { api, ApiError } from "../lib/api.js";
-import { fileProblem, openDocument, uploadDocument } from "../lib/documents.js";
+import { api } from "../lib/api.js";
+import { fileProblem, uploadDocument } from "../lib/documents.js";
 import { can } from "../lib/use-me.js";
 import type { AssistanceRecord, AssistanceRow, Me, ParticipantDetail } from "../lib/types.js";
 import { COL, DataTable, type Column } from "./data-table.js";
 import { DateText } from "./dates.js";
+import { DocumentViewer } from "./document-viewer.js";
 import { Pill } from "./flags.js";
 import { money } from "./housing-section.js";
 import { useShowMore } from "./show-more.js";
@@ -45,7 +46,7 @@ export function FinancialAssistanceSection({
   onDocumentAdded: () => void;
 }) {
   const log = useRecordLog<AssistanceRecord>(`/api/participants/${record.id}/financial-assistance`, onChanged);
-  const [openError, setOpenError] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ id: string; description: string } | null>(null);
   const writes = can(me, "financial_assistance.write") && record.canWrite;
   const uploads = can(me, "documents.write");
   const list = useShowMore(log.data?.entries ?? []);
@@ -69,15 +70,6 @@ export function FinancialAssistanceSection({
       await api(path, { method, body: JSON.stringify({ ...body, ...(documentId ? { documentId } : {}) }) });
       uploaded.current = null;
     }, message);
-
-  async function openReceipt(id: string) {
-    setOpenError(null);
-    try {
-      await openDocument(id);
-    } catch (e) {
-      setOpenError(e instanceof ApiError ? e.message : "Could not open the receipt");
-    }
-  }
 
   return (
     <section aria-labelledby="assistance-heading" className="nmbm-card nmbm-card--dense">
@@ -112,7 +104,6 @@ export function FinancialAssistanceSection({
         </div>
       )}
       {log.failed && <LogFailed onRetry={log.load} />}
-      {openError && <p className="nmbm-alert nmbm-alert--alert mt-3">{openError}</p>}
       {data && data.entries.length === 0 && <p className="mt-3 text-sm text-ds-muted">None recorded.</p>}
       {list.shown.length > 0 && (
         <div className="mt-4 flex flex-col gap-2">
@@ -142,7 +133,7 @@ export function FinancialAssistanceSection({
                     {isVoid ? (
                       <Pill tone="muted">Void</Pill>
                     ) : a.receipt && !a.receipt.voided ? (
-                      <button type="button" className="ds-text-btn" onClick={() => openReceipt(a.receipt!.id)}>
+                      <button type="button" className="ds-text-btn" onClick={() => setReceipt(a.receipt)}>
                         Open the receipt
                       </button>
                     ) : (
@@ -193,6 +184,7 @@ export function FinancialAssistanceSection({
           {list.toggle}
         </div>
       )}
+      {receipt && <DocumentViewer id={receipt.id} title={receipt.description} onClose={() => setReceipt(null)} />}
     </section>
   );
 }

@@ -10,12 +10,15 @@ export function Dialog({
   onClose,
   children,
   labelId,
+  viewer = false,
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
   onClose: () => void;
   children: React.ReactNode;
   labelId: string;
+  /** As big as the window allows, for reading a document. */
+  viewer?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -25,7 +28,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="ds-dialog"
+      className={viewer ? "ds-dialog ds-dialog--viewer" : "ds-dialog"}
       aria-labelledby={labelId}
       onClose={onClose}
       onClick={(e) => {

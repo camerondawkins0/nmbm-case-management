@@ -88,34 +88,6 @@ function describeRule(rule: ShowIf, targets: Target[], kind: IntakeItemKind) {
   return `${kind === "section" ? "Asked only when" : "Shown only when"} ${parts.join(rule.mode === "any" ? " or " : " and ")}`;
 }
 
-// The buttons that add to the end of the list, one for each kind.
-export function AddItemBar<K extends IntakeItemKind>({ kinds, onAdd }: { kinds: readonly K[]; onAdd: (kind: K) => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-ds-muted">Add:</span>
-      {kinds.map((kind) => (
-        <button key={kind} type="button" onClick={() => onAdd(kind)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-          {ITEM_KIND_LABELS[kind]}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function PublishProblems({ problems }: { problems: { message: string }[] }) {
-  if (problems.length === 0) return null;
-  return (
-    <div className="text-xs text-ds-muted">
-      <p>Before this can be published:</p>
-      <ul className="ml-4 list-disc">
-        {problems.map((p, k) => (
-          <li key={k}>{p.message}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 export function ItemSummary({ item, targets }: { item: IntakeItem; targets: Target[] }) {
   return (
     <div className="flex flex-col gap-1">

@@ -269,7 +269,7 @@ describe("a file on a form filled in with staff", () => {
     ]);
     const [doc] = (await chw.get(`/api/participants/${participantId}/documents`)).body;
     expect(doc).toMatchObject({ id: fileId, description: "Photo of your ID", formName: name, restricted: false });
-    expect((await chw.get(`/api/documents/${fileId}/download-url`)).status).toBe(200);
+    expect((await chw.get(`/api/documents/${fileId}/file`)).status).toBe(200);
 
     const [line] = await db
       .select()
@@ -385,10 +385,10 @@ describe("a file on a clinical form", () => {
     expect(hidden).toMatchObject({ originalFilename: null, description: "File on a clinical form", restricted: true });
     expect(hidden.uploadedAt).toBeTruthy();
 
-    expect((await manager.get(`/api/documents/${fileId}/download-url`)).status).toBe(403);
+    expect((await manager.get(`/api/documents/${fileId}/file`)).status).toBe(403);
     const other = await staffWith(db, ["documents.write", "participants.read.all"]);
     expect((await (await signIn(app, other.email)).post(`/api/documents/${fileId}/void`, { reason: "x" })).status).toBe(403);
-    expect((await director.get(`/api/documents/${fileId}/download-url`)).status).toBe(200);
+    expect((await director.get(`/api/documents/${fileId}/file`)).status).toBe(200);
 
     const out = await exporter.post(`/api/participants/${participantId}/record-export`, { purpose: "participant_request" });
     expect(JSON.stringify(out.body)).not.toMatch(/psych-eval|Any letters/);
@@ -413,9 +413,9 @@ describe("a file on a clinical form", () => {
     const { formId } = await publishedForm();
     const { participantId, id } = await started(formId);
     const fileId = await addFile(chw, id, ids.letter);
-    expect((await chw.get(`/api/documents/${fileId}/download-url`)).status).toBe(200);
+    expect((await chw.get(`/api/documents/${fileId}/file`)).status).toBe(200);
     await director.put(`/api/assessment-forms/${formId}/clinical`, { clinical: true });
-    expect((await chw.get(`/api/documents/${fileId}/download-url`)).status).toBe(403);
+    expect((await chw.get(`/api/documents/${fileId}/file`)).status).toBe(403);
     expect((await chw.get(`/api/participants/${participantId}/documents`)).body[0].restricted).toBe(true);
     expect((await chw.post(`/api/assessments/${id}/files`, meta(ids.letter))).status).toBe(403);
   });

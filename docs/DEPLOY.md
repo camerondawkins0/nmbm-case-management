@@ -346,17 +346,17 @@ without a deploy.
 Set up by `setup-gcp.sh`, and deliberately narrow:
 
 - **Private.** Uniform bucket-level access and public access prevention.
-  Files are reached only through 15-minute signed links the app hands
-  out after checking the caller can see that record, and each one is
-  audited.
+  Files go in on 15-minute signed links and are read only through the
+  app (`GET /api/documents/:id/file`), which checks the caller can see
+  that record and audits each opening.
 - **Nothing is deleted.** A seven-year retention policy, unlocked, so an
   object can't be removed or overwritten for seven years after upload.
   The runtime account has create and view, not delete. Seven years
   is a placeholder; confirm NMBM's retention period and change it with
   `gcloud storage buckets update --retention-period`. Don't lock the
   policy until it's confirmed — a locked policy can't be shortened.
-- **CORS** allows `PUT` and `GET` from any origin, because the signed
-  link is the credential, not the origin. Tighten `origin` to the
+- **CORS** allows `PUT` and `GET` from any origin (only the upload's `PUT`
+  is used now), because the signed link is the credential, not the origin. Tighten `origin` to the
   service URL once there's a custom domain.
 - **Keys say nothing.** Objects are `documents/<uuid>`; who a file
   belongs to is only in the database.

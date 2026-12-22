@@ -73,7 +73,7 @@ export async function findDocument(db: Db, id: string) {
 }
 
 // Step one: a row and a signed link the browser uploads to directly, so
-// the file never passes through this server. The link carries the type
+// the upload never passes through this server. The link carries the type
 // and size cap, so storage refuses anything else.
 export async function requestUpload(
   db: Db,
@@ -138,16 +138,18 @@ export async function confirmUpload(db: Db, storage: StorageProvider, id: string
 }
 
 // Opening a client's document is a meaningful access event, so every
-// link handed out is written to the audit log — who looked, at what,
-// and when — not only changes.
-export async function downloadUrl(db: Db, storage: StorageProvider, id: string, actorId: string) {
+// one is written to the audit log — who looked, at what, and when — not
+// only changes. Written once the file is in hand: a read that failed
+// showed nobody anything.
+export async function openFile(db: Db, storage: StorageProvider, id: string, actorId: string) {
   const doc = await findDocument(db, id);
   if (doc.status === "pending") throw notFound("Document not found");
   // Voided usually means "filed against the wrong person". Keeping it
   // openable would keep one client's paperwork viewable on another's
   // record; the file is retained, but not handed out from here.
   if (doc.status === "voided") throw conflict("This document was voided and can't be opened");
-  const url = await storage.createDownloadUrl(doc.storageKey, doc.originalFilename, doc.contentType);
+  const bytes = await storage.read(doc.storageKey);
+  if (!bytes) throw notFound("This file is missing from storage. Report it with Feedback.");
   await writeAudit(db, {
     actorUserId: actorId,
     action: "document.viewed",
@@ -155,7 +157,7 @@ export async function downloadUrl(db: Db, storage: StorageProvider, id: string, 
     entityId: doc.participantId,
     detail: doc.description,
   });
-  return { url };
+  return { bytes, filename: doc.originalFilename, contentType: doc.contentType };
 }
 
 export async function voidDocument(db: Db, id: string, reason: string, actorId: string) {

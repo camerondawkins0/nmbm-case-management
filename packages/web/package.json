@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@nmbm/shared": "*",
+    "pdfjs-dist": "^6.5.438",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
     "react-router-dom": "^6.26.0"

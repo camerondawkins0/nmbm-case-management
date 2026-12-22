@@ -19,8 +19,8 @@ import { KioskHandover, KioskStatusLine } from "../components/kiosk-handover.js"
 import { Pill } from "../components/flags.js";
 import { answerText } from "../components/question-field.js";
 import { FormFields, useFormFiles, type FormFileRoutes } from "../components/form-fields.js";
-import { openDocument } from "../lib/documents.js";
 import { Timestamp } from "../components/dates.js";
+import { DocumentViewer } from "../components/document-viewer.js";
 import { PageHeader } from "../components/page-header.js";
 
 type SaveState = "saved" | "unsaved" | "saving" | "failed";
@@ -35,6 +35,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<IssuedLink | null>(null);
   const [code, setCode] = useState<IssuedKioskCode | null>(null);
+  const [viewing, setViewing] = useState<FormFile | null>(null);
   // Questions changed since the last save. Only these are sent, so two
   // people on the same form don't overwrite each other's answers.
   const dirty = useRef(new Set<string>());
@@ -107,15 +108,6 @@ export default function AssessmentPage({ me }: { me: Me }) {
     });
     dirty.current.add(stableId);
     setSaveState("unsaved");
-  }
-
-  async function open(file: FormFile) {
-    setError(null);
-    try {
-      await openDocument(file.id);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Could not open the file");
-    }
   }
 
   async function complete() {
@@ -271,7 +263,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
             answers={answers}
             onChange={change}
             files={files}
-            onOpenFile={(f) => void open(f)}
+            onOpenFile={setViewing}
             disabled={busy}
           />
           <div className="flex flex-wrap gap-2">
@@ -313,7 +305,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
                     <dt className="text-sm font-medium text-ds-ink">{q.prompt}</dt>
                     <dd className="mt-0.5 whitespace-pre-wrap text-sm text-ds-secondary">
                       {q.kind === "document" ? (
-                        <FilesGiven files={assessment.files.filter((f) => f.itemId === q.stableId)} onOpen={(f) => void open(f)} />
+                        <FilesGiven files={assessment.files.filter((f) => f.itemId === q.stableId)} onOpen={setViewing} />
                       ) : (
                         (isQuestionItem(q) && answerText(q, answers[q.stableId])) || (
                           <span className="text-ds-muted">Not answered</span>
@@ -344,6 +336,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
           )}
         </div>
       )}
+      {viewing && <DocumentViewer id={viewing.id} title={viewing.originalFilename} onClose={() => setViewing(null)} />}
     </div>
   );
 }

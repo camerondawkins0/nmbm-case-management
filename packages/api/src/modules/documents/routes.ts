@@ -4,7 +4,7 @@ import { documentUploadSchema, documentVoidSchema } from "@nmbm/shared";
 import { authorize, authorizeAny, CAN_READ_PARTICIPANTS } from "../../plugins/authorize.js";
 import { resolveScope, canSeeParticipant, canWriteParticipant } from "../../lib/caseload.js";
 import { notFound } from "../../plugins/errors.js";
-import type { StorageProvider } from "../../lib/storage.js";
+import { disposition, type StorageProvider } from "../../lib/storage.js";
 import * as service from "./service.js";
 
 export default async function documentRoutes(fastify: FastifyInstance, opts: { db: Db; storage: StorageProvider }) {
@@ -57,14 +57,20 @@ export default async function documentRoutes(fastify: FastifyInstance, opts: { d
     },
   );
 
+  // The file itself, for the viewer. From the app's own address, checked
+  // on every request: no storage link ever reaches the browser to read.
   fastify.get<{ Params: { id: string } }>(
-    "/api/documents/:id/download-url",
+    "/api/documents/:id/file",
     { preHandler: authorizeAny([...CAN_READ_PARTICIPANTS, "participants.read.closed"]) },
-    async (request) => {
+    async (request, reply) => {
       const doc = await service.findDocument(db, request.params.id);
       const caller = await assertVisible(request.currentUser!.id, doc.participantId, "Document");
       await service.assertClinicalAllowed(db, doc, caller);
-      return service.downloadUrl(db, storage, request.params.id, request.currentUser!.id);
+      const file = await service.openFile(db, storage, request.params.id, request.currentUser!.id);
+      return reply
+        .header("content-type", file.contentType)
+        .header("content-disposition", disposition(file.filename))
+        .send(file.bytes);
     },
   );
 

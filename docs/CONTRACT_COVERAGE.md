@@ -28,7 +28,7 @@ decision only NMBM can make, listed in `docs/KNOWN_ISSUES.md`.
 | Behavioral health documentation | Partly | Clinical notes (SOAP/DAP/GIRP), clinical staff marking and clinical review are built. 42 CFR Part 2 handling for substance-use records is not (R5) |
 | Staff assignments and caseload management | Covered | Primary and secondary case managers, reassignment, caseload-scoped access; `lib/caseload.ts` |
 | Service utilization and unit tracking | Partly | Billed units (ECM, Community Supports), housing bed utilization, program attendance, reports. Time spent on unbilled contacts isn't recorded; `docs/KNOWN_ISSUES.md` |
-| Document upload and secure storage | Covered | Private bucket, signed links, every opening audited, voided not deleted; `modules/documents/` |
+| Document upload and secure storage | Covered | Private bucket, signed upload links, read only through the app, every opening audited, voided not deleted; `modules/documents/` |
 | Administrative dashboards and reporting | Covered | Today dashboard, report builder with saved and shared reports and CSV; `/`, `/reports` |
 | Quality assurance and compliance monitoring | Covered (added Dec 2026) | Compliance page: overdue care plans and reviews, missed contact, consents that ran out or are running out, notes waiting on review, referrals with no outcome, per client and per case manager; follow-up calls queue; note and care plan approval; `/compliance`, `modules/compliance/` |
 | Role-based permissions | Covered | Permission codes per role, editable by NMBM, extras with reasons and end dates; `/admin/permissions` |
