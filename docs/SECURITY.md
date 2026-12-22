@@ -46,6 +46,10 @@ accounts, and those are only as good as the settings: they are marked
   `packages/shared/src/auth.ts`) and after 10 hours whatever happens
   (`SESSION_MAX_HOURS`). The next request after either goes to the
   sign-in page.
+- **The notifications check doesn't count as activity.** An open page
+  asks for new notifications every 15 seconds. That route is marked
+  `background` (`plugins/auth.ts`): it neither extends the session nor
+  writes it, so an unattended computer is still signed out on time.
 - **Fresh session id at sign-in**, so an id planted in a browser
   beforehand never becomes a signed-in one.
 - **Cookie.** `HttpOnly`, `SameSite=Lax`, and `Secure` in production.
@@ -159,6 +163,25 @@ is handed over.
   can be deleted or overwritten early. See `docs/DEPLOY.md`.
 - Every CSV the app produces goes through `lib/csv.ts`, which stops a
   spreadsheet running text a client typed as a formula.
+
+## Email and notifications
+
+- **Feedback emails stay in NMBM's Workspace.** They're sent through
+  Gmail from an nmbm.org address, and only nmbm.org addresses can be put
+  on the list, because a report can name a client. Changing the list needs
+  `admin.settings.manage` and is audited. **Admin setting:** nothing in the
+  app stops a recipient's own mailbox from forwarding elsewhere;
+  Workspace can turn off automatic forwarding (Apps > Google Workspace >
+  Gmail > End User Access).
+- **Sending is one narrow grant, with one limit to know about. Admin
+  setting.** A super admin allows the app's service account the
+  `gmail.send` scope. It can't read mail, and there's no key to leak, but
+  Google can't limit it to one mailbox: whoever controlled that account
+  could send as anyone at nmbm.org. Give it no other scope. Setup and how
+  to turn it off are in `docs/DEPLOY.md`, "Feedback emails".
+- **Notifications hold no client details.** A row says who it's for and
+  points at a record. The name is read each time the list is, and only
+  if that person can still see the client.
 
 ## Secrets
 

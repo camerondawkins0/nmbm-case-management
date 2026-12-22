@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { FeedbackCategory, FeedbackStatus } from "@nmbm/shared";
-import { Timestamp } from "../../components/dates.js";
+import { FEEDBACK_CATEGORY_LABELS, type FeedbackCategory, type FeedbackStatus } from "@nmbm/shared";
+import { Timestamp, formatDayTime } from "../../components/dates.js";
 
 type FeedbackItem = {
   id: string;
@@ -10,6 +10,8 @@ type FeedbackItem = {
   status: FeedbackStatus;
   resolutionNote: string | null;
   createdAt: string;
+  emailedAt: string | null;
+  emailError: string | null;
 };
 
 const STATUS_OPTIONS: FeedbackStatus[] = ["open", "in_review", "resolved", "wont_fix"];
@@ -75,9 +77,13 @@ export default function FeedbackAdminPage() {
                     <div className="font-medium text-ds-ink">{item.subject}</div>
                     <div className="max-w-md text-ds-muted">{item.description}</div>
                   </td>
-                  <td>{item.category}</td>
+                  <td>{FEEDBACK_CATEGORY_LABELS[item.category]}</td>
                   <td>
                     <Timestamp at={item.createdAt} />
+                    {item.emailedAt && <div className="text-xs text-ds-muted">Emailed {formatDayTime(item.emailedAt)}</div>}
+                    {item.emailError && (
+                      <div className="max-w-xs text-xs text-state-warn">Email not sent. {item.emailError}</div>
+                    )}
                   </td>
                   <td>
                     <select

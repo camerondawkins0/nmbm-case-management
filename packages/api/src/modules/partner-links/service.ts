@@ -11,6 +11,7 @@ import {
 } from "@nmbm/shared";
 import { AppError, badRequest, conflict, notFound } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { notify } from "../../lib/notify.js";
 import { getSetting } from "../../lib/settings.js";
 
 const sha256 = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
@@ -288,6 +289,12 @@ export async function submit(db: Db, token: string, input: PartnerReferralSubmit
       entityType: "incoming_referral",
       entityId: row.id,
       detail: `partner link ${link.id}`,
+    });
+    await notify(tx, {
+      kind: "referral_received",
+      entityId: row.id,
+      actorId: null,
+      to: { holding: ["incoming_referrals.manage"] },
     });
     return { received: true, reference: referenceOf(row.id) };
   });

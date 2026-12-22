@@ -8,6 +8,7 @@ import { noContactState } from "../../lib/rules.js";
 import * as repository from "./repository.js";
 import * as notesRepository from "../notes/repository.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { notifyAssigned } from "../../lib/notify.js";
 import { markAdmitted } from "../incoming-referrals/service.js";
 import { assertCaseloadWorker } from "../../lib/caseload.js";
 
@@ -56,6 +57,7 @@ export async function openEpisode<T = null>(
       entityId: input.participantId,
       detail: `episode ${episode.id} opened, assigned to ${worker.displayName}`,
     });
+    await notifyAssigned(tx as unknown as Db, input.participantId, [input.assignedWorkerId], actorId);
     if (input.incomingReferralId) {
       await markAdmitted(
         tx as unknown as Db,

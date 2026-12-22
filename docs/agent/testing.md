@@ -1,6 +1,6 @@
 # Testing
 
-848 tests in `packages/api/test/`, run by vitest against a real Postgres.
+876 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -77,6 +77,8 @@ dev-login route, and assert on HTTP responses.
 | `staff-invites.test.ts` | Staff added before their first sign-in: only `admin.users.manage`; the roles given at the first sign-in and nothing given twice; the trail, grants under the admin who chose them; addresses lower-cased and matched in any case; the Workspace domain only, none without one; one waiting invite per address, none for an existing account; the giving rule on adding and editing; edits reaching the sign-in; a removed invite giving nothing; no edits once used; a role retired since not given; no invite still a role-less account, found again in any case |
 | `secondary-case-manager.test.ts` | The optional second case manager: on their caseload to see and write, listed once; nothing once taken off or replaced, the row kept with who ended it; named at intake; never the case manager, never someone who can't hold a caseload, never on a closed record; `participants.assign` only; one open per client in the database; promoted rather than doubled when the case is handed to them; ended on close with no closed-record window; blocking deactivation, naming the client; audited; in the export |
 | `synthetic-data.test.ts` | The synthetic data migrations, on a database of their own built as staging's is: refused (writing nothing) on a database with clients the demo seed didn't make, and on an empty one; on Google Cloud only in `nmbm-dev-cms`, and refused when the project can't be read; each step applied once and recorded; a step failing partway leaving nothing; `0001` filling every area since the demo seed, and applying on the barest database an older seed left (adding the staff, lists and clinical templates it needs); a CHW still seeing only their own caseload, the invoice file holding its lines, every saved report running for its owner; `0002` putting the housing authorizations under a contract with rates, billing their work and paid deposits, and invoicing before this month |
+| `notifications.test.ts` | The bell: each event reaches the right people and nobody else (review chains, the author, both workers on a case, intake for a partner's referral), leaves the list when it's dealt with, the client moves on or the permission goes, comes back unread when it happens again; never the person who did it or a deactivated account; one person can't read or mark another's; the poll neither keeps a session open nor writes it |
+| `feedback.test.ts` | Feedback emails: everything written reaches every address, a failure or no setup never loses the report and is said in the queue; NMBM's own addresses only, Settings' permission, removed not deleted; the test email. The message itself (no header from typed text, long subjects in any language) and the exchange with Google, against a stand-in |
 | `sign-in.test.ts` | OAuth state, refusal reasons, session regeneration, idle timeout, form-post sign-out, audit |
 
 `staffWith(db, [permissions])` in `test/support/fixtures.ts` makes a
@@ -96,6 +98,20 @@ test.
 
 | Rule broken | Caught by |
 |---|---|
+| The person who did a thing told about it, or a deactivated account told | notifications: took the client on themselves; tells no deactivated account |
+| A note, care plan, referral or report left on the list after it's dealt with (each separately) | notifications: stops once somebody has; returned and fixed; what was decided; until somebody picks it up. feedback: whoever works the queue |
+| A client's name kept after the client moves on, or a permission's notifications kept after it goes | notifications: forgets the name; follows a permission taken away |
+| The other chain's reviewers told, or a self-approved note told (each guarded twice, so caught with both guards broken) | notifications: only to the chain the note is in; nobody has to sign off |
+| One person's list or marking read open to another | notifications: nobody else's to read or to mark |
+| Admission, readmission, reassignment, the secondary case manager or a resubmitted note not told (each separately) | notifications: a client given to; comes back to them; returned and fixed |
+| The poll counted as activity, or saving the session | notifications: doesn't keep an unattended session open; never writes the session |
+| An address outside the domain, or one only ending like it, allowed on the feedback list | feedback: only NMBM's own addresses |
+| A mail failure refusing the report, or its raw error shown | feedback: failing never loses the report |
+| A removed address still emailed, or its removal not audited | feedback: stops at once when one is taken off |
+| The list changeable with the queue's permission alone | feedback: the Settings permission's to change |
+| Saving a report's status unchanged told as news | feedback: whoever works the queue |
+| A typed line break starting a mail header, or a long subject split inside a character | feedback: can't have a header slipped in; a long subject in any language |
+| Asking Google for more than sending, or a new token for every message | feedback: asks Google for one thing only |
 | A grid counted as required-met with a row blank (forms, intake, notes, each separately) | grid-questions: required row by row; won't complete a required grid; note refused with a row blank |
 | Grid answers not checked against the grid's rows and choices | grid-questions: a grid's answer; refuses ones that don't fit; the participant's link |
 | A rule allowed to ask what a grid says, or the evaluator reading a grid as text | grid-questions: lets a rule follow a grid only as answered or not |
@@ -320,7 +336,10 @@ door is open when it isn't.
 - **Migration 0006's repair of stale assignments.** Rehearsed by hand
   against a staged copy; not in the suite, because a fresh test database
   never has the stale state.
-- **Smaller paths:** feedback, role grant/revoke and the last-administrator
+- **Real email.** The exchange with Google is tested against a stand-in.
+  That a super admin's grant works is checked by hand with "Send a test
+  email" in Settings (DEPLOY.md, "Feedback emails").
+- **Smaller paths:** role grant/revoke and the last-administrator
   guard, referral outcome recording, the dashboard's referral chasing,
   care-plan editing and resubmission.
 

@@ -3,11 +3,12 @@ import { notes, participants, users } from "@nmbm/db";
 import { eq, desc, and, inArray, sql } from "drizzle-orm";
 import type { ContactResult, NoteRevise, Permission } from "@nmbm/shared";
 import { builtNoteContent, versionForNote } from "../config/note-template-builder.js";
-import { assertServiceDate, noteContent } from "./service.js";
+import { assertServiceDate, noteContent, notifyReviewers } from "./service.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 import { keepVisible } from "../../lib/caseload.js";
 import { conflict, badRequest, forbidden, notFound } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { notify } from "../../lib/notify.js";
 
 // U6's other half. Approval columns existed from the first migration,
 // but nothing could reach them — notes.approve was granted to the
@@ -151,6 +152,13 @@ export async function returnForRevision(
     entityId: id,
     detail: reviewNote,
   });
+  await notify(db, {
+    kind: "note_returned",
+    entityId: id,
+    participantId: note.participantId,
+    actorId: reviewerId,
+    to: { userIds: [note.authorId] },
+  });
   return row;
 }
 
@@ -197,6 +205,9 @@ export async function reviseAndResubmit(db: Db, id: string, authorId: string, in
       ? { detail: `Date of service ${note.serviceDate} → ${input.serviceDate}` }
       : {}),
   });
+  // Fixing a returned note puts it back in the queue. Touching up one
+  // that's still in it isn't news.
+  if (note.status === "needs_revision") await notifyReviewers(db, note, authorId);
   return row;
 }
 

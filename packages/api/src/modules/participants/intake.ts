@@ -7,6 +7,7 @@ import { AppError, badRequest, conflict } from "../../plugins/errors.js";
 import { possibleDuplicates } from "./repository.js";
 import { CIN_IN_USE, isCinConflict } from "./service.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { notifyAssigned } from "../../lib/notify.js";
 import { markAdmitted } from "../incoming-referrals/service.js";
 import { assertCaseloadWorker } from "../../lib/caseload.js";
 
@@ -91,6 +92,12 @@ export async function admitParticipant<T = undefined>(
             ? `; admitted as a different person despite ${duplicates.length} record(s) with the same date of birth and a matching name`
             : ""),
       });
+      await notifyAssigned(
+        tx as unknown as Db,
+        participant.id,
+        [input.assignedWorkerId, ...(secondary ? [secondary.id] : [])],
+        actorId,
+      );
 
       // Admitted from a referral: the referral closes in the same act, so
       // there's never a person on the caseload whose referral still sits
@@ -182,6 +189,7 @@ export async function reassign(db: Db, participantId: string, workerId: string, 
       entityId: participantId,
       detail: `assigned to ${worker.displayName}` + (promoted.length > 0 ? ", previously the secondary case manager" : ""),
     });
+    await notifyAssigned(tx as unknown as Db, participantId, [workerId], actorId);
 
     return row;
   });
@@ -240,6 +248,7 @@ export async function setSecondary(db: Db, participantId: string, workerId: stri
           ? `secondary case manager ${worker.displayName}` + (current ? `, replacing ${current.name}` : "")
           : `${current!.name} is no longer the secondary case manager`,
       });
+      if (worker) await notifyAssigned(tx, participantId, [worker.id], actorId);
       return row;
     });
   } catch (e) {

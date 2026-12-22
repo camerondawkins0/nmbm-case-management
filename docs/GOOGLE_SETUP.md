@@ -85,8 +85,13 @@ knowing about when setting this up:
 ## Scopes
 
 `openid email profile` only. The app reads a name and an email address
-to identify a staff member; it does not touch Gmail, Drive or Calendar,
-and shouldn't acquire scopes that would let it.
+to identify a staff member; signing in gives it nothing in that person's
+Gmail, Drive or Calendar, and it shouldn't acquire scopes that would.
+
+Feedback emails are separate from sign-in and off until set up. They use
+one scope, `gmail.send`, granted by a super admin to the app's service
+account and not to the OAuth client: see "Feedback emails" in
+`docs/DEPLOY.md`.
 
 ## A note on super-admin access
 

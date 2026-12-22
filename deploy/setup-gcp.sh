@@ -58,7 +58,8 @@ step "Enabling APIs"
 gcloud services enable \
   run.googleapis.com sqladmin.googleapis.com secretmanager.googleapis.com \
   artifactregistry.googleapis.com cloudbuild.googleapis.com iam.googleapis.com \
-  storage.googleapis.com iamcredentials.googleapis.com
+  storage.googleapis.com iamcredentials.googleapis.com \
+  gmail.googleapis.com
 
 step "Artifact Registry repository '$REPO'"
 exists gcloud artifacts repositories describe "$REPO" --location="$REGION" ||
@@ -151,7 +152,8 @@ gcloud storage buckets add-iam-policy-binding "gs://$DOCUMENTS_BUCKET" \
 gcloud storage buckets add-iam-policy-binding "gs://$DOCUMENTS_BUCKET" \
   --member="serviceAccount:$RUNTIME_SA" --role=roles/storage.objectViewer >/dev/null
 # Cloud Run has no key file, so signing an upload or download URL goes
-# through the IAM signBlob API as the runtime account itself.
+# through the IAM signBlob API as the runtime account itself. Feedback
+# emails sign their request to Gmail the same way (signJwt).
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
   --member="serviceAccount:$RUNTIME_SA" --role=roles/iam.serviceAccountTokenCreator >/dev/null
 
@@ -166,6 +168,8 @@ done
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
   --member="serviceAccount:$BUILD_SA" --role=roles/iam.serviceAccountUser >/dev/null
 
+# What a Workspace super admin types to let this account send email.
+RUNTIME_CLIENT_ID="$(gcloud iam service-accounts describe "$RUNTIME_SA" --format='value(uniqueId)')"
 CONNECTION="$(gcloud sql instances describe "$SQL_INSTANCE" --format='value(connectionName)')"
 
 cat <<EOF
@@ -180,7 +184,10 @@ Done ($ENVIRONMENT). Values for the Cloud Build trigger's substitutions:
   _GOOGLE_CLIENT_ID  (from the OAuth client — docs/GOOGLE_SETUP.md)
   _REDIRECT_URI      (https://<service-url>/auth/google/callback, after the first deploy)
 
+  _MAIL_SENDER       (leave unset until docs/DEPLOY.md, "Feedback emails", is done)
+
 Trigger service account: $BUILD_SA
+Runtime client ID, for feedback emails: $RUNTIME_CLIENT_ID
 
 Next: docs/DEPLOY.md, "Connect the repository and create the trigger".
 

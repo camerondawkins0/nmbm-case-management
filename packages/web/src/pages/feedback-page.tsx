@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { FeedbackCategory, FeedbackStatus } from "@nmbm/shared";
+import { FEEDBACK_CATEGORY_LABELS, FEEDBACK_STATUS_LABELS, type FeedbackCategory, type FeedbackStatus } from "@nmbm/shared";
 import { Timestamp } from "../components/dates.js";
 
 type FeedbackItem = {
@@ -9,20 +9,6 @@ type FeedbackItem = {
   description: string;
   status: FeedbackStatus;
   createdAt: string;
-};
-
-const CATEGORY_LABELS: Record<FeedbackCategory, string> = {
-  bug: "Something's broken",
-  feature_request: "Feature request",
-  question: "Question",
-  other: "Other",
-};
-
-const STATUS_LABELS: Record<FeedbackStatus, string> = {
-  open: "Received",
-  in_review: "In review",
-  resolved: "Resolved",
-  wont_fix: "Not planned",
 };
 
 // Submission form + the submitter's own ticket history. There's no
@@ -80,7 +66,7 @@ export default function FeedbackPage() {
               onChange={(e) => setCategory(e.target.value as FeedbackCategory)}
               className="nmbm-control nmbm-select"
             >
-              {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+              {Object.entries(FEEDBACK_CATEGORY_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -144,11 +130,11 @@ export default function FeedbackPage() {
                   <div className="flex items-center justify-between">
                     <span className="font-medium text-ds-ink">{item.subject}</span>
                     <span className="nmbm-label">
-                      {STATUS_LABELS[item.status]}
+                      {FEEDBACK_STATUS_LABELS[item.status]}
                     </span>
                   </div>
                   <span className="text-xs text-ds-muted">
-                    {CATEGORY_LABELS[item.category]} ·{" "}
+                    {FEEDBACK_CATEGORY_LABELS[item.category]} ·{" "}
                     <Timestamp at={item.createdAt} />
                   </span>
                 </li>
