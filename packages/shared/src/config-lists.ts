@@ -19,7 +19,8 @@ export const CONFIG_LISTS = {
   note_services: {
     label: "Note services",
     item: "service",
-    description: "What a contact was for. Chosen when a contact is logged, and shown with the note in review and in the record export.",
+    description:
+      "What a contact was for. Chosen when a contact is logged, and shown with the note in review and in the record export. A service can have subcategories: the note form then asks for one of them, and reports can break the service down by them.",
     usedOn: "Log a contact attempt",
   },
   referral_services: {
@@ -108,6 +109,13 @@ export type ConfigListKey = keyof typeof CONFIG_LISTS;
 export const CONFIG_LIST_KEYS = Object.keys(CONFIG_LISTS) as ConfigListKey[];
 export const isConfigListKey = (v: string): v is ConfigListKey => v in CONFIG_LISTS;
 
+// Lists whose items can have subcategories, one level deep. The database
+// checks the same (migration 0049), so another list needs a migration too.
+export const listHasSubcategories = (key: ConfigListKey) => key === "note_services";
+
+// A subcategory as it reads anywhere on its own: "Housing: Rental search".
+export const subcategoryName = (parent: string, label: string) => `${parent}: ${label}`;
+
 // What can be written about an item. A consent form says which kind of
 // consent it is, and a housing exit outcome what it counts as; nothing
 // else has either.
@@ -122,16 +130,27 @@ export const configItemCreateSchema = z.object({
   description,
   consentType: z.enum(CONSENT_TYPES).nullish(),
   exitCounts,
+  // The service a new subcategory goes under.
+  parentId: z.string().uuid().nullish(),
 });
 export type ConfigItemCreate = z.infer<typeof configItemCreateSchema>;
 
 export const configItemUpdateSchema = z
-  .object({ label: label.optional(), description, consentType: z.enum(CONSENT_TYPES).nullish(), exitCounts })
+  .object({
+    label: label.optional(),
+    description,
+    consentType: z.enum(CONSENT_TYPES).nullish(),
+    exitCounts,
+    // Moves an item under a service, or (null) out to be one of its own.
+    parentId: z.string().uuid().nullish(),
+  })
   .refine((v) => Object.values(v).some((x) => x !== undefined), "Nothing to change");
 export type ConfigItemUpdate = z.infer<typeof configItemUpdateSchema>;
 
 // The whole order of a list's active items, top first.
 export const configReorderSchema = z.object({ ids: z.array(z.string().uuid()).min(1) });
+// Or of one service's subcategories, when it's named.
+export const configItemReorderSchema = configReorderSchema.extend({ parentId: z.string().uuid().nullish() });
 
 // A note template: a named starting point for a note. Choosing one fills
 // in the note's text, and the service and outcome when it has them; the

@@ -1,6 +1,6 @@
 # Testing
 
-939 tests in `packages/api/test/`, run by vitest against a real Postgres.
+952 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -34,6 +34,7 @@ dev-login route, and assert on HTTP responses.
 | `disenrollment.test.ts` | R10: off the caseload on close, closed-record access (intake, last worker, window and its 90-day cap), the window read-only for every kind of write and saying so, readmission starting a fresh run |
 | `attendance.test.ts` | M14 whole-roster marking, correction not duplication, off-roster refusal, recorder names, disenrolled people flagged not withdrawn |
 | `config-lists.test.ts` | Who keeps the lists (administrator only) and who reads them (form-fillers, not a read-only role); new items at the bottom of an ordered list; one active name per list in any case; unknown lists; consent forms needing a kind and nothing else having one; a rename reaching every note and kept in the trail; reordering only as the whole active list; retiring off the form but kept on notes and refused on new ones; restoring unless the name was taken; a note's service optional, from note services only; the service in the review queue; templates in order with their service, current services only, still loading (marked) after their service retires, retiring and restoring |
+| `service-subcategories.test.ts` | Subcategories under a note service (migration 0049): one level deep, under a current note service only, in the API and the database; a name unique under its service, free under another; their own order; an existing service moved under another and back, its notes with it, audited, refused when it has subcategories of its own; a retired service taking its subcategories off the form and off new notes and templates, and bringing back only those not retired themselves; counts taking in subcategories; read with the service on the record, the note's page, the review queue and templates; the contacts report by service (every subcategory in it) and by subcategory (blank when none) |
 | `sign-off.test.ts` | U6 notes and care plans reviewed by someone other than the author; a returned note listed to its author only, revised back into the queue without the old reason, by its author only, never once approved; interns' notes to clinical review only, each reviewer's queue only what they can sign, the chain fixed when written, self-approval per chain; one care plan per stay, races included, never on another client's stay |
 | `caseload-workers.test.ts` | Cases only to people who can write notes and see clients, through admission, readmission and reassignment; retired roles don't count; facilitators are everyone active; a malformed id in the address is a 404 |
 | `care-plan-goals.test.ts` | Goals under a care plan: categories from their own list only, retired ones kept but not given; the administrator's count without voided goals; caseload, permission and not-found parity on every goal write; locked while the plan is in review and on an ended stay; close, reopen and void, each refused when it makes no sense, audited, and checked by the database; a note's goal optional, only from its own stay's plan, never closed or voided, changed or kept on revision, still named after a void; in the record export; the goals report scoped, voided left out, past target derived; an approved plan back to draft when a goal is added, edited or voided or its text changes, but not on closing, reopening, a no-op save, or a returned plan |
@@ -101,6 +102,14 @@ test.
 
 | Rule broken | Caught by |
 |---|---|
+| A retired service's subcategories still offered, taken on a note, not marked on a template, or brought back ahead of it (each separately) | service-subcategories: takes a service's subcategories off the form with it |
+| Subcategories ordered with the whole list | service-subcategories: ordered within its service |
+| A subcategory under a subcategory, on another list, or a service with its own moved under another (the API and the trigger each separately) | service-subcategories: one level deep; won't move a service; by the database too |
+| A service's counts leaving out its subcategories | service-subcategories: counts a service's notes and templates |
+| A subcategory named without its service | service-subcategories: reads with its service; a retired one kept |
+| The report's service being the subcategory, or its subcategory repeating the service | service-subcategories: counts by service with every subcategory in it |
+| A name unique across the list again, or two of one name allowed among services | service-subcategories: the same name under another; two services of the same name |
+| A move not audited | service-subcategories: moves an existing service under another |
 | The person who did a thing told about it, or a deactivated account told | notifications: took the client on themselves; tells no deactivated account |
 | A note, care plan, referral or report left on the list after it's dealt with (each separately) | notifications: stops once somebody has; returned and fixed; what was decided; until somebody picks it up. feedback: whoever works the queue |
 | A client's name kept after the client moves on, or a permission's notifications kept after it goes | notifications: forgets the name; follows a permission taken away |

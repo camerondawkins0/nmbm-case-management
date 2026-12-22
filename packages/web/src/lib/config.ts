@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { CONFIG_LIST_KEYS, type ClinicalNoteForm, type ConfigListKey, type ConsentType, type ContactResult, type NoteTemplateItem } from "@nmbm/shared";
+import { CONFIG_LIST_KEYS, subcategoryName, type ClinicalNoteForm, type ConfigListKey, type ConsentType, type ContactResult, type NoteTemplateItem } from "@nmbm/shared";
 import { api } from "./api.js";
 
 // The lists NMBM's administrator keeps (Settings), as the forms offer
 // them: active items only, in the administrator's order.
-export type ConfigItem = { id: string; label: string; description: string | null; consentType: ConsentType | null; exitCounts: string[] | null };
+export type ConfigItem = {
+  id: string;
+  // Note services only: the service this is a subcategory of.
+  parentId: string | null;
+  label: string;
+  description: string | null;
+  consentType: ConsentType | null;
+  exitCounts: string[] | null;
+};
 export type ConfigLists = Record<ConfigListKey, ConfigItem[]>;
 export type NoteTemplate = {
   id: string;
@@ -26,6 +34,21 @@ export type NoteTemplate = {
   // A note from it names a care plan goal.
   goalRequired: boolean;
 };
+
+type ServiceItem = { id: string; parentId: string | null; label: string };
+
+// Services in the administrator's order, each with its subcategories.
+export function groupServices<T extends ServiceItem>(items: T[]): { service: T; subcategories: T[] }[] {
+  return items.filter((i) => !i.parentId).map((service) => ({ service, subcategories: items.filter((i) => i.parentId === service.id) }));
+}
+
+// One flat list for a single dropdown, each service followed by its own.
+export function serviceChoices(items: ServiceItem[]): { id: string; name: string }[] {
+  return groupServices(items).flatMap(({ service, subcategories }) => [
+    { id: service.id, name: service.label },
+    ...subcategories.map((s) => ({ id: s.id, name: subcategoryName(service.label, s.label) })),
+  ]);
+}
 
 const emptyLists = () => Object.fromEntries(CONFIG_LIST_KEYS.map((k) => [k, []])) as unknown as ConfigLists;
 
