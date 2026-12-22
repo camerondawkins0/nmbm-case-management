@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
@@ -35,6 +36,10 @@ async function put(upload: { url: string; headers: Record<string, string> }, bod
   return app.inject({ method: "PUT", url: upload.url, headers, payload: body });
 }
 
+// Past client.get, which reads every body as text.
+const open = (as: Client, id: string) =>
+  app.inject({ method: "GET", url: `/api/documents/${id}/file`, headers: { cookie: as.cookie! } });
+
 async function uploaded(as: Client, participantId: string, extra: Record<string, unknown> = {}) {
   const req = await request(as, participantId, extra);
   expect(req.status).toBe(201);
@@ -60,18 +65,39 @@ describe("uploading a document", () => {
     expect(list[0]).toMatchObject({ description: "Signed release of information", status: "uploaded" });
   });
 
-  it("opens the file through a signed link, and records that it was opened", async () => {
+  it("opens the file from the app itself, and records that it was opened", async () => {
     const { participantId } = await admit(db, { workerId: chwId, actorId: chwId });
     const id = await uploaded(chw, participantId);
-    const { url } = (await chw.get(`/api/documents/${id}/download-url`)).body;
-    const file = await app.inject({ method: "GET", url });
+    const file = await open(chw, id);
     expect(file.statusCode).toBe(200);
     expect(file.rawPayload.equals(PDF)).toBe(true);
     expect(file.headers["content-type"]).toBe("application/pdf");
+    expect(file.headers["content-disposition"]).toContain("release-signed.pdf");
+    expect(file.headers["cache-control"]).toBe("no-store");
+    // Not sent on to storage, whose address names the project.
+    expect(file.headers.location).toBeUndefined();
 
     const admin = await signIn(app, (await staff(db, "system_administrator")).email);
     const audit = (await admin.get("/api/admin/audit?limit=20")).body as { action: string; entityId: string }[];
     expect(audit.some((e) => e.action === "document.viewed" && e.entityId === participantId)).toBe(true);
+  });
+
+  it("says so when the file isn't in storage, and records no opening", async () => {
+    const { participantId } = await admit(db, { workerId: chwId, actorId: chwId });
+    const id = await uploaded(chw, participantId);
+    await db.update(documents).set({ storageKey: `documents/${randomUUID()}` }).where(eq(documents.id, id));
+    const res = await open(chw, id);
+    expect(res.statusCode).toBe(404);
+    expect(res.json().message).toContain("missing from storage");
+    const admin = await signIn(app, (await staff(db, "system_administrator")).email);
+    const audit = (await admin.get("/api/admin/audit?limit=20")).body as { action: string; entityId: string }[];
+    expect(audit.some((e) => e.action === "document.viewed" && e.entityId === participantId)).toBe(false);
+  });
+
+  it("gives nothing to somebody who isn't signed in", async () => {
+    const { participantId } = await admit(db, { workerId: chwId, actorId: chwId });
+    const id = await uploaded(chw, participantId);
+    expect((await app.inject({ method: "GET", url: `/api/documents/${id}/file` })).statusCode).toBe(401);
   });
 
   it("names the stored file with nothing that identifies the person", async () => {
@@ -132,7 +158,7 @@ describe("who can see documents", () => {
     const id = await uploaded(chw, participantId);
     const other = await signIn(app, (await staff(db, "community_health_worker")).email);
     expect((await other.get(`/api/participants/${participantId}/documents`)).status).toBe(404);
-    expect((await other.get(`/api/documents/${id}/download-url`)).status).toBe(404);
+    expect((await other.get(`/api/documents/${id}/file`)).status).toBe(404);
     expect((await request(other, participantId)).status).toBe(404);
   });
 
@@ -152,6 +178,6 @@ describe("voiding, not deleting", () => {
 
     const [doc] = (await chw.get(`/api/participants/${participantId}/documents`)).body;
     expect(doc).toMatchObject({ status: "voided", voidReason: "Filed on the wrong person" });
-    expect((await chw.get(`/api/documents/${id}/download-url`)).status).toBe(409);
+    expect((await chw.get(`/api/documents/${id}/file`)).status).toBe(409);
   });
 });

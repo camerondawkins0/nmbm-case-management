@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
 import { DOCUMENT_CONTENT_TYPES } from "@nmbm/shared";
-import { fileProblem, openDocument, uploadDocument } from "../lib/documents.js";
+import { fileProblem, uploadDocument } from "../lib/documents.js";
 import type { Me, ParticipantDetail, ParticipantDocument } from "../lib/types.js";
+import { DocumentViewer } from "./document-viewer.js";
 import { Pill } from "./flags.js";
 import { DateText, Timestamp } from "./dates.js";
 
@@ -13,9 +14,8 @@ function formatSize(bytes: number) {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// Scans and photos of paperwork. The file goes from the browser straight
-// to storage on a short-lived signed link, so it never passes through
-// the app server, and the record only shows it once the server has
+// Scans and photos of paperwork. An upload goes from the browser straight
+// to storage on a short-lived signed link, and the record only shows it once the server has
 // checked it actually arrived.
 export function DocumentsSection({
   record,
@@ -36,6 +36,7 @@ export function DocumentsSection({
   const [consentId, setConsentId] = useState("");
   const [busy, setBusy] = useState(false);
   const [showVoided, setShowVoided] = useState(false);
+  const [viewing, setViewing] = useState<ParticipantDocument | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -72,14 +73,6 @@ export function DocumentsSection({
       onError(e instanceof ApiError ? e.message : "The upload didn't go through. Try again.");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function open(doc: ParticipantDocument) {
-    try {
-      await openDocument(doc.id);
-    } catch (e) {
-      onError(e instanceof ApiError ? e.message : "Could not open the document");
     }
   }
 
@@ -134,7 +127,7 @@ export function DocumentsSection({
                 <span className="font-medium text-ds-muted">{doc.description}</span>
               ) : doc.status === "uploaded" ? (
                 <button
-                  onClick={() => open(doc)}
+                  onClick={() => setViewing(doc)}
                   className="text-left font-medium text-ds-ink underline-offset-2 hover:underline"
                 >
                   {doc.description}
@@ -250,6 +243,8 @@ export function DocumentsSection({
           </div>
         </div>
       )}
+
+      {viewing && <DocumentViewer id={viewing.id} title={viewing.description} onClose={() => setViewing(null)} />}
     </section>
   );
 }

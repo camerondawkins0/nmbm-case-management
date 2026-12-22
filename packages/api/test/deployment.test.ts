@@ -123,6 +123,8 @@ describe("security headers", () => {
     // Documents upload straight to Cloud Storage; without this every
     // upload in production would be blocked by the browser.
     expect(page.headers["content-security-policy"]).toContain("connect-src 'self' https://storage.googleapis.com");
+    // The document viewer shows a photo from memory.
+    expect(page.headers["content-security-policy"]).toContain("img-src 'self' data: blob:");
   });
 
   it("never lets an API response be cached", async () => {
@@ -148,7 +150,7 @@ describe("in production", () => {
   it("has no local file-storage routes", async () => {
     const prod = await startApp(production);
     try {
-      const res = await prod.app.inject({ method: "GET", url: "/api/local-storage/documents/00000000-0000-0000-0000-000000000000" });
+      const res = await prod.app.inject({ method: "PUT", url: "/api/local-storage/documents/00000000-0000-0000-0000-000000000000" });
       expect(res.statusCode).toBe(404);
     } finally {
       await prod.app.close();
