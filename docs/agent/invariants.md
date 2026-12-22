@@ -994,6 +994,31 @@ reported and later billed. So:
   free-text note (minimum necessary); it covers only clients the
   exporter can see and is audited with its dates and row count.
 
+## Appointments, rides and financial assistance are logs, not workflows
+
+Three tabs on the record (asked for by NMBM's staff, December 2026).
+They say what was arranged and what was given. None approves, books or
+pays anything.
+
+- **Where one stands is derived from its day.** Only the outcome is
+  stored, with who said so. An appointment or ride whose day has passed
+  with none reads "Outcome not recorded", never "Scheduled".
+- **Something can be canceled ahead of its day, but not kept, missed or
+  completed before it.**
+- **Financial assistance is money already given**, so never a future
+  date and never zero. Community Supports deposits keep their own
+  approval and billing on the Housing tab; this tab says what they come
+  to and doesn't add them in, so nothing is counted twice.
+- **The ride total is rides that are over.** The price on one still to
+  come is an estimate.
+- **A ride's appointment and a payment's receipt are the same client's.**
+  Anyone else's is refused in the words used for one that doesn't exist.
+- **Entry needs an open stay; anyone who can see the client can read.**
+  Each tab has its own write permission.
+- **An edit's old and new dates and amounts go in the audit log; typed
+  text is only named.** Addresses, clinics and payees say a lot about a
+  person, and the log is read by people who may not see that client.
+
 ## Interim housing: who is in which bed, derived from placements
 
 The bed board, ported from the WSL system and kept beside the Community
