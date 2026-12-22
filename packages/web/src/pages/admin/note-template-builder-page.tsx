@@ -29,6 +29,7 @@ import { AutosaveStatus } from "../../components/autosave-status.js";
 import { saveProblem, useDraftAutosave } from "../../lib/draft-autosave.js";
 import { Pill } from "../../components/flags.js";
 import { IntakeText } from "../../components/info-text.js";
+import { BuilderBar } from "../../components/builder-bar.js";
 import { NoteTemplateFields } from "../../components/note-template-fields.js";
 import { ChoiceEditor, choicesSummary, startingChoices } from "../../components/choice-editor.js";
 import { QUESTION_TYPE_ORDER } from "../../lib/labels.js";
@@ -350,49 +351,30 @@ export default function NoteTemplateBuilderPage() {
             </ol>
 
             {isDraft && (
-              <div className="sticky bottom-0 mt-4 flex flex-col gap-2 border-t border-ds-border bg-ds-surface py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-ds-muted">Add:</span>
-                  {(["section", "question", "info"] as const).map((kind) => (
-                    <button
-                      key={kind}
-                      onClick={() => setItems((xs) => [...xs, blank(kind)])}
-                      className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
-                    >
-                      {KIND_LABELS[kind]}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    disabled={busy || problems.length > 0}
-                    onClick={() => {
-                      if (!window.confirm("Publish this version? New notes will use it from now on, and it can't be edited afterward.")) return;
-                      run(async () => {
-                        // Published as last saved, which is everything typed:
-                        // the server refuses if another tab has saved since.
-                        const revision = await autosave.flush();
-                        await api(`/api/admin/note-template-versions/${version.id}/publish`, { method: "POST", body: JSON.stringify({ revision }) });
-                        await load(version.id);
-                      }, `Version ${version.versionNumber} published. It's offered on the note form now.`);
-                    }}
-                    className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
-                  >
-                    Publish
-                  </button>
-                  <AutosaveStatus autosave={autosave} />
-                </div>
-                {problems.length > 0 && (
-                  <div className="text-xs text-ds-muted">
-                    <p>Before this can be published:</p>
-                    <ul className="ml-4 list-disc">
-                      {problems.map((p, k) => (
-                        <li key={k}>{p.message}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
+              <BuilderBar
+                kinds={["section", "question", "info"]}
+                labels={KIND_LABELS}
+                onAdd={(kind) => setItems((xs) => [...xs, blank(kind)])}
+                problems={problems}
+              >
+                <button
+                  disabled={busy || problems.length > 0}
+                  onClick={() => {
+                    if (!window.confirm("Publish this version? New notes will use it from now on, and it can't be edited afterward.")) return;
+                    run(async () => {
+                      // Published as last saved, which is everything typed:
+                      // the server refuses if another tab has saved since.
+                      const revision = await autosave.flush();
+                      await api(`/api/admin/note-template-versions/${version.id}/publish`, { method: "POST", body: JSON.stringify({ revision }) });
+                      await load(version.id);
+                    }, `Version ${version.versionNumber} published. It's offered on the note form now.`);
+                  }}
+                  className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
+                >
+                  Publish
+                </button>
+                <AutosaveStatus autosave={autosave} />
+              </BuilderBar>
             )}
           </div>
 
