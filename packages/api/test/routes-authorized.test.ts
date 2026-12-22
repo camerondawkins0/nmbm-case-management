@@ -17,6 +17,8 @@ const repoRoot = join(apiSrc, "..", "..", "..");
 const PUBLIC_BY_DESIGN = new Map<string, string>([
   ["GET /api/health", "Cloud Run health check; there is no session to have"],
   ["GET /api/me", 'answers "is anyone signed in?", with a 401 and nothing else when nobody is'],
+  ["GET /api/notifications", "the signed-in person's own list and a 401 to anybody else; every line is checked against what they may do and see"],
+  ["POST /api/notifications/read", "marks the signed-in person's own as read and nobody else's; a 401 to anybody else"],
   ["GET /auth/google/login", "starts sign-in; there is no session yet"],
   ["GET /auth/google/callback", "Google returns here; the one-use state token in the session is the gate"],
   ["GET /auth/dev-login", "never registered in production; development sign-in by design"],

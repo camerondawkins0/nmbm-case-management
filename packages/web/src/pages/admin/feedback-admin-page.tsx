@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import type { FeedbackCategory, FeedbackStatus } from "@nmbm/shared";
-import { Timestamp } from "../../components/dates.js";
+import { FEEDBACK_CATEGORY_LABELS, FEEDBACK_STATUS_LABELS, type FeedbackCategory, type FeedbackStatus } from "@nmbm/shared";
+import { Timestamp, formatDayTime } from "../../components/dates.js";
 import { COL, DataTable } from "../../components/data-table.js";
 import { PageHeader } from "../../components/page-header.js";
-import { FEEDBACK_CATEGORY_LABELS, FEEDBACK_STATUS_LABELS } from "../../lib/labels.js";
 
 type FeedbackItem = {
   id: string;
@@ -13,6 +12,8 @@ type FeedbackItem = {
   status: FeedbackStatus;
   resolutionNote: string | null;
   createdAt: string;
+  emailedAt: string | null;
+  emailError: string | null;
 };
 
 const STATUS_OPTIONS: FeedbackStatus[] = ["open", "in_review", "resolved", "wont_fix"];
@@ -67,7 +68,7 @@ export default function FeedbackAdminPage() {
           columns={[
             { label: "Subject" },
             { label: "Category", width: COL.short },
-            { label: "Submitted", width: COL.date },
+            { label: "Submitted", width: COL.dateTime },
             { label: "Status", width: COL.staff },
           ]}
           footer={items.length === 0 && !error && <p className="ds-panel__empty">Nothing has been reported yet.</p>}
@@ -81,6 +82,8 @@ export default function FeedbackAdminPage() {
               <td>{FEEDBACK_CATEGORY_LABELS[item.category]}</td>
               <td>
                 <Timestamp at={item.createdAt} />
+                {item.emailedAt && <div className="text-xs text-ds-muted">Emailed {formatDayTime(item.emailedAt)}</div>}
+                {item.emailError && <div className="text-xs text-state-warn">Email not sent. {item.emailError}</div>}
               </td>
               <td>
                 <select

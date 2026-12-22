@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
 import { buildServer } from "../../src/server.js";
+import type { Mailer } from "../../src/lib/mail.js";
 
 // Uploaded test files land here, not in the developer's temp folder.
 const storageDir = mkdtempSync(join(tmpdir(), "nmbm-test-storage-"));
@@ -14,7 +15,7 @@ export type Response = { status: number; body: any; headers: Record<string, unkn
 // Environment is read when the auth plugin registers, so it's set before
 // each server is built. Google is "configured" with dummy values: no test
 // reaches Google, but the login route needs to believe it could.
-export async function startApp(env: Record<string, string> = {}) {
+export async function startApp(env: Record<string, string> = {}, options: { mailer?: Mailer | null } = {}) {
   Object.assign(process.env, {
     DATABASE_URL: inject("databaseUrl"),
     NODE_ENV: "test",
@@ -31,7 +32,7 @@ export async function startApp(env: Record<string, string> = {}) {
     LOCAL_STORAGE_DIR: storageDir,
     ...env,
   });
-  const app = await buildServer({ logger: false });
+  const app = await buildServer({ logger: false, mailer: null, ...options });
   await app.ready();
   return { app, db: app.db as Db };
 }

@@ -54,6 +54,21 @@ export async function caseloadParticipantIds(db: Db, workerId: string): Promise<
   return [...new Set([...primary, ...secondary].map((r) => r.participantId))];
 }
 
+// Everyone working a case today: the case manager and the secondary.
+export async function workersOn(db: Db, participantId: string): Promise<string[]> {
+  const [primary, secondary] = await Promise.all([
+    db
+      .select({ workerId: assignments.workerId })
+      .from(assignments)
+      .where(and(eq(assignments.participantId, participantId), isNull(assignments.endedAt))),
+    db
+      .select({ workerId: secondaryAssignments.workerId })
+      .from(secondaryAssignments)
+      .where(and(eq(secondaryAssignments.participantId, participantId), isNull(secondaryAssignments.endedAt))),
+  ]);
+  return [...primary, ...secondary].map((r) => r.workerId);
+}
+
 const hasOpenEpisode = (participantId: unknown) =>
   sql`exists (select 1 from ${episodes} e where e.participant_id = ${participantId} and e.status = 'open')`;
 

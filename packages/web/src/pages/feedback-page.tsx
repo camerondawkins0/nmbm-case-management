@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import type { FeedbackCategory, FeedbackStatus } from "@nmbm/shared";
+import { FEEDBACK_CATEGORY_LABELS, FEEDBACK_STATUS_LABELS, type FeedbackCategory, type FeedbackStatus } from "@nmbm/shared";
 import { Timestamp } from "../components/dates.js";
 import { PageHeader } from "../components/page-header.js";
-import { FEEDBACK_CATEGORY_LABELS, FEEDBACK_STATUS_LABELS } from "../lib/labels.js";
 
 type FeedbackItem = {
   id: string;

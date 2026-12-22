@@ -47,14 +47,24 @@ Whether NMBM's own admin should also see this queue, or whether it
 should be the maintainer's channel alone, is NMBM's choice — it's the
 "Triage feedback" box on the Permissions page.
 
-## Why not email or a notification pipeline
+## Who hears about it, and when
 
-Wiring up outbound email (SES/SendGrid, DNS, deliverability) or a
-Slack/Teams webhook is real infrastructure work with its own cost. The
-in-app queue plus an on-demand Claude summary covers the actual need —
-periodic review, not real-time alerting — without that build-out. If
-NMBM later wants live notification (e.g. a P1 bug should page someone
-immediately), that's a deliberate scope addition, not a default.
+Cameron asked for this in December 2026. It replaces the original choice
+to have no email.
+
+- **By email.** Each new report is emailed to the addresses on
+  Settings → Feedback emails (`admin.settings.manage`), with the category,
+  subject, full description, who sent it and when. Replying to the email
+  writes to that person. Only addresses in NMBM's Workspace domain can be
+  added, because a report can name a client. Sending needs a one-time
+  setup by a Workspace super admin: `docs/DEPLOY.md`, "Feedback emails".
+  A report whose email didn't go is still saved, and the queue says why.
+- **In the app.** Everyone who holds `feedback.manage` gets a
+  notification at the bell, and the person who sent the report gets one
+  when its status changes.
+
+The Claude-assisted summary above is still how the backlog is worked
+through. The email is so that an urgent report isn't waiting for it.
 
 ## What's not built here
 

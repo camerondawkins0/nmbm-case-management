@@ -1,8 +1,6 @@
 import type {
   AssessmentMode,
   EpisodeClosureReason,
-  FeedbackCategory,
-  FeedbackStatus,
   IncomingReferralCloseReason,
   IncomingReferralSource,
   Payer,
@@ -96,17 +94,3 @@ export const EXPORT_PURPOSE_LABELS: Record<RecordExportPurpose, string> = {
   other: "Other",
 };
 
-// Said the same way to whoever sent it and to whoever works the queue.
-export const FEEDBACK_CATEGORY_LABELS: Record<FeedbackCategory, string> = {
-  bug: "Something's broken",
-  feature_request: "Feature request",
-  question: "Question",
-  other: "Other",
-};
-
-export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
-  open: "Received",
-  in_review: "In review",
-  resolved: "Resolved",
-  wont_fix: "Not planned",
-};

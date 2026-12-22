@@ -23,6 +23,7 @@ const PATHS = {
   compliance: "M8 4h8v3H8zM8 5.5H5.5a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1H16M8 11h2M8 15h2M12.5 11.5l1.5 1.5 2.5-3M12.5 15.5h3.5",
   billing: "M6 3h12v18l-3-2-3 2-3-2-3 2ZM9 8h6M9 12h6M9 16h3",
   report: "M5 21V4M5 4h11l-2 4 2 4H5",
+  bell: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15ZM10 21h4",
   signOut: "M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10",
   collapse: "M15 6l-6 6 6 6",
   expand: "M9 6l6 6-6 6",

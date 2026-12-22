@@ -160,6 +160,14 @@ export const FEEDBACK_CATEGORIES = [
 ] as const;
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 
+// One wording for the form, the queue, the email and the notification.
+export const FEEDBACK_CATEGORY_LABELS: Record<FeedbackCategory, string> = {
+  bug: "Something's broken",
+  feature_request: "Feature request",
+  question: "Question",
+  other: "Other",
+};
+
 // Status only ever moves forward through triage — never deleted, per
 // CLAUDE.md hard rule 1.
 export const FEEDBACK_STATUSES = [
@@ -169,3 +177,11 @@ export const FEEDBACK_STATUSES = [
   "wont_fix",
 ] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+
+// As the person who sent the report reads it.
+export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
+  open: "Received",
+  in_review: "In review",
+  resolved: "Resolved",
+  wont_fix: "Not planned",
+};

@@ -129,6 +129,7 @@ Below, `<project>` is `nmbm-dev-cms` for staging or
    | `_WORKSPACE_DOMAIN` | `nmbm.org` | `nmbm.org` |
    | `_GOOGLE_CLIENT_ID` | staging OAuth client id | production OAuth client id |
    | `_REDIRECT_URI` | `https://placeholder.invalid/auth/google/callback` until step 5 | same |
+   | `_MAIL_SENDER` | leave unset | leave unset until "Feedback emails" below is done |
    | `_MAX_INSTANCES` | `1` | leave unset (3) |
    | `_SEED_SYNTHETIC` | `true` | **leave unset** |
 
@@ -277,8 +278,68 @@ on.
 | `TRUST_PROXY` | `true` | Cloud Run ends TLS and forwards HTTP; without this the Secure session cookie is never set and sign-in silently fails |
 | `DATABASE_SOCKET_DIR` | `/cloudsql/<connection name>` | The Cloud SQL socket. The driver won't take it from the URL — see `packages/db/src/client.ts` |
 | `DOCUMENTS_BUCKET` | `<project>-nmbm-documents` | Where uploads go. The server refuses to start in production without it, rather than writing client paperwork to the container's disk |
+| `MAIL_SENDER` | An nmbm.org address, or empty | Who feedback emails come from. Empty means none are sent; reports are still saved, and the feedback queue says so |
 | `DATABASE_URL`, `SESSION_SECRET`, `GOOGLE_OIDC_CLIENT_SECRET` | Secret Manager | Never in the repository or the trigger |
 | Instances | 0–3, 512 MB | Scales to nothing overnight; ten staff never need more than one. The first request after a quiet spell takes a few seconds |
+
+## Feedback emails
+
+When somebody submits feedback, the app can email it to the addresses on
+Settings → Feedback emails. Until the steps below are done nothing is
+sent: reports are saved as always, and the queue marks each one whose
+email didn't go.
+
+Mail goes out through Gmail from an address in NMBM's own Workspace,
+because a report can name a client and Workspace is under NMBM's BAA. For
+the same reason only nmbm.org addresses can be put on the list. There is
+no password or key to keep: the Cloud Run account signs its own request,
+and Google accepts it because a Workspace super admin allowed that
+account to send mail (domain-wide delegation).
+
+Once per project; production is the one that matters.
+
+1. **Choose the sender.** An existing nmbm.org mailbox, ideally one made
+   for this (`notifications@nmbm.org`) and not a person's. It has to be a
+   real user account with Gmail turned on, not a group. Each message also lands in its Sent folder, so whoever
+   can open that mailbox can read every report.
+
+2. **Turn on the Gmail API and get the client ID.** In Cloud Shell:
+
+   ```bash
+   gcloud services enable gmail.googleapis.com --project=<project>
+   gcloud iam service-accounts describe nmbm-run@<project>.iam.gserviceaccount.com \
+     --project=<project> --format='value(uniqueId)'
+   ```
+
+   The second command prints a long number. (`setup-gcp.sh` does both on
+   a new project.)
+
+3. **Allow it, as a Workspace super admin.** Admin console → Security →
+   Access and data control → API controls → Manage domain-wide
+   delegation → Add new. Client ID: the number from step 2. OAuth scope,
+   exactly this one and no other:
+
+   ```
+   https://www.googleapis.com/auth/gmail.send
+   ```
+
+   Google says this can take up to 24 hours to work, though it's usually
+   much sooner.
+
+4. **Set the sender and deploy.** Cloud Build → Triggers → the project's
+   trigger → Edit → add the substitution `_MAIL_SENDER` with the address
+   from step 1, save, and run the trigger. On production that is a
+   deploy, so do it outside working hours.
+
+5. **Add the addresses and test.** In the app, Settings → Feedback
+   emails: add who should receive reports, then **Send a test email**. If
+   it fails, the message says which step is missing.
+
+What the permission allows: this account can send mail as *any* nmbm.org
+mailbox, because Google has no way to limit delegation to one. It can't
+read mail. The app only ever sends as `MAIL_SENDER`. To turn it off, delete
+the client ID under Manage domain-wide delegation; that takes effect
+without a deploy.
 
 ## The documents bucket
 

@@ -6,6 +6,7 @@ import { formatDay } from "../../components/dates.js";
 import { TabList, TabPanel } from "../../components/tabs.js";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { FixedLists, ListEditor, TemplateEditor, type AdminConfig } from "./config-panels.js";
+import { FeedbackEmailsPanel } from "./feedback-emails-panel.js";
 import { IntakeFormsPanel } from "./intake-forms-page.js";
 import { PageHeader } from "../../components/page-header.js";
 
@@ -31,6 +32,7 @@ const CONFIG_TABS = [
   { id: "consent-forms", label: "Consent forms" },
   { id: "intake", label: "Intake" },
   { id: "housing", label: "Housing lists" },
+  { id: "feedback-emails", label: "Feedback emails" },
   { id: "fixed", label: "Set by the system" },
 ] as const;
 
@@ -143,6 +145,9 @@ export default function SettingsPage() {
             <ListEditor key={key} listKey={key} list={config.lists[key]} onChanged={loadConfig} />
           ))}
         </div>
+      </TabPanel>
+      <TabPanel id="feedback-emails" active={tab} idPrefix="config">
+        <FeedbackEmailsPanel />
       </TabPanel>
       <TabPanel id="fixed" active={tab} idPrefix="config">
         <FixedLists />
