@@ -78,7 +78,7 @@ Associate Agreement with NMBM, or holds no client information.
 | Service | Used for | Client information? | Agreement | Paid by |
 |---|---|---|---|---|
 | Google Cloud: Cloud Run, Cloud SQL, Cloud Storage, Secret Manager, Cloud Logging, Cloud Build, Artifact Registry | Running the app, the database, documents, secrets, logs, builds | Yes | Google Cloud BAA, accepted by NMBM (December 2026) | NMBM's Google Cloud billing account |
-| Google Workspace | Staff sign-in (and 2-Step Verification) | Staff identities only | Google Workspace BAA, signed by NMBM | NMBM |
+| Google Workspace | Staff sign-in (and 2-Step Verification); feedback emails, once set up | Staff identities, and what staff write in a feedback report, which can name a client | Google Workspace BAA, signed by NMBM | NMBM |
 | GitHub | The source code, its history, automated tests | No. Tests use invented data only | GitHub's terms; no BAA needed while no client information is stored there | Free plan |
 
 The app sends nothing to any other service: no analytics, no error
