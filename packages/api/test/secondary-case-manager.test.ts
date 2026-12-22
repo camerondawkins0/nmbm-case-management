@@ -37,7 +37,7 @@ async function sharedCase() {
 
 describe("a secondary case manager works the case", () => {
   it("puts the client on their caseload, to see and to write", async () => {
-    const { primary, secondary, participantId, episodeId } = await sharedCase();
+    const { primary, secondary, participantId, episodeId, templateId } = await sharedCase();
     const as = await signIn(app, secondary.email);
 
     const list = await as.get("/api/participants");
@@ -53,7 +53,7 @@ describe("a secondary case manager works the case", () => {
     expect(record.body.canWrite).toBe(true);
     expect(record.body.secondaryWorkerName).toBe(secondary.displayName);
 
-    const note = await as.post("/api/notes", { participantId, episodeId, contactResult: "contacted", body: "visited" });
+    const note = await as.post("/api/notes", { participantId, episodeId, templateId, contactResult: "contacted", body: "visited" });
     expect(note.status).toBe(201);
   });
 

@@ -190,6 +190,19 @@ and they behave the same way on purpose:
 - Returning requires a reason, and the reason is shown to the author on
   the record they're fixing. A bounce with no explanation just costs
   them another round trip.
+- **A note stays its author's to change after it's submitted**, every
+  part of it: outcome, day, service, goal, template and what it says
+  (Cameron, 2026-12-22, after a note logged as reached couldn't be made
+  not reached). Nobody else changes it, and not once the client is out
+  of the author's reach. What it said before each change is kept whole in
+  `note_revisions`, approval included, and shown on the note's page.
+- **Changing an approved note sends it back for review**, because the
+  approval was of what it said then; an author who signs off their own
+  chain signs the change too. Saving with nothing changed leaves the
+  approval alone.
+- **A reviewer decides on the version they read.** The queue gives each
+  note's `revision` (how many times it's been changed) and the decision
+  sends it back; one about an earlier version is refused.
 - "Returned" is a state, never a deletion. The row keeps its id, its
   author and its history.
 - **Two chains, routed by permission.** A note whose author holds
@@ -210,6 +223,13 @@ and they behave the same way on purpose:
 
 ## A note's template is offered, and a built note keeps its version
 
+- **Every note is written from a template.** The plain note with none was
+  retired (Cameron, 2026-12-22), in `recordNote` as well as on the form.
+  Notes written before keep having none, and are edited as text or moved
+  to a template; no note goes back to none. So a role with no template
+  offered can't write notes, and one with only clinical forms can't log
+  a missed contact: Settings → Note templates names those roles
+  (`templateGaps`).
 - A note names a template only if that template is offered to its author
   on that record when it's written: not retired, the author holding one
   of its roles (if it names any), clinical staff if it's for them, and
@@ -219,7 +239,9 @@ and they behave the same way on purpose:
 - A built template is offered only once a version is published, and a
   note is written on the latest published one. The note keeps that
   version (`notes.template_version_id`) and its answers for good: a
-  returned note is revised against its own version, never a newer one.
+  note is edited against its own version, never a newer one, unless its
+  author moves it to another template, when it's written as a new note
+  from that one would be.
   A published version never changes; changing a template is a new draft.
 - A built note's `body` is written by the server from its answers, as a
   clinical note's is from its content. Nothing else writes it, so the
@@ -257,7 +279,7 @@ goal is one thing being worked on, tagged with a category from Settings.
   date is derived, never stored.
 - A note's goal is optional, always. It must be a goal on the note's own
   stay's plan (another client's answers as one that doesn't exist), not
-  closed or voided; a returned note being revised may keep the goal it
+  closed or voided; a note being edited may keep the goal it
   already names.
 - The category is asked for on the form once NMBM lists categories, and
   optional to the API, like a note's service. A retired category stays on
@@ -306,10 +328,11 @@ table means "the case manager" and expects one open row.
   the day they were entered (Cameron, 2026-12-09). The form says so when
   a date is before the stay, to catch a slip of the year, but doesn't
   refuse it. Housing service entries keep their own stay floor.
-- Correctable when the note is returned for revision, never to the future.
+- Correctable by the note's author at any time, never to the future.
 - The audit log holds when a note was really entered: `note.created`
   (detail: the date of service chosen) at creation, and `note.revised`
-  says what a moved date was before.
+  says what a moved date or a changed outcome was before, and which other
+  parts changed (never what they said).
 - M6's run (`v_no_contact_counts`, migration 0018) is in order of
   service date, then when written: a missed call logged late doesn't
   count if a contact came after it, and a late-logged earlier contact
@@ -1196,6 +1219,11 @@ built; the rest wait on M23.
   the client, the contract and the HCPCS code are derived from the note
   and the enrollment, never sent. A no-contact note can only be billed
   as outreach, and its outcome is the note's result.
+- **Billing follows its note's edits** (`followNoteEdit`, in the edit's
+  own transaction and under the invoice lock). On an invoice, the note's
+  day and outcome are held until that billing is voided; the rest can
+  change. Before that, outreach takes the new outcome, and any other
+  billing on a note changed to a missed contact is voided, saying why.
 - **One enrollment covers any day**, across every contract, so the
   contract a line bills is never a guess. Ending an enrollment is
   refused while billed lines fall after the end.
@@ -1332,7 +1360,7 @@ offering retires it). A template's form is fixed when it's made.
 
 - A note is clinical only when its template has a form, and only an
   offered template takes new notes. The note keeps `template_id`,
-  `clinical_form` and `clinical_content`; a returned one is revised in its
+  `clinical_form` and `clinical_content`; it is edited in its
   own form even after the template is retired.
 - `clinical_content` is the record. `body` is the same note as text,
   rewritten from the content by `noteContent()` in the notes service on

@@ -135,8 +135,12 @@ export type ParticipantNote = {
   // answers, shown question by question.
   templateVersionId: string | null;
   templateAnswers: Answers | null;
+  // The template it was written from; null on notes from before every
+  // note had one.
+  templateId: string | null;
   templateName: string | null;
   createdAt: string;
+  serviceId: string | null;
   clinicalReview: boolean;
   // Written by clinical staff or not, as it was when written; null before
   // that was recorded.
@@ -149,8 +153,25 @@ export type ParticipantNote = {
   approvedAt: string | null;
 };
 
+// What a note said before one of its author's changes.
+export type NoteRevision = {
+  id: string;
+  replacedAt: string;
+  replacedByName: string;
+  contactResult: ContactResult;
+  serviceDate: string;
+  serviceName: string | null;
+  goalTitle: string | null;
+  templateName: string | null;
+  body: string;
+  status: NoteStatus;
+  approvedByName: string | null;
+  approvedAt: string | null;
+};
+
 // One note on its own page: the note, who it's about (for the heading and
-// the way back), and the current stay's goals (for its author's revision).
+// the way back), the current stay's goals (for its author's changes), and
+// what it said before each change, latest first.
 export type NoteDetail = ParticipantNote & {
   participant: {
     id: string;
@@ -162,6 +183,7 @@ export type NoteDetail = ParticipantNote & {
     canWrite: boolean;
   };
   goals: CarePlanGoal[];
+  earlierVersions: NoteRevision[];
 };
 
 // A goal under the care plan. Closed with an outcome, or voided with a
@@ -258,6 +280,9 @@ export type PendingNote = {
   clinicalReview: boolean;
   authorClinical: boolean | null;
   createdAt: string;
+  // How many times its author has changed it; sent back with the decision,
+  // so a decision about an earlier version is refused.
+  revision: number;
   authorName: string;
   participantId: string;
   firstName: string;

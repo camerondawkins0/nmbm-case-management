@@ -124,17 +124,13 @@ describe("U6: a returned note goes back to its author, and round again", () => {
     expect(queue.map((n) => n.id)).toContain(noteId);
   });
 
-  it("is revised by its author only, and never once approved", async () => {
+  it("is revised by its author only", async () => {
     const { noteId } = await returned();
     // Somebody who can see the record but didn't write the note.
     expect((await director.patch(`/api/notes/${noteId}`, { body: "Not mine to change." })).status).toBe(409);
     // Somebody who can't see the record doesn't get that far.
     const other = await signIn(app, (await staff(db, "community_health_worker")).email);
     expect((await other.patch(`/api/notes/${noteId}`, { body: "Not mine to change." })).status).toBe(404);
-
-    const approved = await chwNote();
-    await manager.post(`/api/notes/${approved.noteId}/approve`);
-    expect((await chw.patch(`/api/notes/${approved.noteId}`, { body: "Rewriting history." })).status).toBe(409);
   });
 });
 

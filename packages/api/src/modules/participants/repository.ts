@@ -173,6 +173,7 @@ const noteSelection = {
   // answers, shown question by question; `body` is the same as text.
   templateVersionId: notes.templateVersionId,
   templateAnswers: notes.templateAnswers,
+  templateId: notes.templateId,
   templateName: sql<string | null>`(select t.name from "note_templates" t where t.id = "notes"."template_id")`,
   createdAt: notes.createdAt,
   clinicalReview: notes.clinicalReview,

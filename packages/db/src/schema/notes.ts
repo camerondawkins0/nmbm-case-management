@@ -58,3 +58,27 @@ export const notes = pgTable("notes", {
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// What a note said before each change its author made (migration 0051):
+// one row per version replaced, whole, with where it stood in review.
+// Written with the change, in one transaction, and never altered.
+export const noteRevisions = pgTable("note_revisions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  noteId: uuid("note_id").notNull().references(() => notes.id),
+  contactResult: contactResultEnum("contact_result").notNull(),
+  serviceDate: date("service_date").notNull(),
+  body: text("body").notNull(),
+  serviceId: uuid("service_id").references(() => configListItems.id),
+  goalId: uuid("goal_id").references(() => carePlanGoals.id),
+  templateId: uuid("template_id").references(() => noteTemplates.id),
+  clinicalForm: text("clinical_form").$type<ClinicalNoteForm>(),
+  clinicalContent: jsonb("clinical_content").$type<ClinicalNoteContent>(),
+  templateVersionId: uuid("template_version_id"),
+  templateAnswers: jsonb("template_answers").$type<Answers>(),
+  status: noteStatusEnum("status").notNull(),
+  reviewNote: text("review_note"),
+  approvedById: uuid("approved_by_id").references(() => users.id),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  replacedById: uuid("replaced_by_id").notNull().references(() => users.id),
+  replacedAt: timestamp("replaced_at", { withTimezone: true }).notNull().defaultNow(),
+});
