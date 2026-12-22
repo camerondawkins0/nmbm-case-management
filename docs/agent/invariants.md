@@ -326,7 +326,20 @@ table means "the case manager" and expects one open row.
   naming what it named. Notes point at their service by id, so a rename
   reads everywhere; the audit trail keeps the old name. New notes and
   templates take only an active note service, of that list.
-- Two active items in a list can't share a name, in any case. A consent
+- **A note service can have subcategories**, one level deep (`parent_id`,
+  migration 0049; no other list can). A note or template points at the
+  one chosen, the subcategory or the service, never at both, so they
+  can't disagree: the service is read through the subcategory
+  (`serviceNameSql`, and `service` in the contacts report). The form
+  requires a subcategory where a service has them; the API, as for the
+  service itself, doesn't, and a note left at the service has a blank
+  subcategory in reports. Every note from before the breakdown does.
+- Retiring a service takes its subcategories off the forms without
+  retiring them, so they come back with it. Moving a service under
+  another moves its notes in every report, past ones too, as a rename
+  would; the audit trail says where it was.
+- Two active items in a list (or under one service) can't share a name,
+  in any case. A consent
   form must say which kind of consent it is; nothing else may.
 - A note's service is optional to the API and required by the form once
   services are listed, so an organization with none still takes notes.

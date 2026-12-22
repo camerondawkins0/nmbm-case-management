@@ -1,11 +1,12 @@
 import type { Db } from "@nmbm/db";
 import { configListItems, noteTemplates, roles } from "@nmbm/db";
-import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
 import {
   CONFIG_LISTS,
   CONSENT_TYPE_LABELS,
   EXIT_OUTCOME_COUNT_LABELS,
   isConfigListKey,
+  listHasSubcategories,
   type ExitOutcomeCount,
   type ConfigItemCreate,
   type ConfigItemUpdate,
@@ -31,9 +32,20 @@ export function assertListKey(key: string): ConfigListKey {
   return key;
 }
 
+// What a service reads as wherever it's named: a subcategory with its
+// service in front, "Housing: Rental search" (subcategoryName). Takes the
+// id column spelled out with its table: a bare one would bind to this
+// subquery's own.
+export const serviceNameSql = (serviceIdColumn: SQL) =>
+  sql<string | null>`(select coalesce(sp.label || ': ', '') || s.label from "config_list_items" s left join "config_list_items" sp on sp.id = s.parent_id where s.id = ${serviceIdColumn})`;
+
+// Its service is retired, so a subcategory is off the forms too.
+const parentRetired = sql<boolean>`exists (select 1 from "config_list_items" p where p.id = "config_list_items"."parent_id" and p.retired_at is not null)`;
+
 const itemColumns = {
   id: configListItems.id,
   listKey: configListItems.listKey,
+  parentId: configListItems.parentId,
   label: configListItems.label,
   description: configListItems.description,
   consentType: configListItems.consentType,
@@ -42,12 +54,14 @@ const itemColumns = {
   retiredAt: configListItems.retiredAt,
 };
 
-// What the forms offer: each list's active items, in the administrator's order.
+// What the forms offer: each list's active items, in the administrator's
+// order. A retired service takes its subcategories off with it, without
+// retiring them, so they come back when it does.
 export async function activeLists(db: Db) {
   const rows = await db
     .select(itemColumns)
     .from(configListItems)
-    .where(isNull(configListItems.retiredAt))
+    .where(and(isNull(configListItems.retiredAt), sql`not ${parentRetired}`))
     .orderBy(asc(configListItems.sortOrder), asc(configListItems.createdAt));
   const lists = Object.fromEntries(Object.keys(CONFIG_LISTS).map((k) => [k, [] as typeof rows])) as Record<ConfigListKey, typeof rows>;
   for (const row of rows) if (isConfigListKey(row.listKey)) lists[row.listKey].push(row);
@@ -63,8 +77,9 @@ export async function adminView(db: Db) {
       ...itemColumns,
       // Spelled out: inside a subquery Drizzle writes columns without their
       // table, and a bare "id" there is the note's, not the item's.
-      notesUsing: sql<number>`(select count(*)::int from "notes" n where n.service_id = "config_list_items"."id")`,
-      templatesUsing: sql<number>`(select count(*)::int from "note_templates" t where t.service_id = "config_list_items"."id" and t.retired_at is null)`,
+      // A service's counts take in its subcategories'.
+      notesUsing: sql<number>`(select count(*)::int from "notes" n where n.service_id in (select u.id from "config_list_items" u where "config_list_items"."id" in (u.id, u.parent_id)))`,
+      templatesUsing: sql<number>`(select count(*)::int from "note_templates" t where t.retired_at is null and t.service_id in (select u.id from "config_list_items" u where "config_list_items"."id" in (u.id, u.parent_id)))`,
       // Interim housing lists: how many stays name the item.
       // Goal categories: how many goals carry the item, voided ones aside.
       goalsUsing: sql<number>`(select count(*)::int from "care_plan_goals" g where g.category_id = "config_list_items"."id" and g.voided_at is null)`,
@@ -115,8 +130,27 @@ function exitCountsFor(key: ConfigListKey, given: ExitOutcomeCount[] | null | un
 const countsWords = (c: string[]) =>
   c.length === 0 ? "counts as nothing" : `counts as ${c.map((x) => EXIT_OUTCOME_COUNT_LABELS[x as ExitOutcomeCount].toLowerCase()).join(", ")}`;
 
-const taken = (key: ConfigListKey, label: string) =>
-  conflict(`There's already ${article(CONFIG_LISTS[key].item)} ${CONFIG_LISTS[key].item} called "${label}" in ${CONFIG_LISTS[key].label.toLowerCase()}`);
+// The service a subcategory goes under: one of the same list's current
+// ones, and not itself a subcategory. The database checks the last two.
+async function parentFor(db: Db, key: ConfigListKey, parentId: string | null | undefined) {
+  if (!parentId) return null;
+  if (!listHasSubcategories(key)) throw unprocessable("Only a note service can have subcategories");
+  const [parent] = await db.select().from(configListItems).where(eq(configListItems.id, parentId));
+  if (!parent || parent.listKey !== key) throw unprocessable("Choose one of the note services");
+  if (parent.parentId) throw unprocessable(`"${parent.label}" is a subcategory itself, so nothing can go under it`);
+  if (parent.retiredAt) throw unprocessable(`"${parent.label}" is retired. Bring it back first.`);
+  return parent;
+}
+const siblings = (key: ConfigListKey, parentId: string | null) =>
+  and(eq(configListItems.listKey, key), parentId ? eq(configListItems.parentId, parentId) : isNull(configListItems.parentId));
+const under = (parent: { label: string } | null) => (parent ? ` under "${parent.label}"` : "");
+
+const taken = (key: ConfigListKey, label: string, parent: { label: string } | null) =>
+  conflict(
+    parent
+      ? `There's already a subcategory called "${label}" under "${parent.label}"`
+      : `There's already ${article(CONFIG_LISTS[key].item)} ${CONFIG_LISTS[key].item} called "${label}" in ${CONFIG_LISTS[key].label.toLowerCase()}`,
+  );
 const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
 
 // A diagnosis code's name is the code: capitals, and ICD-10's shape, so
@@ -128,25 +162,29 @@ function labelFor(key: ConfigListKey, label: string) {
   return code;
 }
 
+async function lastPlace(db: Db, key: ConfigListKey, parentId: string | null) {
+  const [{ last }] = await db.select({ last: max(configListItems.sortOrder) }).from(configListItems).where(siblings(key, parentId));
+  return last ?? 0;
+}
+
 export async function addItem(db: Db, key: ConfigListKey, raw: ConfigItemCreate, actorId: string) {
   const input = { ...raw, label: labelFor(key, raw.label) };
   const consentType = consentTypeFor(key, input.consentType);
   const exitCounts = exitCountsFor(key, input.exitCounts);
+  const parent = await parentFor(db, key, input.parentId);
   // New items go to the bottom, where an administrator adding one expects it.
-  const [{ last }] = await db
-    .select({ last: max(configListItems.sortOrder) })
-    .from(configListItems)
-    .where(eq(configListItems.listKey, key));
+  const last = await lastPlace(db, key, parent?.id ?? null);
   try {
     const [row] = await db
       .insert(configListItems)
       .values({
         listKey: key,
+        parentId: parent?.id ?? null,
         label: input.label,
         description: input.description || null,
         consentType,
         exitCounts,
-        sortOrder: (last ?? 0) + 1,
+        sortOrder: last + 1,
         createdById: actorId,
       })
       .returning();
@@ -155,11 +193,11 @@ export async function addItem(db: Db, key: ConfigListKey, raw: ConfigItemCreate,
       action: "config.item_added",
       entityType: "config_list_item",
       entityId: row.id,
-      detail: `${CONFIG_LISTS[key].label}: "${row.label}"${consentType ? ` (${CONSENT_TYPE_LABELS[consentType]})` : ""}${exitCounts ? ` (${countsWords(exitCounts)})` : ""}`,
+      detail: `${CONFIG_LISTS[key].label}: "${row.label}"${under(parent)}${consentType ? ` (${CONSENT_TYPE_LABELS[consentType]})` : ""}${exitCounts ? ` (${countsWords(exitCounts)})` : ""}`,
     });
     return row;
   } catch (e) {
-    if (isUniqueViolation(e)) throw taken(key, input.label);
+    if (isUniqueViolation(e)) throw taken(key, input.label, parent);
     throw e;
   }
 }
@@ -169,11 +207,22 @@ export async function updateItem(db: Db, id: string, raw: ConfigItemUpdate, acto
   const key = assertListKey(item.listKey);
   const input = raw.label === undefined ? raw : { ...raw, label: labelFor(key, raw.label) };
   if (item.retiredAt) throw conflict("This item is retired. Restore it before changing it.");
+  const was = await parentOf(db, item);
+  const moving = input.parentId !== undefined && (input.parentId ?? null) !== item.parentId;
+  const parent = moving ? await parentFor(db, key, input.parentId) : was;
+  if (moving && parent) {
+    if (parent.id === id) throw unprocessable("A service can't go under itself");
+    const [{ subs }] = await db.select({ subs: count() }).from(configListItems).where(eq(configListItems.parentId, id));
+    if (subs > 0) throw unprocessable(`"${item.label}" has subcategories of its own, so it can't go under another service`);
+  }
   const consentType = consentTypeFor(key, input.consentType, item.consentType);
   const exitCounts = exitCountsFor(key, input.exitCounts, item.exitCounts);
   const changes: string[] = [];
   if (input.label !== undefined && input.label !== item.label) changes.push(`renamed "${item.label}" to "${input.label}"`);
   if (input.description !== undefined && (input.description || null) !== item.description) changes.push("description changed");
+  // Moving a service moves every note that names it in the reports, as a
+  // rename does, so the trail says where it was.
+  if (moving) changes.push(`moved "${item.label}"${was ? ` from${under(was)}` : ""}${parent ? ` to${under(parent)}` : " to a service of its own"}`);
   if (consentType !== item.consentType && consentType) changes.push(`now ${CONSENT_TYPE_LABELS[consentType]}`);
   // What an outcome counts as changes the figures, so the trail says what
   // it was as well as what it is.
@@ -187,6 +236,7 @@ export async function updateItem(db: Db, id: string, raw: ConfigItemUpdate, acto
       .set({
         ...(input.label !== undefined ? { label: input.label } : {}),
         ...(input.description !== undefined ? { description: input.description || null } : {}),
+        ...(moving ? { parentId: parent?.id ?? null, sortOrder: (await lastPlace(db, key, parent?.id ?? null)) + 1 } : {}),
         consentType,
         exitCounts,
         updatedById: actorId,
@@ -206,24 +256,30 @@ export async function updateItem(db: Db, id: string, raw: ConfigItemUpdate, acto
     });
     return row;
   } catch (e) {
-    if (isUniqueViolation(e)) throw taken(key, input.label ?? item.label);
+    if (isUniqueViolation(e)) throw taken(key, input.label ?? item.label, parent);
     throw e;
   }
 }
 
-// The whole order of a list's active items, top first. All of them, or
-// none: a partial order would leave two items fighting over a place.
-export async function reorder(db: Db, key: ConfigListKey, ids: string[], actorId: string) {
+async function parentOf(db: Db, item: { parentId: string | null }) {
+  return item.parentId ? findItem(db, item.parentId) : null;
+}
+
+// The whole order of a list's active items, or of one service's
+// subcategories, top first. All of them, or none: a partial order would
+// leave two items fighting over a place.
+export async function reorder(db: Db, key: ConfigListKey, ids: string[], parentId: string | null, actorId: string) {
+  const parent = await parentFor(db, key, parentId);
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
     const active = await tx
       .select({ id: configListItems.id })
       .from(configListItems)
-      .where(and(eq(configListItems.listKey, key), isNull(configListItems.retiredAt)))
+      .where(and(siblings(key, parentId), isNull(configListItems.retiredAt)))
       .for("update");
     const want = new Set(active.map((r) => r.id));
     if (ids.length !== want.size || new Set(ids).size !== ids.length || ids.some((id) => !want.has(id))) {
-      throw unprocessable("Give every active item in the list, each once");
+      throw unprocessable(parent ? `Give every active subcategory${under(parent)}, each once` : "Give every active item in the list, each once");
     }
     for (const [i, id] of ids.entries()) {
       await tx.update(configListItems).set({ sortOrder: i + 1 }).where(eq(configListItems.id, id));
@@ -233,7 +289,7 @@ export async function reorder(db: Db, key: ConfigListKey, ids: string[], actorId
       action: "config.list_reordered",
       entityType: "config_list",
       entityId: ids[0],
-      detail: CONFIG_LISTS[key].label,
+      detail: `${CONFIG_LISTS[key].label}${parent ? `:${under(parent)}` : ""}`,
     });
     return { ok: true };
   });
@@ -254,7 +310,7 @@ export async function retireItem(db: Db, id: string, actorId: string) {
     action: "config.item_retired",
     entityType: "config_list_item",
     entityId: id,
-    detail: `${CONFIG_LISTS[key].label}: "${item.label}"`,
+    detail: `${CONFIG_LISTS[key].label}: "${item.label}"${under(await parentOf(db, item))}`,
   });
   return row;
 }
@@ -263,14 +319,13 @@ export async function restoreItem(db: Db, id: string, actorId: string) {
   const item = await findItem(db, id);
   const key = assertListKey(item.listKey);
   if (!item.retiredAt) throw conflict("This item isn't retired");
-  const [{ last }] = await db
-    .select({ last: max(configListItems.sortOrder) })
-    .from(configListItems)
-    .where(eq(configListItems.listKey, key));
+  const parent = await parentOf(db, item);
+  if (parent?.retiredAt) throw conflict(`"${parent.label}" is retired. Bring it back first.`);
+  const last = await lastPlace(db, key, item.parentId);
   try {
     const [row] = await db
       .update(configListItems)
-      .set({ retiredAt: null, retiredById: null, sortOrder: (last ?? 0) + 1, updatedById: actorId, updatedAt: new Date() })
+      .set({ retiredAt: null, retiredById: null, sortOrder: last + 1, updatedById: actorId, updatedAt: new Date() })
       .where(eq(configListItems.id, id))
       .returning();
     await writeAudit(db, {
@@ -278,27 +333,29 @@ export async function restoreItem(db: Db, id: string, actorId: string) {
       action: "config.item_restored",
       entityType: "config_list_item",
       entityId: id,
-      detail: `${CONFIG_LISTS[key].label}: "${item.label}"`,
+      detail: `${CONFIG_LISTS[key].label}: "${item.label}"${under(parent)}`,
     });
     return row;
   } catch (e) {
     // Another active item took the name while this one was retired.
-    if (isUniqueViolation(e)) throw taken(key, item.label);
+    if (isUniqueViolation(e)) throw taken(key, item.label, parent);
     throw e;
   }
 }
 
 // A note's service, checked when the note is written: one of the note
 // services, and one still offered. A retired service stays on the notes
-// that already have it, but isn't taken for new ones.
+// that already have it, but isn't taken for new ones, and neither are its
+// subcategories. A service that has subcategories is still taken without
+// one: the form asks for it, as it asks for the service itself.
 export async function assertNoteService(db: Db, serviceId: string | null | undefined) {
   if (!serviceId) return null;
   const [row] = await db
-    .select({ listKey: configListItems.listKey, retiredAt: configListItems.retiredAt })
+    .select({ listKey: configListItems.listKey, retiredAt: configListItems.retiredAt, parentRetired })
     .from(configListItems)
     .where(eq(configListItems.id, serviceId));
   if (!row || row.listKey !== "note_services") throw unprocessable("Choose one of the note services");
-  if (row.retiredAt) throw unprocessable("That service has been retired. Choose another.");
+  if (row.retiredAt || row.parentRetired) throw unprocessable("That service has been retired. Choose another.");
   return serviceId;
 }
 
@@ -311,10 +368,10 @@ async function templates(db: Db, { includeRetired }: { includeRetired: boolean }
       name: noteTemplates.name,
       body: noteTemplates.body,
       serviceId: noteTemplates.serviceId,
-      serviceName: configListItems.label,
+      serviceName: serviceNameSql(sql`"note_templates"."service_id"`),
       // A template whose service was retired still loads; the note form
       // leaves the service for the worker to choose.
-      serviceRetired: sql<boolean>`${configListItems.retiredAt} is not null`,
+      serviceRetired: sql<boolean>`(${configListItems.retiredAt} is not null or ${parentRetired})`,
       contactResult: noteTemplates.contactResult,
       form: noteTemplates.form,
       built: noteTemplates.built,

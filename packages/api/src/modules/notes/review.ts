@@ -3,6 +3,7 @@ import { notes, participants, users } from "@nmbm/db";
 import { eq, desc, and, inArray, sql } from "drizzle-orm";
 import type { ContactResult, NoteRevise, Permission } from "@nmbm/shared";
 import { builtNoteContent, versionForNote } from "../config/note-template-builder.js";
+import { serviceNameSql } from "../config/service.js";
 import { assertServiceDate, noteContent, notifyReviewers } from "./service.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 import { keepVisible } from "../../lib/caseload.js";
@@ -45,7 +46,7 @@ export async function listAwaitingReview(db: Db, held: Set<Permission>, visible:
       serviceDate: notes.serviceDate,
       // Table spelled out: Drizzle only qualifies columns here because this
       // query has joins, which is too easy to lose.
-      serviceName: sql<string | null>`(select c.label from "config_list_items" c where c.id = "notes"."service_id")`,
+      serviceName: serviceNameSql(sql`"notes"."service_id"`),
       body: notes.body,
       clinicalForm: notes.clinicalForm,
       clinicalContent: notes.clinicalContent,
