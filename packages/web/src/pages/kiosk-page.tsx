@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { KIOSK_CODE_LENGTH, normalizeKioskCode, type AnswerValue } from "@nmbm/shared";
 import { BrandMark } from "../components/brand-mark.js";
 import {
-  ParticipantFormFields,
   SaveIndicator,
   useAutosavedAnswers,
   type ParticipantFormView,
 } from "../components/participant-form.js";
+import { FormFields, useFormFiles, type FormFileRoutes } from "../components/form-fields.js";
 import {
   ParticipantIntakeFields,
   sendParticipantIntake,
@@ -48,6 +48,12 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return res.json() as Promise<T>;
 }
+
+const fileRoutes: FormFileRoutes = {
+  start: (input) => call("/files", { method: "POST", body: JSON.stringify(input) }),
+  confirm: (id) => call(`/files/${id}/confirm`, { method: "POST" }),
+  remove: (id) => call(`/files/${id}/remove`, { method: "POST" }),
+};
 
 // How long before locking the "still there?" question goes up, and how
 // long a finished or locked screen stays before the next person's code
@@ -115,6 +121,17 @@ export default function KioskPage() {
     [endTurn],
   );
 
+  // For a file: only the session ending takes over the page. Any other
+  // refusal is said beside the upload it happened on.
+  const sessionEnded = useCallback(
+    (e: unknown) => {
+      if (!(e instanceof Refused) || e.status !== 401) return false;
+      handle(e);
+      return true;
+    },
+    [handle],
+  );
+
   const send = useCallback(async (patch: Record<string, AnswerValue | null>) => {
     await call("/answers", { method: "PATCH", body: JSON.stringify({ answers: patch }) });
     lastServer.current = Date.now();
@@ -124,8 +141,11 @@ export default function KioskPage() {
     handle,
     screen === "form",
   );
+  const files = useFormFiles(fileRoutes, sessionEnded);
+  const { adopt: adoptFiles } = files;
   clearAway.current = () => {
     reset();
+    files.reset();
     intake.reset();
     setUploading(null);
   };
@@ -136,11 +156,12 @@ export default function KioskPage() {
       lastServer.current = Date.now();
       setView(v);
       adopt(v.answers);
+      if (v.kind === "form") adoptFiles(v.files);
       setScreen("form");
     } catch (e) {
       handle(e);
     }
-  }, [adopt, handle]);
+  }, [adopt, adoptFiles, handle]);
 
   const start = useCallback(
     async (typed: string) => {
@@ -371,11 +392,17 @@ export default function KioskPage() {
             {view.kind === "intake" ? (
               <ParticipantIntakeFields view={view} answers={answers} onAnswer={change} state={intake} disabled={busy} />
             ) : (
-              <ParticipantFormFields questions={view.questions} answers={answers} onChange={change} />
+              <div className="mt-6">
+                <FormFields questions={view.questions} answers={answers} onChange={change} files={files} disabled={busy} />
+              </div>
             )}
             {message && <p className="nmbm-alert nmbm-alert--alert mt-4">{message}</p>}
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <button type="submit" disabled={busy} className="nmbm-btn nmbm-btn--primary nmbm-btn--md">
+              <button
+                type="submit"
+                disabled={busy || files.uploading}
+                className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
+              >
                 {uploading ? `Sending your files (${uploading.done} of ${uploading.of})…` : "Send my answers"}
               </button>
               <SaveIndicator saving={saving} />

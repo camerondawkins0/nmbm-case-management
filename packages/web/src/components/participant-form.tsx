@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { visibleQuestionIds, type AnswerValue, type Answers } from "@nmbm/shared";
-import { QuestionField, bySection } from "./question-field.js";
-import type { FormQuestion } from "../lib/types.js";
+import { type AnswerValue, type Answers } from "@nmbm/shared";
+import type { FormFile, FormQuestion } from "../lib/types.js";
 
 // The two places a participant fills in a form themselves — their own
 // link and the kiosk — share this, so a question can't be asked, shown
 // or saved one way in one and another way in the other.
 
-export type ParticipantFormView = { formName: string; questions: FormQuestion[]; answers: Answers };
+export type ParticipantFormView = { formName: string; questions: FormQuestion[]; answers: Answers; files: FormFile[] };
 export type SaveState = "saved" | "unsaved" | "saving";
 
 // Answers save themselves a moment after the participant stops typing,
@@ -76,37 +75,6 @@ export function useAutosavedAnswers(
   }, []);
 
   return { answers, saving, change, flush, adopt, reset };
-}
-
-export function ParticipantFormFields({
-  questions,
-  answers,
-  onChange,
-}: {
-  questions: FormQuestion[];
-  answers: Answers;
-  onChange: (stableId: string, value: AnswerValue | null) => void;
-}) {
-  const visible = visibleQuestionIds(questions, answers);
-  return (
-    <div className="mt-6 flex flex-col gap-6">
-      {bySection(questions.filter((q) => visible.has(q.stableId))).map((group, i) => (
-        <fieldset key={i} className="nmbm-card nmbm-card--dense">
-          {group.section && <legend className="ds-section-heading px-1">{group.section}</legend>}
-          <div className="flex flex-col gap-5">
-            {group.questions.map((q) => (
-              <QuestionField
-                key={q.stableId}
-                question={q}
-                value={answers[q.stableId]}
-                onChange={(v) => onChange(q.stableId, v)}
-              />
-            ))}
-          </div>
-        </fieldset>
-      ))}
-    </div>
-  );
 }
 
 export function SaveIndicator({ saving }: { saving: SaveState }) {

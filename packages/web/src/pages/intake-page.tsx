@@ -22,13 +22,13 @@ import {
 import type { Answers, Payer } from "@nmbm/shared";
 import {
   IntakeFormFields,
-  fileProblem,
   intakeDocuments,
   intakeSignatureList,
   uploadIntakeFiles,
   type IntakeFiles,
   type IntakeSignatures,
 } from "../components/intake-form-fields.js";
+import { fileProblem } from "../lib/documents.js";
 import { KioskHandover } from "../components/kiosk-handover.js";
 import { LinkHandover } from "../components/participant-link.js";
 import { SearchResults, useParticipantSearch } from "../components/participant-search.js";

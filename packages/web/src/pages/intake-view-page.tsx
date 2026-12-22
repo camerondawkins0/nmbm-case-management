@@ -7,7 +7,7 @@ import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
 import { DateText, Timestamp } from "../components/dates.js";
 import { Pill } from "../components/flags.js";
-import { IntakeText } from "../components/intake-form-fields.js";
+import { IntakeText } from "../components/info-text.js";
 import { PageHeader } from "../components/page-header.js";
 
 // One intake as it was filled in, against the version it was filled in

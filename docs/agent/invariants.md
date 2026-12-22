@@ -700,6 +700,14 @@ the app, not in code. No scoring: M11 says no licensed instruments.
   a question's `stable_id`, and options on their `value`, so rewording
   either doesn't orphan anything. A question can't change kind of answer
   (text to number, say) across versions — publish refuses; add a new one.
+- **A form is a list of items** (migration 0050): questions, section
+  headings, document uploads and information. A heading runs to the next
+  heading. A rule on a heading skips everything under it, and its
+  questions then count as unanswered for later rules. Only questions take
+  answers, and an item can't change kind across versions.
+- **Older versions name a section on each question** (`section`) instead
+  of having headings. They are read as they were published and never
+  rewritten; a new draft copied from one turns the names into headings.
 - **Show-if rules only look backward**, and must name options the
   earlier question still has. Checked at publish, not on save, because
   drafts are written out of order. The evaluator (`visibleQuestionIds` in
@@ -719,6 +727,25 @@ the app, not in code. No scoring: M11 says no licensed instruments.
   out of scope is 404. Start, complete and void are audited.
 - Saves send only the changed questions and merge in SQL, so two people
   on one form don't overwrite each other.
+
+### Files on a form
+
+- **A form's file is an ordinary document on the record**, tied to the
+  form and the item it answers. The form page and the record's Documents
+  show the same row; there is no second copy.
+- It uploads when it's chosen, and counts once the server has seen it
+  arrive. Up to five an item. A required upload item blocks completion
+  only when it's shown, like a question.
+- **Removing one voids it.** After the form is completed its files are
+  final from the form; one can still be voided from Documents, with a
+  reason, like any other.
+- **A file on an item that ends up hidden stays on the record's
+  Documents.** Answers to hidden questions are dropped on completion;
+  files never are, because nothing is deleted. The finished form doesn't
+  show it.
+- Whoever may answer the form may add its files, and nobody else: staff on
+  their own forms, the participant on theirs. The documents route refuses
+  to confirm a form's file.
 
 ## A clinical form's answers are clinical staff's only
 
@@ -742,6 +769,10 @@ forms (Clinical Director and interns by default; it can be an extra).
 - **Any builder marks; only a clinical builder unmarks.** Unmarking opens
   every answer already given, so a builder who isn't clinical staff
   could otherwise unmark, read, and mark again. Both are audited.
+- **Its files count as its answers.** For anyone else a file on a clinical
+  form is listed on the record's Documents without its name or title, and
+  can't be opened, voided or attached as a receipt. The export leaves the
+  name out and says so.
 - The participant's own side (kiosk, link) is unaffected: it's their
   answers.
 - `notes.clinical_staff` stays in `RESTRICTION_PERMISSIONS` although it
@@ -866,7 +897,9 @@ email alone doesn't open the form.
   default 7), withdrawn, replaced, locked, submitted, the form voided or
   completed, or the enrollment closed. The record says which.
 - **The participant sees the form and nothing else** — no name, no ids,
-  no case manager. `participantView` returns three keys.
+  no case manager. `participantView` returns the form's name, its items,
+  the answers so far and the files added on this form (name and size
+  only, never a link to open one).
 - **Same rules as staff** for answers and completion: the participant
   path calls the same `saveAnswers` and `complete`.
 - **Each side keeps to its own form.** Staff can't edit or complete a

@@ -1,9 +1,6 @@
-import { useRef } from "react";
 import {
   CONSENT_ANSWER_OPTIONS,
   CONSENT_TYPE_LABELS,
-  DOCUMENT_CONTENT_TYPES,
-  DOCUMENT_MAX_BYTES,
   INTAKE_MAX_FILES_PER_ITEM,
   visibleIntakeItems,
   type AnswerValue,
@@ -12,10 +9,12 @@ import {
   type IntakeDocument,
   type IntakeSignature,
 } from "@nmbm/shared";
-import type { FormQuestion, IntakeItem, IntakeUpload } from "../lib/types.js";
+import type { IntakeItem, IntakeUpload } from "../lib/types.js";
 import { api, ApiError } from "../lib/api.js";
-import { QuestionField } from "./question-field.js";
-import { contentTypeOf } from "../lib/documents.js";
+import { QuestionField, type AnswerableQuestion } from "./question-field.js";
+import { contentTypeOf, fileProblem } from "../lib/documents.js";
+import { InfoBlock, IntakeText } from "./info-text.js";
+import { UploadField } from "./upload-field.js";
 import { Pill } from "./flags.js";
 import { SignatureField } from "./signature-pad.js";
 
@@ -25,48 +24,9 @@ export type IntakeFiles = Record<string, File[]>;
 // The signature given for each consent, by its id.
 export type IntakeSignatures = Record<string, IntakeSignature>;
 
-// Consent and information text as NMBM write it: a blank line starts a
-// paragraph, and lines starting "- " are a list. Plain text throughout —
-// nothing typed in the builder is ever read as HTML.
-export function IntakeText({ text, className = "" }: { text: string; className?: string }) {
-  const blocks = text.split(/\n\s*\n/).map((b) => b.split("\n"));
-  return (
-    <div className={`flex flex-col gap-2 ${className}`}>
-      {blocks.map((lines, i) => {
-        const bullets = lines.filter((l) => /^\s*[-•]\s+/.test(l));
-        if (bullets.length > 0 && bullets.length === lines.filter((l) => l.trim()).length) {
-          return (
-            <ul key={i} className="ml-5 list-disc">
-              {bullets.map((l, j) => (
-                <li key={j}>{l.replace(/^\s*[-•]\s+/, "")}</li>
-              ))}
-            </ul>
-          );
-        }
-        // A paragraph that leads into a list: "I understand that:" then
-        // the points.
-        const firstBullet = lines.findIndex((l) => /^\s*[-•]\s+/.test(l));
-        if (firstBullet > 0) {
-          return (
-            <div key={i}>
-              <p>{lines.slice(0, firstBullet).join(" ")}</p>
-              <ul className="ml-5 mt-1 list-disc">
-                {lines.slice(firstBullet).map((l, j) => (
-                  <li key={j}>{l.replace(/^\s*[-•]\s+/, "")}</li>
-                ))}
-              </ul>
-            </div>
-          );
-        }
-        return <p key={i}>{lines.join(" ")}</p>;
-      })}
-    </div>
-  );
-}
-
 // An intake item as a question, so it renders exactly as the record's
 // forms do.
-export function asQuestion(item: IntakeItem): FormQuestion {
+export function asQuestion(item: IntakeItem): AnswerableQuestion {
   return {
     stableId: item.stableId,
     sortOrder: item.sortOrder,
@@ -92,14 +52,6 @@ export function intakeSections(items: IntakeItem[], visible: Set<string>) {
     else groups[groups.length - 1].items.push(item);
   }
   return groups.filter((g) => g.items.length > 0);
-}
-
-export function fileProblem(file: File) {
-  if (!(DOCUMENT_CONTENT_TYPES as readonly string[]).includes(contentTypeOf(file))) {
-    return "Upload a PDF or a photo (JPEG, PNG, HEIC or WebP).";
-  }
-  if (file.size > DOCUMENT_MAX_BYTES) return "Files can be up to 10 MB.";
-  return null;
 }
 
 // What the admission sends about the files: names, types and sizes, in
@@ -227,12 +179,7 @@ export function IntakeFormFields({
                 );
               case "info":
                 return (
-                  <div key={item.stableId} className="nmbm-alert nmbm-alert--info text-sm">
-                    <div>
-                      <p className="font-medium text-ds-ink">{item.title}</p>
-                      {item.body && <IntakeText text={item.body} className="mt-1" />}
-                    </div>
-                  </div>
+                  <InfoBlock key={item.stableId} title={item.title} text={item.body} />
                 );
               case "document":
                 return (
@@ -278,62 +225,17 @@ function DocumentField({
   onChange: (files: File[]) => void;
   disabled?: boolean;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  const id = `doc-${item.stableId}`;
-  const full = files.length >= INTAKE_MAX_FILES_PER_ITEM;
   return (
-    <div className="flex flex-col gap-1.5">
-      <span id={`${id}-label`} className="text-sm font-medium text-ds-ink">
-        {item.title}
-        {item.required && <span className="text-state-alert"> *</span>}
-      </span>
-      {item.body && <p className="text-xs text-ds-muted">{item.body}</p>}
-      {files.length > 0 && (
-        <ul className="flex flex-col gap-1 text-sm">
-          {files.map((f, i) => {
-            const problem = fileProblem(f);
-            return (
-              <li key={`${f.name}-${i}`} className="flex flex-wrap items-center gap-2">
-                <span className="text-ds-ink">{f.name}</span>
-                <span className="text-xs text-ds-muted">{Math.max(1, Math.round(f.size / 1024))} KB</span>
-                {problem && <span className="text-xs text-state-alert">{problem}</span>}
-                {!disabled && (
-                  <button
-                    type="button"
-                    onClick={() => onChange(files.filter((_, j) => j !== i))}
-                    className="ds-text-btn"
-                  >
-                    Remove
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {!disabled && !full && (
-        <div>
-          <input
-            ref={input}
-            id={id}
-            type="file"
-            multiple
-            aria-labelledby={`${id}-label`}
-            accept={DOCUMENT_CONTENT_TYPES.join(",")}
-            className="sr-only"
-            onChange={(e) => {
-              const chosen = Array.from(e.target.files ?? []);
-              onChange([...files, ...chosen].slice(0, INTAKE_MAX_FILES_PER_ITEM));
-              e.target.value = "";
-            }}
-          />
-          <button type="button" onClick={() => input.current?.click()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-            {files.length === 0 ? "Choose a file or take a photo" : "Add another"}
-          </button>
-          <span className="ml-2 text-xs text-ds-muted">PDF or photo, up to 10 MB</span>
-        </div>
-      )}
-    </div>
+    <UploadField
+      id={`doc-${item.stableId}`}
+      title={item.title}
+      help={item.body}
+      required={item.required}
+      files={files.map((f, i) => ({ key: `${f.name}-${i}`, name: f.name, size: f.size, problem: fileProblem(f) }))}
+      onAdd={(chosen) => onChange([...files, ...chosen].slice(0, INTAKE_MAX_FILES_PER_ITEM))}
+      onRemove={(i) => onChange(files.filter((_, j) => j !== i))}
+      disabled={disabled}
+    />
   );
 }
 

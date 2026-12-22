@@ -1,16 +1,25 @@
 import { PageLoading } from "../components/page-loading.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { PARTICIPANT_LABEL_PLURAL, visibleQuestionIds, type AnswerValue, type Answers } from "@nmbm/shared";
+import {
+  PARTICIPANT_LABEL_PLURAL,
+  formSections,
+  isQuestionItem,
+  visibleQuestionIds,
+  type AnswerValue,
+  type Answers,
+} from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
 import { ASSESSMENT_MODE_LABELS } from "../lib/labels.js";
-import type { AssessmentDetail, IssuedKioskCode, IssuedLink, Me, ParticipantDetail } from "../lib/types.js";
+import type { AssessmentDetail, FormFile, IssuedKioskCode, IssuedLink, Me, ParticipantDetail } from "../lib/types.js";
 import { LinkHandover, LinkStatus } from "../components/participant-link.js";
 import { KioskHandover, KioskStatusLine } from "../components/kiosk-handover.js";
 import { Pill } from "../components/flags.js";
-import { QuestionField, answerText, bySection } from "../components/question-field.js";
+import { answerText } from "../components/question-field.js";
+import { FormFields, useFormFiles, type FormFileRoutes } from "../components/form-fields.js";
+import { openDocument } from "../lib/documents.js";
 import { Timestamp } from "../components/dates.js";
 import { PageHeader } from "../components/page-header.js";
 
@@ -32,18 +41,30 @@ export default function AssessmentPage({ me }: { me: Me }) {
   const answersRef = useRef<Answers>({});
   answersRef.current = answers;
 
+  const routes = useMemo<FormFileRoutes>(
+    () => ({
+      start: (input) => api(`/api/assessments/${id}/files`, { method: "POST", body: JSON.stringify(input) }),
+      confirm: (documentId) => api(`/api/assessments/${id}/files/${documentId}/confirm`, { method: "POST" }),
+      remove: (documentId) => api(`/api/assessments/${id}/files/${documentId}/remove`, { method: "POST" }),
+    }),
+    [id],
+  );
+  const files = useFormFiles(routes);
+  const { adopt: adoptFiles } = files;
+
   const load = useCallback(async () => {
     try {
       const a = await api<AssessmentDetail>(`/api/assessments/${id}`);
       setAssessment(a);
       setAnswers(a.answers);
+      adoptFiles(a.files);
       dirty.current.clear();
       setSaveState("saved");
       setParticipant(await api<ParticipantDetail>(`/api/participants/${a.participantId}`));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not load the assessment");
     }
-  }, [id]);
+  }, [id, adoptFiles]);
 
   useEffect(() => {
     load();
@@ -86,6 +107,15 @@ export default function AssessmentPage({ me }: { me: Me }) {
     });
     dirty.current.add(stableId);
     setSaveState("unsaved");
+  }
+
+  async function open(file: FormFile) {
+    setError(null);
+    try {
+      await openDocument(file.id);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not open the file");
+    }
   }
 
   async function complete() {
@@ -236,29 +266,18 @@ export default function AssessmentPage({ me }: { me: Me }) {
             if (window.confirm("Complete this assessment? It can't be edited afterward.")) complete();
           }}
         >
-          {bySection(shown).map((group, i) => (
-            <fieldset key={i} className="nmbm-card nmbm-card--dense">
-              {group.section && (
-                <legend className="ds-section-heading px-1">
-                  {group.section}
-                </legend>
-              )}
-              <div className="flex flex-col gap-5">
-                {group.questions.map((q) => (
-                  <QuestionField
-                    key={q.stableId}
-                    question={q}
-                    value={answers[q.stableId]}
-                    onChange={(v) => change(q.stableId, v)}
-                  />
-                ))}
-              </div>
-            </fieldset>
-          ))}
+          <FormFields
+            questions={form.questions}
+            answers={answers}
+            onChange={change}
+            files={files}
+            onOpenFile={(f) => void open(f)}
+            disabled={busy}
+          />
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || files.uploading}
               className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
             >
               Complete
@@ -279,20 +298,26 @@ export default function AssessmentPage({ me }: { me: Me }) {
         </form>
       ) : (
         <div className="mt-6 flex flex-col gap-6">
-          {bySection(shown).map((group, i) => (
+          {/* Information was there to be read while answering; nothing was
+              given for it, so it isn't part of what was filed. */}
+          {formSections(shown.filter((q) => q.kind !== "info")).map((group, i) => (
             <section key={i} className="nmbm-card nmbm-card--dense print:border-0 print:p-0">
-              {group.section && (
+              {group.heading && (
                 <h2 className="ds-section-heading mb-3">
-                  {group.section}
+                  {group.heading}
                 </h2>
               )}
               <dl className="flex flex-col gap-3">
-                {group.questions.map((q) => (
+                {group.items.map((q) => (
                   <div key={q.stableId}>
                     <dt className="text-sm font-medium text-ds-ink">{q.prompt}</dt>
                     <dd className="mt-0.5 whitespace-pre-wrap text-sm text-ds-secondary">
-                      {answerText(q, answers[q.stableId]) ?? (
-                        <span className="text-ds-muted">Not answered</span>
+                      {q.kind === "document" ? (
+                        <FilesGiven files={assessment.files.filter((f) => f.itemId === q.stableId)} onOpen={(f) => void open(f)} />
+                      ) : (
+                        (isQuestionItem(q) && answerText(q, answers[q.stableId])) || (
+                          <span className="text-ds-muted">Not answered</span>
+                        )
                       )}
                     </dd>
                   </div>
@@ -320,5 +345,29 @@ export default function AssessmentPage({ me }: { me: Me }) {
         </div>
       )}
     </div>
+  );
+}
+
+// The files given for one item, each opened from here as it is from the
+// record's documents (and logged the same way).
+function FilesGiven({ files, onOpen }: { files: FormFile[]; onOpen: (file: FormFile) => void }) {
+  if (files.length === 0) return <span className="text-ds-muted">No file</span>;
+  return (
+    <ul className="flex flex-col gap-1">
+      {files.map((f) => (
+        <li key={f.id} className="flex flex-wrap items-center gap-2">
+          {f.status === "voided" ? (
+            <>
+              <span className="text-ds-muted line-through">{f.originalFilename}</span>
+              <Pill tone="alert">voided</Pill>
+            </>
+          ) : (
+            <button type="button" onClick={() => onOpen(f)} className="text-left text-ds-ink underline underline-offset-2">
+              {f.originalFilename}
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

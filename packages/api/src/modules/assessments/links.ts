@@ -5,6 +5,7 @@ import { assessmentForms, assessmentFormVersions, assessmentLinks, assessments, 
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   type Answers,
+  type FormFileInput,
   todayInOrg,
   SELF_SERVE_IDLE_MINUTES,
   SELF_SERVE_MAX_ATTEMPTS,
@@ -14,6 +15,7 @@ import { AppError, conflict } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { getSetting } from "../../lib/settings.js";
 import * as service from "./service.js";
+import * as files from "./files.js";
 import * as intakeForms from "../intake-forms/service.js";
 import type { StorageProvider } from "../../lib/storage.js";
 
@@ -352,7 +354,10 @@ export async function participantView(db: Db, token: string, access: string | un
 
 // Shared with the kiosk, so the two ways a participant reaches a form
 // can't come to disclose different things.
-export async function formForParticipant(db: Db, assessment: { versionId: string; answers: Answers }) {
+export async function formForParticipant(
+  db: Db,
+  assessment: { id: string; versionId: string; answers: Answers; completedAt: Date | null },
+) {
   const [version] = await db
     .select({ formName: assessmentForms.name })
     .from(assessmentFormVersions)
@@ -364,6 +369,7 @@ export async function formForParticipant(db: Db, assessment: { versionId: string
     questions: full.questions.map((q) => ({
       stableId: q.stableId,
       sortOrder: q.sortOrder,
+      kind: q.kind,
       type: q.type,
       prompt: q.prompt,
       helpText: q.helpText,
@@ -374,6 +380,9 @@ export async function formForParticipant(db: Db, assessment: { versionId: string
       showIf: q.showIf,
     })),
     answers: assessment.answers,
+    // What they've uploaded on this form so far, by the name it had on
+    // their own device. Nothing else on the record.
+    files: (await files.listFor(db, assessment)).map(({ status: _s, ...f }) => f),
   };
 }
 
@@ -387,6 +396,39 @@ export async function participantSave(
   if (intake) return intakeForms.participantSave(db, intake, patch);
   const saved = await service.saveAnswers(db, assessment!.id, patch, null);
   return { answers: saved.answers };
+}
+
+// A file on the participant's own form: a waiting row and a signed link,
+// then checked in once it's in storage. An intake's go with its submit.
+export async function participantRequestFile(
+  db: Db,
+  storage: StorageProvider,
+  token: string,
+  access: string | undefined,
+  input: FormFileInput,
+) {
+  const { assessment } = await withAccess(db, token, access);
+  if (!assessment) throw notThisKind();
+  return files.requestUpload(db, storage, assessment.id, input, null);
+}
+
+export async function participantConfirmFile(
+  db: Db,
+  storage: StorageProvider,
+  token: string,
+  access: string | undefined,
+  documentId: string,
+) {
+  const { assessment } = await withAccess(db, token, access);
+  if (!assessment) throw notThisKind();
+  const { status: _s, ...file } = await files.confirmUpload(db, storage, assessment.id, documentId, null);
+  return file;
+}
+
+export async function participantRemoveFile(db: Db, token: string, access: string | undefined, documentId: string) {
+  const { assessment } = await withAccess(db, token, access);
+  if (!assessment) throw notThisKind();
+  return files.remove(db, assessment.id, documentId, null);
 }
 
 const notThisKind = () => conflict("This link isn't for that. Ask your case manager for help.");

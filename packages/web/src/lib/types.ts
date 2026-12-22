@@ -39,6 +39,7 @@ import type {
   NoteStatus,
   ConsentType,
   IntakeItemKind,
+  FormItemKind,
   IntakeSignatureOption,
   ReferralStatus,
   AttendanceStatus,
@@ -692,7 +693,8 @@ export type RecordExport = {
   }[];
   documents: {
     description: string;
-    originalFilename: string;
+    // Null on a clinical form's file, for an exporter who isn't clinical.
+    originalFilename: string | null;
     status: string;
     uploadedAt: string | null;
     uploadedByName: string | null;
@@ -794,7 +796,12 @@ export type ParticipantDocument = {
   description: string;
   consentId: string | null;
   consentFormName: string | null;
-  originalFilename: string;
+  // The form it was uploaded on, when it was.
+  formName: string | null;
+  // On a clinical form, for somebody who isn't clinical staff: that
+  // there is a file, and when, with no name and no opening it.
+  restricted: boolean;
+  originalFilename: string | null;
   contentType: string;
   sizeBytes: number;
   status: "uploaded" | "voided";
@@ -832,12 +839,17 @@ export type AssessmentFormDetail = {
   }[];
 };
 
+// One item of a form: a question, or since migration 0050 a section
+// heading, a document to upload or information.
 export type FormQuestion = {
   stableId: string;
   sortOrder: number;
-  type: QuestionType;
+  kind: FormItemKind;
+  // Questions only.
+  type: QuestionType | null;
   prompt: string;
   helpText: string | null;
+  // Only on versions from before a section was an item of its own.
   section: string | null;
   required: boolean;
   options: QuestionOption[];
@@ -845,6 +857,19 @@ export type FormQuestion = {
   subquestions?: QuestionOption[];
   showIf: ShowIf | null;
 };
+
+// A file on a form, as the form shows it. The participant's own page
+// gets no status: it only ever lists what's there.
+export type FormFile = {
+  id: string;
+  itemId: string;
+  originalFilename: string;
+  sizeBytes: number;
+  status?: "uploaded" | "voided";
+};
+
+// Where a file goes: straight to storage, with exactly these headers.
+export type SignedUpload = { url: string; method: "PUT"; headers: Record<string, string> };
 
 // Where a builder's draft has got to (migration 0042): the revision a
 // save names so it can't overwrite one it never saw, and who saved last.
@@ -912,6 +937,7 @@ export type AssessmentDetail = {
   completedByName: string | null;
   voidReason: string | null;
   form: FormVersion;
+  files: FormFile[];
   link: AssessmentLinkState | null;
   kiosk: KioskStatus | null;
 };

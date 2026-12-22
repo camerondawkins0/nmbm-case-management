@@ -3,67 +3,80 @@ import { Breadcrumbs } from "../../components/breadcrumbs.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
-  CHOICE_TYPES,
-  YES_NO_OPTIONS,
-  isGridType,
+  publishProblems,
   saveQuestionsSchema,
-  visibleQuestionIds,
+  withSectionHeadings,
   type AnswerValue,
   type Answers,
-  type QuestionType,
-  type ShowIfCondition,
+  type FormFileInput,
+  type FormItemKind,
 } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
-import { QUESTION_TYPE_LABELS, QUESTION_TYPE_ORDER } from "../../lib/labels.js";
-import type { AssessmentFormDetail, FormQuestion, FormVersion, Me } from "../../lib/types.js";
+import type { AssessmentFormDetail, FormFile, FormQuestion, FormVersion, IntakeItem, Me } from "../../lib/types.js";
 import { can } from "../../lib/use-me.js";
 import { Pill } from "../../components/flags.js";
-import { QuestionField } from "../../components/question-field.js";
-import { ChoiceEditor, choicesSummary, startingChoices } from "../../components/choice-editor.js";
+import { FormFields, useFormFiles } from "../../components/form-fields.js";
+import {
+  AddItemBar,
+  ITEM_KIND_LABELS,
+  ItemEditor,
+  ItemSummary,
+  PublishProblems,
+  targetsBefore,
+} from "../../components/item-editor.js";
 import { AutosaveStatus } from "../../components/autosave-status.js";
 import { saveProblem, useDraftAutosave } from "../../lib/draft-autosave.js";
 import { PageHeader } from "../../components/page-header.js";
 
 const inputClass = "nmbm-control";
 
-function blankQuestion(section: string | null): FormQuestion {
+const KINDS = ["section", "question", "document", "info"] as const;
+
+function blank(kind: FormItemKind, prompt = ""): FormQuestion {
   return {
     stableId: crypto.randomUUID(),
     sortOrder: 0,
-    type: "short_text",
-    prompt: "",
+    kind,
+    type: kind === "question" ? "short_text" : null,
+    prompt,
     helpText: null,
-    section,
+    section: null,
     required: false,
     options: [],
     showIf: null,
   };
 }
 
-// The one kind of rule the builder writes: show this question when an
-// earlier one has a particular answer. The API takes more (several
-// conditions, any/all); a rule like that is shown read-only here.
-function simpleRule(q: FormQuestion): ShowIfCondition | null | "complex" {
-  if (!q.showIf) return null;
-  if (q.showIf.conditions.length !== 1) return "complex";
-  return q.showIf.conditions[0];
+// The editor is the intake builder's, which calls an item's words its
+// title and body.
+function asItem(q: FormQuestion): IntakeItem {
+  const { type, prompt, helpText, section: _s, ...rest } = q;
+  return { ...rest, questionType: type, title: prompt, body: helpText, consentType: null, signature: "none" };
 }
 
-function optionsOf(q: FormQuestion) {
-  return q.type === "yes_no" ? YES_NO_OPTIONS : q.options;
+function fromPatch({ title, body, questionType, kind: _k, consentType: _c, signature: _sig, ...same }: Partial<IntakeItem>) {
+  const patch: Partial<FormQuestion> = same;
+  if (title !== undefined) patch.prompt = title;
+  if (body !== undefined) patch.helpText = body;
+  if (questionType !== undefined) patch.type = questionType;
+  return patch;
 }
 
-function describeRule(c: ShowIfCondition, questions: FormQuestion[]) {
-  const target = questions.find((x) => x.stableId === c.questionId);
-  if (!target) return "Depends on a question that has been removed";
-  const name = `“${target.prompt || "untitled question"}”`;
-  if (c.op === "answered") return `Shown when ${name} is answered`;
-  if (c.op === "not_answered") return `Shown when ${name} is not answered`;
-  const label = (v: string | number) => optionsOf(target).find((o) => o.value === String(v))?.label ?? String(v);
-  const values = Array.isArray(c.value) ? c.value.map(label).join(" or ") : label(c.value ?? "");
-  const verb = { eq: "is", ne: "is not", in: "is", not_in: "is not", gt: "is more than", lt: "is less than" }[c.op];
-  return `Shown when ${name} ${verb} ${values}`;
-}
+const toPayload = (questions: FormQuestion[]) => ({ questions: questions.map(({ sortOrder: _s, ...q }) => q) });
+
+// The preview's files stay in the browser: nothing in it is saved.
+const previewRoutes = () => {
+  const chosen = new Map<string, FormFile>();
+  return {
+    start: async (input: FormFileInput) => {
+      const id = crypto.randomUUID();
+      chosen.set(id, { id, itemId: input.itemId, originalFilename: input.filename, sizeBytes: input.sizeBytes });
+      return { documentId: id, upload: null };
+    },
+    confirm: async (id: string) => chosen.get(id)!,
+    remove: async () => undefined,
+  };
+};
 
 export default function FormBuilderPage({ me }: { me: Me }) {
   const { id } = useParams();
@@ -73,6 +86,7 @@ export default function FormBuilderPage({ me }: { me: Me }) {
   const [questions, setQuestions] = useState<FormQuestion[]>([]);
   const [preview, setPreview] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<Answers>({});
+  const previewFiles = useFormFiles(useMemo(previewRoutes, []));
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,12 +95,18 @@ export default function FormBuilderPage({ me }: { me: Me }) {
   // administrator types (lib/draft-autosave.ts), and only ever to a draft.
   const isDraftNow = version?.status === "draft";
   const payload = useMemo(
-    () => (isDraftNow ? { questions: questions.map(({ sortOrder: _s, ...q }) => q) } : null),
+    () => (isDraftNow ? toPayload(questions) : null),
     [isDraftNow, questions],
   );
   const problem = useMemo(
-    () => (payload ? saveProblem(saveQuestionsSchema.safeParse(payload), (i) => `question ${i + 1}`) : null),
-    [payload],
+    () =>
+      payload
+        ? saveProblem(
+            saveQuestionsSchema.safeParse(payload),
+            (i) => `item ${i + 1} (${ITEM_KIND_LABELS[questions[i]?.kind ?? "question"].toLowerCase()})`,
+          )
+        : null,
+    [payload, questions],
   );
   const reloadRef = useRef(() => {});
   const autosave = useDraftAutosave({
@@ -108,8 +128,11 @@ export default function FormBuilderPage({ me }: { me: Me }) {
         if (pick) {
           const v = await api<FormVersion>(`/api/assessment-versions/${pick}`);
           setVersion(v);
-          setQuestions(v.questions);
-          autosave.reset(v, { questions: v.questions.map(({ sortOrder: _s, ...q }) => q) });
+          // A draft from before headings were items of their own names each
+          // question's section on the question. It opens with headings,
+          // which counts as a change, so autosave puts it on the draft.
+          setQuestions(v.status === "draft" ? withSectionHeadings(v.questions, (title) => blank("section", title)) : v.questions);
+          autosave.reset(v, toPayload(v.questions));
         }
       } catch (e) {
         setError(e instanceof ApiError ? e.message : "Could not load the form");
@@ -168,31 +191,30 @@ export default function FormBuilderPage({ me }: { me: Me }) {
   const isDraft = version.status === "draft";
   const hasDraft = form.versions.some((v) => v.status === "draft");
   const ordered = questions.map((q, i) => ({ ...q, sortOrder: i }));
-  const visible = visibleQuestionIds(ordered, previewAnswers);
+  const items = ordered.map(asItem);
+  const problems = isDraft ? publishProblems(ordered.map((q) => ({ ...q, prompt: q.prompt || "Untitled" }))) : [];
 
   const previewCard = (
-    <div className="nmbm-card nmbm-card--dense flex flex-col gap-5">
-      <p className="text-xs text-ds-muted">
-        Try answering — follow-up questions appear and disappear as they will for staff.
-        Nothing here is saved.
-      </p>
-      {ordered
-        .filter((q) => visible.has(q.stableId))
-        .map((q) => (
-          <QuestionField
-            key={q.stableId}
-            question={q}
-            value={previewAnswers[q.stableId]}
-            onChange={(v: AnswerValue | null) =>
-              setPreviewAnswers((a) => {
-                const next = { ...a };
-                if (v === null) delete next[q.stableId];
-                else next[q.stableId] = v;
-                return next;
-              })
-            }
-          />
-        ))}
+    <div className="flex flex-col gap-4">
+      <div className="nmbm-card nmbm-card--dense">
+        <p className="text-xs text-ds-muted">
+          Preview: try answering, and sections and questions appear and disappear as they will on the form. Nothing here is
+          saved.
+        </p>
+      </div>
+      <FormFields
+        questions={ordered.map((q) => ({ ...q, prompt: q.prompt || "Untitled" }))}
+        answers={previewAnswers}
+        onChange={(stableId: string, v: AnswerValue | null) =>
+          setPreviewAnswers((a) => {
+            const next = { ...a };
+            if (v === null) delete next[stableId];
+            else next[stableId] = v;
+            return next;
+          })
+        }
+        files={previewFiles}
+      />
     </div>
   );
 
@@ -226,6 +248,7 @@ export default function FormBuilderPage({ me }: { me: Me }) {
               onClick={() => {
                 setPreview((p) => !p);
                 setPreviewAnswers({});
+                previewFiles.reset();
               }}
               className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
             >
@@ -279,239 +302,62 @@ export default function FormBuilderPage({ me }: { me: Me }) {
           )}
 
           <ol className="mt-6 flex flex-col gap-3">
-            {ordered.map((q, i) => {
-              const rule = simpleRule(q);
-              const earlier = ordered
-                .slice(0, i)
-                .filter((x) => x.type === "yes_no" || CHOICE_TYPES.has(x.type));
-              return (
-                <li key={q.stableId} className="nmbm-card nmbm-card--dense">
-                  {!isDraft ? (
-                    <div>
-                      {q.section && (i === 0 || ordered[i - 1].section !== q.section) && (
-                        <p className="nmbm-label">
-                          {q.section}
-                        </p>
-                      )}
-                      <p className="text-sm font-medium text-ds-ink">
-                        {i + 1}. {q.prompt}
-                        {q.required && <span className="text-state-alert"> *</span>}
-                      </p>
-                      <p className="text-xs text-ds-muted">
-                        {QUESTION_TYPE_LABELS[q.type]}
-                        {optionsOf(q).length > 0 && `: ${q.type === "yes_no" ? "Yes / No" : choicesSummary(q)}`}
-                      </p>
-                      {rule && rule !== "complex" && (
-                        <p className="mt-1 text-xs text-ds-muted">{describeRule(rule, ordered)}</p>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-ds-muted">Question {i + 1}</span>
-                        <div className="flex gap-1 text-xs">
-                          <button
-                            disabled={i === 0}
-                            onClick={() => move(i, -1)}
-                            className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
-                            aria-label="Move up"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            disabled={i === ordered.length - 1}
-                            onClick={() => move(i, 1)}
-                            className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
-                            aria-label="Move down"
-                          >
-                            ↓
-                          </button>
-                          <button
-                            onClick={() => setQuestions((qs) => qs.filter((_, j) => j !== i))}
-                            className="nmbm-btn nmbm-btn--danger nmbm-btn--sm"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                      <label className="ds-field">
-                        Question
-                        <input
-                          value={q.prompt}
-                          onChange={(e) => update(i, { prompt: e.target.value })}
-                          className={inputClass}
-                        />
-                      </label>
-                      <div className="flex flex-col gap-3 sm:flex-row">
-                        <label className="ds-field">
-                          Answer
-                          <select
-                            value={q.type}
-                            onChange={(e) => {
-                              const type = e.target.value as QuestionType;
-                              update(i, { type, ...startingChoices(type, q) });
-                            }}
-                            className={inputClass}
-                          >
-                            {QUESTION_TYPE_ORDER.map((t) => (
-                              <option key={t} value={t}>
-                                {QUESTION_TYPE_LABELS[t]}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="ds-field flex-1">
-                          Section heading (optional)
-                          <input
-                            value={q.section ?? ""}
-                            onChange={(e) => update(i, { section: e.target.value || null })}
-                            className={inputClass}
-                          />
-                        </label>
-                      </div>
-                      <label className="ds-field">
-                        Help text (optional)
-                        <input
-                          value={q.helpText ?? ""}
-                          onChange={(e) => update(i, { helpText: e.target.value || null })}
-                          className={inputClass}
-                        />
-                      </label>
-
-                      <ChoiceEditor
-                        type={q.type}
-                        options={q.options}
-                        subquestions={q.subquestions}
-                        onChange={(patch) => update(i, patch)}
-                      />
-
-                      <label className="ds-check flex">
-                        <input
-                          type="checkbox"
-                          checked={q.required}
-                          onChange={(e) => update(i, { required: e.target.checked })}
-                        />
-                        {isGridType(q.type) ? "Required: every question in the grid answered (when shown)" : "Required (when shown)"}
-                      </label>
-
-                      {rule === "complex" ? (
-                        <p className="text-xs text-ds-muted">
-                          Has a rule with several conditions.{" "}
-                          <button onClick={() => update(i, { showIf: null })} className="ds-text-btn">
-                            Remove it
-                          </button>
-                        </p>
-                      ) : earlier.length > 0 || rule ? (
-                        <div className="flex flex-col gap-1.5 rounded bg-ds-subtle p-2 text-sm">
-                          <span className="text-xs text-ds-muted">
-                            {rule ? describeRule(rule, ordered) : "Always shown"}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs">Only show when</span>
-                            <select
-                              aria-label="Depends on"
-                              value={rule?.questionId ?? ""}
-                              onChange={(e) => {
-                                const target = earlier.find((x) => x.stableId === e.target.value);
-                                update(i, {
-                                  showIf: target
-                                    ? {
-                                        mode: "all",
-                                        conditions: [
-                                          { questionId: target.stableId, op: "eq", value: optionsOf(target)[0]?.value ?? "" },
-                                        ],
-                                      }
-                                    : null,
-                                });
-                              }}
-                              className={`${inputClass} max-w-[14rem]`}
-                            >
-                              <option value="">— always show —</option>
-                              {earlier.map((x) => (
-                                <option key={x.stableId} value={x.stableId}>
-                                  {x.prompt || "untitled question"}
-                                </option>
-                              ))}
-                            </select>
-                            {rule && (
-                              <>
-                                <select
-                                  aria-label="Condition"
-                                  value={rule.op === "ne" ? "ne" : "eq"}
-                                  onChange={(e) =>
-                                    update(i, {
-                                      showIf: {
-                                        mode: "all",
-                                        conditions: [{ ...rule, op: e.target.value as "eq" | "ne" }],
-                                      },
-                                    })
-                                  }
-                                  className={inputClass}
-                                >
-                                  <option value="eq">is</option>
-                                  <option value="ne">is not</option>
-                                </select>
-                                <select
-                                  aria-label="Answer"
-                                  value={String(rule.value ?? "")}
-                                  onChange={(e) =>
-                                    update(i, {
-                                      showIf: { mode: "all", conditions: [{ ...rule, value: e.target.value }] },
-                                    })
-                                  }
-                                  className={`${inputClass} max-w-[12rem]`}
-                                >
-                                  {optionsOf(ordered.find((x) => x.stableId === rule.questionId) ?? q).map((o) => (
-                                    <option key={o.value} value={o.value}>
-                                      {o.label || "(blank option)"}
-                                    </option>
-                                  ))}
-                                </select>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
+            {ordered.map((q, i) => (
+              <li key={q.stableId} className={`nmbm-card nmbm-card--dense ${q.kind === "section" ? "mt-3" : ""}`}>
+                {isDraft ? (
+                  <ItemEditor
+                    item={items[i]}
+                    index={i}
+                    count={ordered.length}
+                    targets={targetsBefore(items, i)}
+                    onChange={(patch) => update(i, fromPatch(patch))}
+                    onMove={(by) => move(i, by)}
+                    onRemove={() => setQuestions((qs) => qs.filter((_, j) => j !== i))}
+                  />
+                ) : (
+                  <>
+                    {/* A version from before headings were items of their own. */}
+                    {q.section && (i === 0 || ordered[i - 1].section !== q.section) && (
+                      <p className="nmbm-label mb-1">{q.section}</p>
+                    )}
+                    <ItemSummary item={items[i]} targets={targetsBefore(items, i)} />
+                  </>
+                )}
+              </li>
+            ))}
           </ol>
 
           {isDraft && (
-            <div className="sticky bottom-0 mt-4 flex flex-wrap items-center gap-2 border-t border-ds-border bg-ds-surface py-3">
-              <button
-                onClick={() => setQuestions((qs) => [...qs, blankQuestion(qs[qs.length - 1]?.section ?? null)])}
-                className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
-              >
-                Add a question
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      "Publish this version? New forms will use it from now on, and it can't be edited afterward.",
+            <div className="sticky bottom-0 mt-4 flex flex-col gap-2 border-t border-ds-border bg-ds-surface py-3">
+              <AddItemBar kinds={KINDS} onAdd={(kind) => setQuestions((qs) => [...qs, blank(kind)])} />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  disabled={busy || problems.length > 0}
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        "Publish this version? New forms will use it from now on, and it can't be edited afterward.",
+                      )
                     )
-                  )
-                    return;
-                  run(async () => {
-                    // Published as last saved, which is everything typed:
-                    // the server refuses if another tab has saved since.
-                    const revision = await autosave.flush();
-                    await api(`/api/assessment-versions/${version.id}/publish`, {
-                      method: "POST",
-                      body: JSON.stringify({ revision }),
-                    });
-                    await load(version.id);
-                  }, `Version ${version.versionNumber} published.`);
-                }}
-                className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
-              >
-                Publish
-              </button>
-              <AutosaveStatus autosave={autosave} />
+                      return;
+                    run(async () => {
+                      // Published as last saved, which is everything typed:
+                      // the server refuses if another tab has saved since.
+                      const revision = await autosave.flush();
+                      await api(`/api/assessment-versions/${version.id}/publish`, {
+                        method: "POST",
+                        body: JSON.stringify({ revision }),
+                      });
+                      await load(version.id);
+                    }, `Version ${version.versionNumber} published.`);
+                  }}
+                  className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
+                >
+                  Publish
+                </button>
+                <AutosaveStatus autosave={autosave} />
+              </div>
+              <PublishProblems problems={problems} />
             </div>
           )}
 

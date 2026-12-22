@@ -1,7 +1,11 @@
-import { YES_NO_OPTIONS, isGridAnswer, type AnswerValue, type GridAnswer, type QuestionOption } from "@nmbm/shared";
+import { YES_NO_OPTIONS, isGridAnswer, type AnswerValue, type GridAnswer, type QuestionOption, type QuestionType } from "@nmbm/shared";
 import type { FormQuestion } from "../lib/types.js";
 
 const inputClass = "nmbm-control";
+
+// A form's item that asks something, as against a heading, a document
+// or information.
+export type AnswerableQuestion = Omit<FormQuestion, "kind" | "type"> & { type: QuestionType };
 
 // One question as the person filling the form sees it. The same
 // component renders the staff page, the builder's preview, and — when
@@ -13,7 +17,7 @@ export function QuestionField({
   onChange,
   disabled,
 }: {
-  question: FormQuestion;
+  question: AnswerableQuestion;
   value: AnswerValue | undefined;
   onChange: (value: AnswerValue | null) => void;
   disabled?: boolean;
@@ -374,14 +378,3 @@ function GridField({
 
 // Kept as a re-export so pages import one module for questions.
 export { answerText } from "@nmbm/shared";
-
-// Consecutive questions under the same heading print together.
-export function bySection<Q extends { section: string | null }>(questions: Q[]) {
-  const groups: { section: string | null; questions: Q[] }[] = [];
-  for (const q of questions) {
-    const last = groups[groups.length - 1];
-    if (last && last.section === q.section) last.questions.push(q);
-    else groups.push({ section: q.section, questions: [q] });
-  }
-  return groups;
-}

@@ -112,14 +112,14 @@ export function fillIntake(
 
 // The same for an assessment form's questions.
 export function fillAssessment(
-  questions: { stableId: string; sortOrder: number; type: string; prompt: string; options: Choice[]; showIf?: unknown }[],
+  questions: { stableId: string; sortOrder: number; kind?: string; type: string | null; prompt: string; options: Choice[]; showIf?: unknown }[],
   person: { first: string; last: string },
   r: Rng,
 ) {
   const answers: Answers = {};
   for (const q of [...questions].sort((a, b) => a.sortOrder - b.sortOrder)) {
-    if (!visibleQuestionIds(questions, answers).has(q.stableId)) continue;
-    const value = answerFor({ ...q, title: q.prompt }, r, person);
+    if (!q.type || !visibleQuestionIds(questions, answers).has(q.stableId)) continue;
+    const value = answerFor({ ...q, type: q.type, title: q.prompt }, r, person);
     if (value !== undefined) answers[q.stableId] = value;
   }
   return answers;

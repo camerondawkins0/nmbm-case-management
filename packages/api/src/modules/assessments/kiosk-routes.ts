@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Db } from "@nmbm/db";
-import { kioskStartSchema, participantIntakeSubmitSchema, saveAnswersSchema } from "@nmbm/shared";
+import { formFileSchema, kioskStartSchema, participantIntakeSubmitSchema, saveAnswersSchema } from "@nmbm/shared";
 import type { StorageProvider } from "../../lib/storage.js";
 import { writeAudit } from "../../plugins/audit.js";
 import * as kiosk from "./kiosk.js";
@@ -55,6 +55,22 @@ export default async function kioskRoutes(fastify: FastifyInstance, opts: { db: 
     clear(reply);
     return result;
   });
+
+  // A file one of the form's document items asks for.
+  fastify.post("/api/kiosk/files", async (request, reply) => {
+    const input = formFileSchema.parse(request.body);
+    const result = await kiosk.requestFile(db, storage, access(request), input);
+    reply.code(201);
+    return result;
+  });
+
+  fastify.post<{ Params: { documentId: string } }>("/api/kiosk/files/:documentId/confirm", async (request) =>
+    kiosk.confirmFile(db, storage, access(request), request.params.documentId),
+  );
+
+  fastify.post<{ Params: { documentId: string } }>("/api/kiosk/files/:documentId/remove", async (request) =>
+    kiosk.removeFile(db, access(request), request.params.documentId),
+  );
 
   // An intake on the kiosk: submitting files it and hands back upload
   // links, keeping the cookie; finishing checks the files in and ends it.

@@ -16,6 +16,7 @@ export default async function documentRoutes(fastify: FastifyInstance, opts: { d
   async function assertVisible(userId: string, participantId: string, what = "Participant") {
     const caller = await resolveScope(db, userId);
     if (!(await canSeeParticipant(db, caller, participantId))) throw notFound(`${what} not found`);
+    return caller;
   }
 
   // Uploading or voiding is a write: only on a record that's the
@@ -23,14 +24,15 @@ export default async function documentRoutes(fastify: FastifyInstance, opts: { d
   async function assertWritable(userId: string, participantId: string, what = "Participant") {
     const caller = await resolveScope(db, userId);
     if (!(await canWriteParticipant(db, caller, participantId))) throw notFound(`${what} not found`);
+    return caller;
   }
 
   fastify.get<{ Params: { id: string } }>(
     "/api/participants/:id/documents",
     { preHandler: authorizeAny([...CAN_READ_PARTICIPANTS, "participants.read.closed"]) },
     async (request) => {
-      await assertVisible(request.currentUser!.id, request.params.id);
-      return service.listForParticipant(db, request.params.id);
+      const caller = await assertVisible(request.currentUser!.id, request.params.id);
+      return service.listForParticipant(db, request.params.id, caller);
     },
   );
 
@@ -60,7 +62,8 @@ export default async function documentRoutes(fastify: FastifyInstance, opts: { d
     { preHandler: authorizeAny([...CAN_READ_PARTICIPANTS, "participants.read.closed"]) },
     async (request) => {
       const doc = await service.findDocument(db, request.params.id);
-      await assertVisible(request.currentUser!.id, doc.participantId, "Document");
+      const caller = await assertVisible(request.currentUser!.id, doc.participantId, "Document");
+      await service.assertClinicalAllowed(db, doc, caller);
       return service.downloadUrl(db, storage, request.params.id, request.currentUser!.id);
     },
   );
@@ -71,7 +74,8 @@ export default async function documentRoutes(fastify: FastifyInstance, opts: { d
     async (request) => {
       const { reason } = documentVoidSchema.parse(request.body);
       const doc = await service.findDocument(db, request.params.id);
-      await assertWritable(request.currentUser!.id, doc.participantId, "Document");
+      const caller = await assertWritable(request.currentUser!.id, doc.participantId, "Document");
+      await service.assertClinicalAllowed(db, doc, caller);
       return service.voidDocument(db, request.params.id, reason, request.currentUser!.id);
     },
   );

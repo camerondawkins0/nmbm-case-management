@@ -1,15 +1,19 @@
 import type { Db } from "@nmbm/db";
-import { documents, consents, users } from "@nmbm/db";
+import { assessmentForms, assessmentFormVersions, assessments, documents, consents, users } from "@nmbm/db";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { DOCUMENT_MAX_BYTES, type DocumentUpload } from "@nmbm/shared";
-import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
+import { conflict, forbidden, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { opaqueKey, type StorageProvider } from "../../lib/storage.js";
 
 // What a record shows: uploaded and voided files, never pending ones —
 // a pending row is an upload link that may never have been used.
-export async function listForParticipant(db: Db, participantId: string) {
-  return db
+//
+// `restricted`: a file uploaded on a clinical form, for somebody who
+// isn't clinical staff. As with the form's answers they see that there
+// is one, and when, but not what it's called or what it was asked for.
+export async function listForParticipant(db: Db, participantId: string, caller: { clinical: boolean }) {
+  const rows = await db
     .select({
       id: documents.id,
       description: documents.description,
@@ -23,14 +27,43 @@ export async function listForParticipant(db: Db, participantId: string) {
       uploadedByName: users.displayName,
       voidedAt: documents.voidedAt,
       voidReason: documents.voidReason,
+      formName: assessmentForms.name,
+      clinical: assessmentForms.clinical,
     })
     .from(documents)
+    .leftJoin(assessments, eq(assessments.id, documents.assessmentId))
+    .leftJoin(assessmentFormVersions, eq(assessmentFormVersions.id, assessments.versionId))
+    .leftJoin(assessmentForms, eq(assessmentForms.id, assessmentFormVersions.formId))
     // No one to name for a file the participant uploaded on their own
     // intake (kiosk or link); the page says "the participant".
     .leftJoin(users, eq(users.id, documents.uploadedById))
     .leftJoin(consents, eq(consents.id, documents.consentId))
     .where(and(eq(documents.participantId, participantId), ne(documents.status, "pending")))
     .orderBy(desc(documents.uploadedAt));
+  return rows.map(({ clinical, ...d }) => {
+    const restricted = Boolean(clinical) && !caller.clinical;
+    if (!restricted) return { ...d, restricted };
+    return { ...d, description: "File on a clinical form", originalFilename: null, voidReason: null, restricted };
+  });
+}
+
+// Opening or voiding one takes what opening the form's answers does.
+// Read at request time, so marking a form covers the files already on it.
+export async function assertClinicalAllowed(db: Db, doc: { assessmentId: string | null }, caller: { clinical: boolean }) {
+  if (!doc.assessmentId || caller.clinical) return;
+  if (await fromClinicalForm(db, doc.assessmentId)) {
+    throw forbidden("This file is on a clinical form: only clinical staff can open or work on it");
+  }
+}
+
+export async function fromClinicalForm(db: Db, assessmentId: string) {
+  const [form] = await db
+    .select({ clinical: assessmentForms.clinical })
+    .from(assessments)
+    .innerJoin(assessmentFormVersions, eq(assessmentFormVersions.id, assessments.versionId))
+    .innerJoin(assessmentForms, eq(assessmentForms.id, assessmentFormVersions.formId))
+    .where(eq(assessments.id, assessmentId));
+  return Boolean(form?.clinical);
 }
 
 export async function findDocument(db: Db, id: string) {
@@ -80,6 +113,9 @@ export async function requestUpload(
 export async function confirmUpload(db: Db, storage: StorageProvider, id: string, actorId: string) {
   const doc = await findDocument(db, id);
   if (doc.status !== "pending") throw conflict("This upload has already been confirmed");
+  // A form's file is checked in through the form, which is still open
+  // and has room for it or not (assessments/files.ts).
+  if (doc.assessmentId) throw conflict("This file belongs to a form. Add it from there.");
   if (doc.uploadedById !== actorId) throw conflict("Only the person who started an upload can confirm it");
 
   const stored = await storage.stat(doc.storageKey);
