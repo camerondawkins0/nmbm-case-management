@@ -59,7 +59,7 @@ the source and fails on any route that has neither — see testing.md.
 | `incoming-referrals` | `GET /api/incoming-referrals?view=open\|outcome_owed\|all`, `GET /api/incoming-referrals/counts`, `POST /api/incoming-referrals`, `GET /api/incoming-referrals/:id`, `POST /api/incoming-referrals/:id/notes`, `POST /api/incoming-referrals/:id/close`, `POST /api/incoming-referrals/:id/link` (to an already-active record), `POST /api/incoming-referrals/:id/outcome-reported`. Admitting from one goes through intake or readmission with `incomingReferralId` |
 | `partner-links` | Links partner agencies use to send referrals in, signed out (`partner_links.manage`): `GET /api/partner-links`, `POST /api/partner-links` (returns the secret once), `POST /api/partner-links/:id/replace`, `POST /api/partner-links/:id/revoke`. And, public by design in `public-routes.ts`, `GET /api/partner-referrals/:token` (the partner's name and the `partner_referral_needs` list only) and `POST /api/partner-referrals/:token` (a receipt and reference only; capped per link per hour in the database and per address in memory; a honeypot field; refusals name fields, never values). What arrives is an ordinary row in `incoming_referrals` with `partner_link_id` and no `recorded_by_id` |
 | `record-export` | `POST /api/participants/:id/record-export` — the whole record, with a purpose; audited |
-| `documents` | `GET /api/participants/:id/documents`, `POST /api/participants/:id/documents` (returns a signed upload link), `POST /api/documents/:id/confirm`, `GET /api/documents/:id/download-url`, `POST /api/documents/:id/void` |
+| `documents` | `GET /api/participants/:id/documents`, `POST /api/participants/:id/documents` (returns a signed upload link), `POST /api/documents/:id/confirm`, `GET /api/documents/:id/file` (the file itself, for the viewer), `POST /api/documents/:id/void` |
 | `client-assistance` | Appointments, transportation and financial assistance, a log each. Read by anyone who can see the client: `GET /api/participants/:id/appointments`, `…/rides` (with `spent`, rides that are over only), `…/financial-assistance` (with its totals, and what the Housing tab's paid deposits come to). Write, each with its own permission (`appointments.write`, `transportation.write`, `financial_assistance.write`) and the caseload rule: `POST` on the same three paths, `PATCH /api/appointments/:id`, `/api/rides/:id`, `/api/financial-assistance/:id`; `POST /api/appointments/:id/outcome`, `POST /api/rides/:id/outcome` (with the final price); `POST …/:id/void` on all three |
 | `follow-ups` | `GET /api/follow-ups` (QA's queue), `POST /api/follow-ups` (record a call), `GET /api/follow-ups/re-enrollment-requests` |
 | `dashboard` | `GET /api/dashboard` |
@@ -74,7 +74,7 @@ the source and fails on any route that has neither — see testing.md.
 | `feedback` | `POST /api/feedback`, `GET /api/feedback/mine`, `GET /api/feedback`, `PATCH /api/feedback/:id/status`. Who is emailed each report (`emails.ts`, `admin.settings.manage`): `GET /api/admin/feedback-recipients`, `POST /api/admin/feedback-recipients`, `…/:id/remove`, `…/test` |
 | `notifications` | `GET /api/notifications` (the caller's own; polled, so it's a `background` route that doesn't keep the session alive), `POST /api/notifications/read` (`{ ids? }`, all without). Both PUBLIC_BY_DESIGN: any signed-in person, only their own |
 | `plugins/auth.ts` | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout`, and in non-production with `ALLOW_DEV_LOGIN` only: `GET /auth/dev-login`, `GET /auth/dev-login/accounts` |
-| `lib/storage.ts` | `PUT /api/local-storage/*`, `GET /api/local-storage/*` — registered only when there's no `DOCUMENTS_BUCKET` (development and tests); a signed query string is the gate |
+| `lib/storage.ts` | `PUT /api/local-storage/*` — registered only when there's no `DOCUMENTS_BUCKET` (development and tests); a signed query string is the gate |
 
 Consents and referrals have no list endpoint of their own. Both are read
 through `GET /api/participants/:id`, because neither is ever looked at
@@ -196,7 +196,11 @@ money string is formatted for display. `appointments-section.tsx`,
 `transportation-section.tsx` and `financial-assistance-section.tsx` are
 a tab each, built from `record-log.tsx` (the panel, row forms, void form
 and day-and-time the three share); a receipt goes through
-`lib/documents.ts`, the upload and open the Documents section uses too.
+`lib/documents.ts`, the upload the Documents section uses too.
+`document-viewer.tsx` opens a document in a dialog, from Documents, a
+receipt or a form's files: PDFs through `lib/pdf.ts` (PDF.js, loaded only
+then; its fonts and decoders are put in the build by `vite.config.ts`),
+photos as they are.
 `client-details.tsx` is the details boxes, shared by intake and the
 record's Details section. `question-field.tsx` renders one question, the same way for the
 staff page, the builder's preview and the participant's link.

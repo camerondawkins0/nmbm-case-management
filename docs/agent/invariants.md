@@ -671,7 +671,12 @@ Rules that hold throughout:
   nothing about whose paperwork it is.
 - **Only scans and photos.** PDF, JPEG, PNG, HEIC, WebP. Not office
   files, which carry macros, and not HTML or SVG, which a browser runs.
-- **Opening is audited.** Every download link issued writes
+- **A file is read through the app, never by a storage link.**
+  `GET /api/documents/:id/file` checks access and sends the bytes, and
+  `document-viewer.tsx` shows them. A signed link to read would open at an
+  address naming the bucket, the project and the service account, sit in
+  the browser's history, and work for anyone it was sent to.
+- **Opening is audited.** Every file sent writes
   `document.viewed`, not only uploads and voids — looking at someone's
   ID is the access event that matters.
 - **Voided is kept but not openable.** Void usually means "filed against

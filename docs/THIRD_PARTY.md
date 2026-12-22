@@ -16,10 +16,12 @@ none costs anything. The fonts are under the SIL Open Font License, which
 allows using and bundling them freely. No paid software license is
 needed to run the app.
 
-Of the 491 packages installed to build and test it, 211 ship with the
-app: 171 MIT, 15 ISC, 11 Apache-2.0, 5 BSD, 4 BlueOak-1.0.0 and 1
+Of the 500 packages in the lockfile, 220 are listed as production
+dependencies: 183 MIT, 15 ISC, 12 Apache-2.0, 5 BSD, 4 BlueOak-1.0.0 and 1
 Unlicense, plus the app's own four packages. The other 280 are build and
-test tools that never reach production.
+test tools that never reach production. Twelve of the MIT ones are an
+optional part of PDF.js for servers (`@napi-rs/canvas`), which the app
+doesn't use and the production image doesn't install.
 
 ## Libraries the code uses directly
 
@@ -32,12 +34,13 @@ Runtime (shipped with the app):
 | @fastify/session | 10.9.0 | MIT | Sessions |
 | @fastify/static | 7.0.4 | MIT | Serves the web app's files |
 | google-auth-library | 9.15.1 | Apache-2.0 | Checks Google's sign-in answer |
-| @google-cloud/storage | 7.22.0 | Apache-2.0 | Signed links for document uploads and downloads |
+| @google-cloud/storage | 7.22.0 | Apache-2.0 | Signed links for document uploads; reading documents |
 | drizzle-orm | 0.33.0 | Apache-2.0 | Database queries |
 | postgres | 3.4.9 | Unlicense | The Postgres driver |
 | zod | 3.25.76 | MIT | Checks every request's input |
 | react, react-dom | 18.3.1 | MIT | The web app |
 | react-router-dom | 6.30.6 | MIT | Pages and links in the web app |
+| pdfjs-dist | 6.5.438 | Apache-2.0 | Shows PDFs inside the app |
 
 Build and test only:
 
@@ -50,6 +53,12 @@ Build and test only:
 | drizzle-kit | 0.24.2 | MIT |
 | tsx | 4.23.13 | MIT |
 | @types/node, @types/react, @types/react-dom | | MIT |
+
+PDF.js comes with files under their own licenses, and the ones the app
+ships are permissive too: the Foxit fonts and the JBIG2 decoder (BSD, from
+PDFium), the OpenJPEG decoder (BSD) and Adobe's character maps (BSD). It
+also comes with Liberation Sans, which is GPL; the build leaves that out
+(`packages/web/vite.config.ts`).
 
 Known security advisories against some of these are listed in
 `docs/KNOWN_ISSUES.md`.

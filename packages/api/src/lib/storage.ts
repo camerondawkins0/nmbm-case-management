@@ -7,8 +7,10 @@ import type { FastifyInstance } from "fastify";
 // Where uploaded documents live. Rules, whichever provider is active —
 // ported from the WSL system:
 //  - a private bucket, never public
-//  - signed URLs that expire in 15 minutes, so a link pasted somewhere
-//    stops working
+//  - uploads go straight to it on a signed URL that expires in 15 minutes
+//  - reading goes through the app (GET /api/documents/:id/file). A signed
+//    link to read would open at an address naming the bucket, the project
+//    and the service account, and would work for anyone it was sent to
 //  - opaque keys (documents/<uuid>): no participant name or id in a
 //    bucket listing or a log line
 //  - bytes never in the database
@@ -24,7 +26,10 @@ export interface StorageProvider {
   // content type are part of the signature, so the browser can't send
   // something other than what the server agreed to.
   createUploadUrl(key: string, contentType: string, maxBytes: number): Promise<UploadInstructions>;
-  createDownloadUrl(key: string, filename: string, contentType: string): Promise<string>;
+  // The whole file: DOCUMENT_MAX_BYTES keeps it small enough to hold, and
+  // having all of it before answering means a failed read is an error the
+  // person is told about, not half a page. Null when there's nothing there.
+  read(key: string): Promise<Buffer | null>;
   // Null when nothing has been uploaded under the key — how the server
   // confirms an upload really happened before it shows up on a record.
   stat(key: string): Promise<{ size: number; contentType: string | null } | null>;
@@ -36,7 +41,7 @@ export function opaqueKey(): string {
 
 // Quoted for a Content-Disposition header: the filename is what a person
 // called their file, so it's escaped rather than trusted.
-function disposition(filename: string) {
+export function disposition(filename: string) {
   const ascii = filename.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
   return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
@@ -66,15 +71,14 @@ export class GcsStorageProvider implements StorageProvider {
     return { url, method: "PUT" as const, headers: { "content-type": contentType, "x-goog-content-length-range": range } };
   }
 
-  async createDownloadUrl(key: string, filename: string, contentType: string) {
-    const [url] = await (await this.file(key)).getSignedUrl({
-      version: "v4",
-      action: "read",
-      expires: Date.now() + SIGNED_URL_MINUTES * 60_000,
-      responseDisposition: disposition(filename),
-      responseType: contentType,
-    });
-    return url;
+  async read(key: string) {
+    try {
+      const [bytes] = await (await this.file(key)).download();
+      return bytes;
+    } catch (e) {
+      if ((e as { code?: unknown }).code === 404) return null;
+      throw e;
+    }
   }
 
   async stat(key: string) {
@@ -87,7 +91,7 @@ export class GcsStorageProvider implements StorageProvider {
 }
 
 // Development and tests. Same shape as production — the browser still
-// gets a time-limited signed URL — but the signature is an HMAC checked
+// uploads to a time-limited signed URL — but the signature is an HMAC checked
 // by /api/local-storage, and bytes land on local disk. Never used in
 // production (buildServer refuses to start without a bucket there).
 export class LocalStorageProvider implements StorageProvider {
@@ -121,11 +125,15 @@ export class LocalStorageProvider implements StorageProvider {
     return { url: `/api/local-storage/${key}?${query}`, method: "PUT" as const, headers: { "content-type": contentType } };
   }
 
-  async createDownloadUrl(key: string, filename: string, contentType: string) {
-    const expires = Date.now() + SIGNED_URL_MINUTES * 60_000;
-    const sig = this.sign(["read", key, String(expires), filename, contentType]);
-    const query = new URLSearchParams({ expires: String(expires), name: filename, type: contentType, sig });
-    return `/api/local-storage/${key}?${query}`;
+  async read(key: string) {
+    const file = this.filePath(key);
+    if (!file) return null;
+    try {
+      return await fs.promises.readFile(file);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw e;
+    }
   }
 
   async stat(key: string) {
@@ -153,8 +161,8 @@ export function createStorageProvider(): StorageProvider {
   return new LocalStorageProvider(dir, process.env.SESSION_SECRET || "dev-only-change-me-32-characters+");
 }
 
-// The routes the local provider signs URLs for. Encapsulated, so the
-// catch-all body parser applies to these two routes only — registered on
+// The route the local provider signs upload URLs for. Encapsulated, so the
+// catch-all body parser applies to this route only — registered on
 // the root it would let every API route accept any body, including the
 // cross-site form posts the rest of the API refuses.
 export async function registerLocalStorageRoutes(fastify: FastifyInstance, provider: LocalStorageProvider) {
@@ -184,27 +192,6 @@ export async function registerLocalStorageRoutes(fastify: FastifyInstance, provi
         await fs.promises.writeFile(file, body);
         await fs.promises.writeFile(`${file}.type`, contentType);
         return { ok: true };
-      },
-    );
-
-    scope.get<{ Params: { "*": string }; Querystring: { expires?: string; name?: string; type?: string; sig?: string } }>(
-      "/api/local-storage/*",
-      async (request, reply) => {
-        const key = request.params["*"];
-        const file = provider.filePath(key);
-        const { name = "", type = "" } = request.query;
-        const signed = provider.verify(
-          ["read", key, String(request.query.expires), name, type],
-          request.query.sig ?? "",
-          Number(request.query.expires),
-        );
-        if (!file || !signed) return reply.code(403).send({ error: "bad_signature", message: "Invalid or expired link" });
-        if (!fs.existsSync(file)) return reply.code(404).send({ error: "not_found", message: "No such file" });
-        return reply
-          .header("content-type", type)
-          .header("content-disposition", disposition(name))
-          .header("cache-control", "private, no-store")
-          .send(fs.createReadStream(file));
       },
     );
   });

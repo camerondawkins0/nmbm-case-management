@@ -54,6 +54,8 @@ export async function registerWebApp(fastify: FastifyInstance, dir = process.env
 // script or style, and nothing loads from another origin. The one
 // exception is uploads: the browser sends a document straight to Cloud
 // Storage with a signed URL, so that origin is allowed to be connected to.
+// Images may be blob: because the viewer holds a photo it has already
+// fetched from the app; nothing else can put a blob there.
 export function registerSecurityHeaders(fastify: FastifyInstance, { https }: { https: boolean }) {
   fastify.addHook("onSend", async (request, reply) => {
     reply.header("x-content-type-options", "nosniff");
@@ -61,7 +63,7 @@ export function registerSecurityHeaders(fastify: FastifyInstance, { https }: { h
     reply.header("referrer-policy", "same-origin");
     reply.header(
       "content-security-policy",
-      "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; " +
+      "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; " +
         "connect-src 'self' https://storage.googleapis.com; " +
         "font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     );
