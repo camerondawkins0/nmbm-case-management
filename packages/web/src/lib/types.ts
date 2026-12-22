@@ -1,4 +1,11 @@
 import type {
+  AppointmentKind,
+  AppointmentOutcome,
+  ArrangementState,
+  FinancialAssistanceKind,
+  PaymentMethod,
+  RideKind,
+  RideOutcome,
   ClientTagState,
   ClinicalNoteContent,
   ClinicalNoteForm,
@@ -612,6 +619,9 @@ export type RecordExport = {
     details: Record<keyof ParticipantDetails, string | null>;
   };
   housing: HousingRecord;
+  appointments: AppointmentRow[];
+  transportation: RidesRecord;
+  financialAssistance: AssistanceRecord;
   episodes: {
     id: string;
     status: string;
@@ -1005,6 +1015,50 @@ export type HousingOverview = {
   movedIn: (Who & { id: string; moveInDate: string })[];
   warningDays: number;
 };
+
+// Appointments, transportation and financial assistance.
+type Recorded = Voidable & { id: string; recordedByName: string | null; createdAt: string };
+export type AppointmentRow = Recorded & {
+  kind: AppointmentKind;
+  appointmentDate: string;
+  startTime: string | null;
+  withWhom: string;
+  location: string | null;
+  note: string | null;
+  outcome: AppointmentOutcome | null;
+  state: ArrangementState<AppointmentOutcome> | "void";
+  outcomeByName: string | null;
+};
+export type RideRow = Recorded & {
+  kind: RideKind;
+  rideDate: string;
+  pickupTime: string | null;
+  fromAddress: string;
+  toAddress: string;
+  roundTrip: boolean;
+  price: string | null;
+  driverOrConfirmation: string | null;
+  appointmentId: string | null;
+  appointment: { kind: AppointmentKind; withWhom: string } | null;
+  note: string | null;
+  outcome: RideOutcome | null;
+  state: ArrangementState<RideOutcome> | "void";
+  outcomeByName: string | null;
+};
+export type RidesRecord = { rides: RideRow[]; spent: string };
+export type AssistanceRow = Recorded & {
+  kind: FinancialAssistanceKind;
+  givenDate: string;
+  amount: string;
+  paidTo: string;
+  method: PaymentMethod;
+  reference: string | null;
+  fundingSource: string | null;
+  note: string | null;
+  documentId: string | null;
+  receipt: { id: string; description: string; voided: boolean } | null;
+};
+export type AssistanceRecord = { entries: AssistanceRow[]; total: string; totalThisStay: string; housingDepositsPaid: string };
 
 // The intake form (modules/intake-forms in the API).
 export type IntakeItem = {

@@ -82,7 +82,7 @@ export function ConsentsSection({
       <ul className="mt-3 flex flex-col gap-2">
         {record.consents.map((consent) => (
           <li key={consent.id} className="ds-row">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="ds-cols">
               <span className="font-medium text-ds-ink">{consent.formName}</span>
               <Pill
                 tone={
@@ -162,7 +162,7 @@ export function ConsentsSection({
                 </select>
               </label>
             )}
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               Signed
               <input
                 type="date"

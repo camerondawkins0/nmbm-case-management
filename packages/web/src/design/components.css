@@ -140,7 +140,7 @@ textarea.nmbm-control { min-height: 0; }
 
 /* A label wrapping its control: the label style above, the control below. */
 .ds-field { display: flex; flex-direction: column; gap: var(--space-1); font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
-.ds-field > span, .ds-field > p { text-transform: none; letter-spacing: normal; font-weight: 400; }
+.ds-field > span:not(.ds-field__label), .ds-field > p { text-transform: none; letter-spacing: normal; font-weight: 400; }
 /* A checkbox or radio with its words beside it: control type, not a label. */
 .ds-check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; color: var(--ink); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--action); width: 16px; height: 16px; }
@@ -259,6 +259,51 @@ textarea.nmbm-control { resize: vertical; min-height: 80px; }
 .ds-account-menu__panel[hidden] { display: none; }
 .ds-account-menu__who { display: flex; flex-direction: column; }
 
+/* Notifications: a bell in the rail's foot (and the phone's top bar), one
+   panel beside the rail, and a pop-up in the corner for what just came in.
+   The panel is fixed so it stays put beside a long page. */
+.ds-bell__icon { position: relative; display: inline-grid; flex-shrink: 0; }
+.ds-bell__dot { position: absolute; top: -1px; right: 0; width: 9px; height: 9px; border-radius: var(--radius-full); background: var(--gold); border: 1.5px solid var(--surface); }
+.ds-bell__count { margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: var(--radius-full); background: var(--nav-active-bg); color: var(--nav-active-text); font: 600 12px/20px var(--font-sans); text-align: center; }
+.ds-bell[aria-expanded="true"] { background: var(--surface-subtle); color: var(--ink); }
+.ds-app.is-collapsed .ds-side .ds-bell__count { display: none; }
+/* The count says it already where there is room for one. */
+.ds-app:not(.is-collapsed) .ds-side .ds-bell__dot { display: none; }
+[data-theme="high-contrast"] .ds-bell__dot { background: var(--ink); }
+.ds-topbar .ds-bell { margin-left: auto; }
+
+.ds-notices { position: fixed; left: calc(var(--side-w) + var(--space-3)); bottom: var(--space-3); z-index: 50; display: flex; flex-direction: column; width: 380px; max-height: min(560px, calc(100dvh - 2 * var(--space-3))); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-lg); }
+.ds-notices[hidden] { display: none; }
+.ds-notices:focus { outline: none; }
+.ds-notices__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 48px; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); }
+.ds-notices__empty { padding: var(--space-4); font-size: 14px; line-height: 20px; color: var(--ink-secondary); }
+.ds-notices__list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ds-notices__list li + li { border-top: 1px solid var(--border); }
+.ds-notice { position: relative; display: grid; gap: 2px; padding: var(--space-3) var(--space-4) var(--space-3) 28px; color: var(--ink-secondary); text-decoration: none; }
+.ds-notice:hover { background: var(--surface-subtle); }
+.ds-notice:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; border-radius: var(--radius-md); }
+.ds-notice.is-unread::before { content: ""; position: absolute; left: 12px; top: 18px; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--gold); }
+[data-theme="high-contrast"] .ds-notice.is-unread::before { background: var(--ink); }
+.ds-notice__title { font-size: 14px; line-height: 20px; color: var(--ink); overflow-wrap: anywhere; }
+.ds-notice.is-unread .ds-notice__title, .ds-popup .ds-notice__title { font-weight: 600; }
+.ds-notice__detail { font-size: 14px; line-height: 20px; color: var(--ink-secondary); overflow-wrap: anywhere; }
+.ds-notice__when { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+
+.ds-popup-region { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 70; width: min(360px, calc(100vw - 2 * var(--space-4))); }
+.ds-popup { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-left: 3px solid var(--gold); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-lg); animation: ds-pop var(--motion-2) var(--ease-pop) backwards; }
+.ds-popup > .ds-side__icon { margin-top: 2px; }
+.ds-popup__body { flex: 1; min-width: 0; }
+.ds-popup__link { display: grid; gap: 2px; width: 100%; padding: 0; border: 0; background: none; border-radius: var(--radius-md); color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.ds-popup__link:hover .ds-notice__title { text-decoration: underline; }
+.ds-popup__link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ds-popup .ds-side__button { width: 28px; height: 28px; flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) { .ds-popup { animation: none; } }
+@media (max-width: 767px) {
+  .ds-notices { left: var(--space-3); right: var(--space-3); top: 64px; bottom: auto; width: auto; max-height: calc(100dvh - 76px); }
+  .ds-app.is-collapsed .ds-side .ds-bell__count { display: block; }
+  .ds-app.is-collapsed .ds-side .ds-bell__dot { display: none; }
+}
+
 .ds-skip { position: absolute; left: var(--space-3); top: -100px; z-index: 100; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--nav-active-bg); color: var(--nav-active-text); font-weight: 600; }
 .ds-skip:focus { top: var(--space-3); }
 
@@ -290,7 +335,7 @@ textarea.nmbm-control { resize: vertical; min-height: 80px; }
 .ds-queue-row:hover { background: var(--surface-subtle); }
 .ds-queue-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; border-radius: var(--radius-lg); }
 [data-theme="high-contrast"] .ds-queue-row:hover .font-semibold { text-decoration: underline; }
-.ds-queue-row__count { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.ds-queue-row__count { display: flex; flex: 0 0 6.5rem; flex-direction: column; }
 .ds-queue-row__go { width: 16px; height: 16px; flex-shrink: 0; color: var(--ink-muted); }
 
 /* A value that is shown but locked until its Edit button is pressed: the
@@ -331,7 +376,7 @@ textarea.nmbm-control { resize: vertical; min-height: 80px; }
 .ds-record .ds-tabs[data-more="end"] { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 .ds-record .ds-tabs[data-more="start"] { mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
 .ds-record .ds-tabs[data-more="both"] { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
-.ds-record .ds-tab { flex-shrink: 0; min-height: 40px; padding: 10px var(--space-4); border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; font-size: 14px; white-space: nowrap; }
+.ds-record .ds-tab { flex-shrink: 0; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; white-space: nowrap; }
 .ds-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
 [data-theme="high-contrast"] .ds-tab[aria-selected="true"] { border-bottom-width: 3px; }
 .ds-tabpanel { padding-top: var(--space-6); }
@@ -426,7 +471,6 @@ html, body, .ds-app { background: var(--app-canvas); }
 /* Page and section headings: one size step more between them, so a page
    reads title, then groups, then rows. */
 .ds-display { font-size: 32px; line-height: 38px; letter-spacing: -0.015em; }
-.ds-app__main h2.ds-section-heading { font-size: 16px; line-height: 22px; }
 /* How many are in a group, as a small count beside its heading. */
 .ds-count { display: inline-grid; place-items: center; min-width: 22px; height: 20px; margin-left: var(--space-2); padding: 0 6px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--ink) 8%, var(--surface-raised)); color: var(--ink-secondary); font: 600 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; vertical-align: 2px; }
 .ds-count--alert { background: var(--state-alert-bg); color: var(--state-alert); }
@@ -452,7 +496,7 @@ html, body, .ds-app { background: var(--app-canvas); }
 /* A table on a raised panel: header band, row hover, the first column
    flush with the panel's padding. */
 .ds-panel { border: 1px solid var(--app-line); border-radius: var(--radius-lg); overflow: hidden; }
-.ds-panel__scroll { overflow-x: auto; }
+.ds-panel__scroll { position: relative; overflow-x: auto; }
 .ds-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
 .ds-table th { padding: 10px var(--space-4); text-align: left; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); background: color-mix(in srgb, var(--surface-subtle) 60%, var(--surface-raised)); border-bottom: 1px solid var(--app-line); white-space: nowrap; }
 .ds-table td { padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); vertical-align: middle; }
@@ -460,16 +504,6 @@ html, body, .ds-app { background: var(--app-canvas); }
 .ds-table tbody tr { transition: background-color .12s; }
 .ds-table tbody tr:hover { background: color-mix(in srgb, var(--gold) 6%, var(--surface-raised)); }
 .ds-panel__empty { padding: var(--space-8) var(--space-4); text-align: center; font-size: 14px; color: var(--ink-muted); }
-/* A table that becomes one card per row on a phone, rather than a table
-   that has to be swiped sideways to reach its last columns. */
-@media (max-width: 640px) {
-  .ds-table--stack thead { display: none; }
-  .ds-table--stack tr { display: block; padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); }
-  .ds-table--stack tbody tr:last-child { border-bottom: 0; }
-  .ds-table--stack td { display: block; padding: 0; border: 0; }
-  .ds-table--stack td + td { margin-top: 4px; }
-}
-
 /* Side navigation: the active page keeps the system's black and gold,
    lifted a little so it reads as a control and not a stripe. */
 .ds-side__link { transition: background-color .12s, color .12s; }
@@ -533,8 +567,7 @@ a.nmbm-card:hover, .nmbm-card.is-link:hover { transform: translateY(-2px); box-s
 .ds-today-card__head { padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: 1px solid var(--app-line); }
 .ds-today-card__list { flex: 1; }
 .ds-today-card__list > * + * { border-top: 1px solid var(--app-line); }
-.ds-today-card__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 12px var(--space-4); font-size: 14px; line-height: 20px; transition: background-color .12s; }
-.ds-today-card__row--stacked { display: block; }
+.ds-today-card__row { padding: 12px var(--space-4); font-size: 14px; line-height: 20px; transition: background-color .12s; }
 .ds-today-card__row:has(a):hover { background: color-mix(in srgb, var(--gold) 6%, var(--surface-raised)); }
 /* An empty card keeps its place in the grid and says so quietly. */
 .ds-today-card__empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-8) var(--space-4); text-align: center; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
@@ -632,7 +665,6 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 /* ---- Refresh: page headers, loading, and quieter chrome ----
    Every page opens the same way: the serif title, then one line on what
    the page is for in the secondary ink at reading size, then the work. */
-.ds-app__main .ds-display + p.text-ds-muted { max-width: 72ch; margin-top: var(--space-2); font-size: 15px; line-height: 22px; color: var(--ink-secondary); }
 .ds-app__main .ds-display { text-wrap: balance; }
 .ds-app__main h2.ds-section-heading { letter-spacing: -0.005em; }
 
@@ -657,7 +689,6 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 
 /* Tabs breathe a little more and sit on a hairline. */
 .ds-tabs { gap: var(--space-1); }
-.ds-tab { padding-top: 8px; padding-bottom: 8px; }
 
 /* Cards: titles a touch firmer, rows inside them softer-cornered. */
 .nmbm-card { border-radius: var(--radius-lg); }
@@ -717,13 +748,12 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 .ds-contact-row { display: block; padding: var(--space-3) var(--space-4); color: inherit; text-decoration: none; font-size: 0.875rem; }
 .ds-contact-row:hover { background: var(--surface-subtle); }
 .ds-contact-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; border-radius: var(--radius-lg); }
-.ds-contact-row__top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
-.ds-contact-row__text { flex: 1 1 16rem; min-width: 0; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ds-contact-row__text { min-width: 0; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* A note on its own page: the note in a readable measure, its particulars
    beside it where there is room and above it where there isn't. */
 .ds-note-page { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
-@media (min-width: 1024px) { .ds-note-page { grid-template-columns: minmax(0, 46rem) minmax(15rem, 20rem); align-items: start; } }
+@media (min-width: 1024px) { .ds-note-page { grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; } }
 .ds-note-page__facts { display: grid; gap: var(--space-3); margin: 0; font-size: 0.875rem; }
 .ds-note-page__facts dt { font-size: 0.75rem; color: var(--ink-muted); }
 .ds-note-page__facts dd { margin: 2px 0 0; color: var(--ink); }
@@ -814,3 +844,159 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
 .ds-listbox__hint { color: var(--ink-secondary); }
 .ds-listbox__option.is-active .ds-listbox__hint { color: var(--ink); }
 [data-theme="high-contrast"] .ds-listbox__option.is-active { background: var(--surface-subtle); box-shadow: inset 4px 0 0 var(--ink); text-decoration: underline; }
+
+/* ---- One size for each job, and fixed columns for data ----
+   The rules a page can rely on, so the same thing is the same size and in
+   the same place whichever page it is on:
+   - Data on show (tables, lists, a record's particulars, Today) sits in
+     columns of a declared width, set from the left. Only a form someone is
+     filling in may size its columns to what is in them.
+   - A page opens with components/page-header.tsx; a table is
+     components/data-table.tsx; a row with a status is .ds-cols. */
+
+/* The page's title, its buttons, and the line under it. The work starts one
+   step below, whatever comes first. */
+.ds-page-header__row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.ds-page-header__row > .ds-display { flex: 1 1 18rem; min-width: 0; overflow-wrap: anywhere; }
+.ds-page-header__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 38px; }
+.ds-page-intro { max-width: 72ch; margin-top: var(--space-2); font-size: 15px; line-height: 22px; color: var(--ink-secondary); }
+.ds-page-header + *:not(.ds-tabs) { margin-top: var(--space-6) !important; }
+
+/* Titles of cards, sections and groups of fields: one size, whatever level
+   of heading they are. A part within a card takes .nmbm-label. */
+.ds-section-heading { font-size: 16px; line-height: 22px; }
+
+/* Tabs: the record's size on every page. */
+.ds-tab { min-height: 40px; padding: 10px var(--space-4); font-size: 14px; line-height: 20px; }
+.ds-tabpanel > :first-child, .ds-tabpanel > :first-child > .nmbm-card:first-child { margin-top: 0 !important; }
+
+/* One line of text, one height: a date box drew itself 2px taller than the
+   box beside it, so neither their labels nor their edges lined up. */
+input.nmbm-control:not([type="file"]), select.nmbm-control { height: 32px; }
+
+/* Nothing smaller than 12px, the design system's floor. The mono face at
+   0.93 of a 12px line came out at 11. */
+.ds-num { font-size: max(12px, 0.93em); }
+/* A date is one thing: it goes to the next line whole, not at a hyphen. */
+time.ds-num { white-space: nowrap; }
+.ds-bed-room__name { font-size: 12px; }
+
+/* Tables: declared widths, set from the left, words wrapping inside their
+   own column rather than widening it. */
+.ds-table { table-layout: fixed; }
+.ds-table th { vertical-align: bottom; white-space: normal; }
+.ds-table th, .ds-table td { text-align: left; overflow-wrap: break-word; }
+.ds-table .nmbm-pill, .ds-table .ds-tag, .ds-cols .nmbm-pill { max-width: 100%; white-space: normal; border-radius: 10px; }
+.ds-table .ds-tag { border-radius: var(--radius-sm); }
+.nmbm-card .ds-panel { box-shadow: none; }
+.ds-table { min-width: var(--least, 0); }
+.ds-table th { padding: 10px var(--space-3); }
+.ds-table td { padding: 12px var(--space-3); }
+.ds-table tr > :first-child { padding-left: var(--space-4); }
+.ds-table tr > :last-child { padding-right: var(--space-4); }
+.ds-table--tight th, .ds-table--tight td { padding-left: var(--space-2); padding-right: var(--space-2); }
+/* Where the columns don't fit, a card per row: what the row is about, then
+   each value with its column's name. On a phone the names are one column as
+   wide on every card; on a tablet, or a laptop with the menu open, the
+   values are three across. Measured on the panel, not the window: the menu
+   takes 15rem of it or doesn't. */
+.ds-panel { container: panel / inline-size; }
+.ds-table--stack td:nth-child(2) { --name: var(--col-2, ""); }
+.ds-table--stack td:nth-child(3) { --name: var(--col-3, ""); }
+.ds-table--stack td:nth-child(4) { --name: var(--col-4, ""); }
+.ds-table--stack td:nth-child(5) { --name: var(--col-5, ""); }
+.ds-table--stack td:nth-child(6) { --name: var(--col-6, ""); }
+.ds-table--stack td:nth-child(7) { --name: var(--col-7, ""); }
+.ds-table--stack td:nth-child(8) { --name: var(--col-8, ""); }
+.ds-table--stack td:nth-child(9) { --name: var(--col-9, ""); }
+.ds-table--stack td:nth-child(10) { --name: var(--col-10, ""); }
+@container panel (max-width: 36.99rem) {
+  .ds-table--stack { display: block; min-width: 0; }
+  .ds-table--stack colgroup, .ds-table--stack thead { display: none; }
+  .ds-table--stack tbody { display: block; }
+  .ds-table--stack tr { display: block; padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); }
+  .ds-table--stack tbody tr:last-child { border-bottom: 0; }
+  .ds-table--stack tr > td, .ds-table--stack tr > td:first-child { position: relative; display: block; min-height: 20px; padding: 0 0 0 7rem; border: 0; }
+  .ds-table--stack tr > td:first-child, .ds-table--stack tr > th { display: block; padding: 0; border: 0; }
+  .ds-table--stack td + td { margin-top: 6px; }
+  .ds-table--stack td:empty { display: none; }
+  .ds-table--stack td:not(:first-child)::before { content: var(--name, ""); position: absolute; left: 0; top: 2px; width: 6.5rem; font: 400 12px/16px var(--font-sans); color: var(--ink-muted); }
+}
+@container panel (min-width: 37rem) and (max-width: 58rem) {
+  .ds-table--wide, .ds-table--wide tbody { display: block; min-width: 0; }
+  .ds-table--wide colgroup, .ds-table--wide thead { display: none; }
+  .ds-table--wide tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); }
+  .ds-table--wide tbody tr:last-child { border-bottom: 0; }
+  .ds-table--wide tr > td { display: block; padding: 0; border: 0; }
+  .ds-table--wide tr > td:first-child, .ds-table--wide tr > th { grid-column: 1 / -1; padding: 0; border: 0; }
+  .ds-table--wide td:not(:first-child)::before { content: var(--name, ""); display: block; font: 400 12px/16px var(--font-sans); color: var(--ink-muted); }
+}
+@container panel (min-width: 37rem) and (max-width: 66rem) {
+  .ds-table--wider, .ds-table--wider tbody { display: block; min-width: 0; }
+  .ds-table--wider colgroup, .ds-table--wider thead { display: none; }
+  .ds-table--wider tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); }
+  .ds-table--wider tbody tr:last-child { border-bottom: 0; }
+  .ds-table--wider tr > td { display: block; padding: 0; border: 0; }
+  .ds-table--wider tr > td:first-child, .ds-table--wider tr > th { grid-column: 1 / -1; padding: 0; border: 0; }
+  .ds-table--wider td:not(:first-child)::before { content: var(--name, ""); display: block; font: 400 12px/16px var(--font-sans); color: var(--ink-muted); }
+}
+
+/* A row in a list: what it is, then where it stands. The second column is
+   one width all the way down and starts at the same place on every row; it
+   used to be pushed to the right edge, so it began wherever the words ended,
+   and dropped to a line of its own when the first column ran long. On a
+   phone it goes under, on every row alike. */
+.ds-cols { display: grid; grid-template-columns: minmax(0, 1fr) var(--ds-aside, 9rem); gap: var(--space-1) var(--space-4); align-items: start; }
+.ds-cols > * { min-width: 0; }
+.ds-cols > :nth-child(2) { justify-self: start; }
+.ds-cols--middle { align-items: center; }
+.ds-cols--wide { --ds-aside: 14rem; }
+@media (max-width: 640px) { .ds-cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* A record's particulars: the name of the thing, small, over the thing. */
+.ds-facts { display: grid; gap: var(--space-3) var(--space-6); margin: 0; font-size: 14px; line-height: 20px; }
+.ds-facts dt { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.ds-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+@media (min-width: 640px) { .ds-facts--two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* A small action in a line of text ("change", "void", "show ended"). */
+.ds-text-btn { padding: 0; border: 0; background: none; color: var(--ink-secondary); font: 400 12px/16px var(--font-sans); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ds-text-btn:hover { color: var(--ink); }
+.ds-text-btn:disabled { color: var(--ink-muted); cursor: not-allowed; }
+
+/* A printed page has no use for the buttons at the top of it. */
+@media print { .ds-page-header__actions .nmbm-btn { display: none; } }
+
+/* What a client needs doing (Compliance): the kind of thing, then the
+   detail, each starting at the same place on every row. */
+.ds-finding { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--space-1) var(--space-3); align-items: start; }
+.ds-finding > .nmbm-pill { justify-self: start; }
+@media (max-width: 640px) { .ds-finding { grid-template-columns: minmax(0, 1fr); } }
+
+/* What's due on the bed board: who, what, and the button, in three columns
+   that line up down the list. Recording a call asks one question, which
+   takes a line of its own under the row it is about. */
+.ds-due { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 4.5rem; gap: var(--space-1) var(--space-3); align-items: center; }
+.ds-due > .nmbm-pill, .ds-due > .nmbm-btn { justify-self: start; }
+.ds-due__ask { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* Taking attendance: the names in one column, the marks in another. */
+.ds-attend { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: var(--space-1) var(--space-4); align-items: center; }
+@media (max-width: 640px) { .ds-attend { grid-template-columns: minmax(0, 1fr); } }
+
+/* The words take the room, so the buttons end at the bar's edge: a
+   paragraph's reading width stopped them two-thirds of the way along. */
+.ds-app__main .ds-editbar > p:not(.nmbm-alert) { max-width: none; }
+
+/* The clinical note forms in Settings: name, sections, whether it's
+   offered, and the button. */
+.ds-offer { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) 11rem 7.5rem; gap: var(--space-1) var(--space-3); align-items: center; }
+.ds-offer > .nmbm-pill, .ds-offer > .nmbm-btn { justify-self: start; }
+@media (max-width: 640px) {
+  .ds-offer { grid-template-columns: minmax(0, 1fr) auto; }
+  .ds-offer > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Tabs keep their distance from whatever is above them: the header, or a
+   message or an open form that has come between. */
+.ds-app__main * + .ds-tabs { margin-top: var(--space-5); }

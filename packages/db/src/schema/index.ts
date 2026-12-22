@@ -24,3 +24,5 @@ export * from "./staff-invites.js";
 export * from "./intake-forms.js";
 export * from "./billing.js";
 export * from "./note-templates.js";
+export * from "./client-assistance.js";
+export * from "./notifications.js";

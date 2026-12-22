@@ -5,7 +5,9 @@ import { BrandMark } from "./brand-mark.js";
 import { NavIcon, type IconName } from "./nav-icons.js";
 import { SignOutButton } from "./sign-out-button.js";
 import { SlidingIndicator } from "./sliding-indicator.js";
+import { BellButton, NotificationPopup, NotificationsPanel } from "./notifications.js";
 import { can } from "../lib/use-me.js";
+import { useNotifications } from "../lib/use-notifications.js";
 import { PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
 import type { Me } from "../lib/types.js";
 
@@ -117,6 +119,13 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
   const [collapsed, setCollapsed] = useState(storedCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const navId = useId();
+  const [bellOpen, setBellOpen] = useState(false);
+  const bellId = useId();
+  const { feed, arrived, clearArrived, markRead } = useNotifications();
+  // With the list open, what's new is already in front of them.
+  useEffect(() => {
+    if (bellOpen && arrived.length > 0) clearArrived();
+  }, [bellOpen, arrived, clearArrived]);
   const drawerButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => setDrawerOpen(false), [pathname]);
@@ -170,6 +179,7 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
           <BrandMark size={32} />
           <span className="ds-side__product">Case Management</span>
         </Link>
+        <BellButton compact unread={feed.unread} open={bellOpen} onToggle={() => setBellOpen((o) => !o)} panelId={bellId} />
       </header>
       <div className="ds-scrim print:hidden" aria-hidden="true" onClick={() => setDrawerOpen(false)} />
 
@@ -211,6 +221,17 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
         </nav>
 
         <div className="ds-side__foot">
+          <BellButton
+            unread={feed.unread}
+            open={bellOpen}
+            onToggle={() => {
+              // On a phone this is in the drawer, which would cover the panel.
+              setDrawerOpen(false);
+              setBellOpen((o) => !o);
+            }}
+            panelId={bellId}
+            title={collapsed ? "Notifications" : undefined}
+          />
           <Link to="/feedback" className="ds-side__link" title={collapsed ? "Report an issue" : undefined}>
             <NavIcon name="report" />
             <span className="ds-side__text">Report an issue</span>
@@ -240,6 +261,14 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
           </button>
         </div>
       </aside>
+
+      <NotificationsPanel id={bellId} open={bellOpen} onClose={() => setBellOpen(false)} feed={feed} markRead={markRead} />
+      <NotificationPopup
+        items={bellOpen ? [] : arrived}
+        onClose={clearArrived}
+        onOpenAll={() => setBellOpen(true)}
+        markRead={markRead}
+      />
 
       <main id="main" tabIndex={-1} className="ds-app__main print:p-0">
         {children}

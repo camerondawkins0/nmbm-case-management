@@ -12,6 +12,7 @@ import { KioskHandover, KioskStatusLine } from "../components/kiosk-handover.js"
 import { Pill } from "../components/flags.js";
 import { QuestionField, answerText, bySection } from "../components/question-field.js";
 import { Timestamp } from "../components/dates.js";
+import { PageHeader } from "../components/page-header.js";
 
 type SaveState = "saved" | "unsaved" | "saving" | "failed";
 
@@ -129,7 +130,7 @@ export default function AssessmentPage({ me }: { me: Me }) {
   const name = participant ? `${participant.firstName} ${participant.lastName}` : "";
 
   return (
-    <div className="max-w-3xl">
+    <div className="ds-centered">
       <Breadcrumbs
         trail={[
           { label: PARTICIPANT_LABEL_PLURAL, to: "/participants" },
@@ -137,46 +138,45 @@ export default function AssessmentPage({ me }: { me: Me }) {
           { label: form.formName },
         ]}
       />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">{form.formName}</h1>
-          <p className="mt-1 text-sm text-ds-muted">
-            {name && `${name} · `}version {form.versionNumber} ·{" "}
-            {ASSESSMENT_MODE_LABELS[assessment.mode].toLowerCase()} · started{" "}
-            <Timestamp at={assessment.startedAt} />
+      <PageHeader
+        title={form.formName}
+        intro={
+          <>
+            {name && `${name} · `}version {form.versionNumber} · {ASSESSMENT_MODE_LABELS[assessment.mode].toLowerCase()}{" "}
+            · started <Timestamp at={assessment.startedAt} />
             {assessment.startedByName && ` by ${assessment.startedByName}`}
+          </>
+        }
+        actions={
+          <>
+            {assessment.status === "completed" && <Pill tone="ok">completed</Pill>}
+            {assessment.status === "voided" && <Pill tone="alert">voided</Pill>}
+            {editable && (
+              <span className="text-xs text-ds-muted" aria-live="polite">
+                {saveState === "saving"
+                  ? "Saving…"
+                  : saveState === "unsaved"
+                    ? "Unsaved changes"
+                    : saveState === "failed"
+                      ? "Not saved"
+                      : "All changes saved"}
+              </span>
+            )}
+            {assessment.status !== "in_progress" && (
+              <button onClick={() => window.print()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+                Print
+              </button>
+            )}
+          </>
+        }
+      >
+        {assessment.completedAt && (
+          <p className="text-sm text-ds-muted">
+            Completed <Timestamp at={assessment.completedAt} />
+            {assessment.completedByName && ` by ${assessment.completedByName}`}
           </p>
-          {assessment.completedAt && (
-            <p className="text-sm text-ds-muted">
-              Completed <Timestamp at={assessment.completedAt} />
-              {assessment.completedByName && ` by ${assessment.completedByName}`}
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-2 print:hidden">
-          {assessment.status === "completed" && <Pill tone="ok">completed</Pill>}
-          {assessment.status === "voided" && <Pill tone="alert">voided</Pill>}
-          {editable && (
-            <span className="text-xs text-ds-muted" aria-live="polite">
-              {saveState === "saving"
-                ? "Saving…"
-                : saveState === "unsaved"
-                  ? "Unsaved changes"
-                  : saveState === "failed"
-                    ? "Not saved"
-                    : "All changes saved"}
-            </span>
-          )}
-          {assessment.status !== "in_progress" && (
-            <button
-              onClick={() => window.print()}
-              className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
-            >
-              Print
-            </button>
-          )}
-        </div>
-      </div>
+        )}
+      </PageHeader>
 
       {assessment.mode === "self" && assessment.status === "in_progress" && (
         <div className="nmbm-alert nmbm-alert--info mt-4 print:hidden">

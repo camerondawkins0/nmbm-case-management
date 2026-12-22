@@ -1,28 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
-import { DOCUMENT_CONTENT_TYPES, DOCUMENT_MAX_BYTES } from "@nmbm/shared";
+import { DOCUMENT_CONTENT_TYPES } from "@nmbm/shared";
+import { fileProblem, openDocument, uploadDocument } from "../lib/documents.js";
 import type { Me, ParticipantDetail, ParticipantDocument } from "../lib/types.js";
 import { Pill } from "./flags.js";
 import { DateText, Timestamp } from "./dates.js";
-
-type UploadStart = {
-  documentId: string;
-  upload: { url: string; method: "PUT"; headers: Record<string, string> };
-};
 
 function formatSize(bytes: number) {
   return bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-// Some browsers report no type for an iPhone photo, which would turn
-// away the most common upload there is. Only HEIC gets the fallback;
-// anything else without a type is refused as before.
-export function contentTypeOf(file: File) {
-  if (!file.type && /\.hei[cf]$/i.test(file.name)) return "image/heic";
-  return file.type;
 }
 
 // Scans and photos of paperwork. The file goes from the browser straight
@@ -70,39 +58,13 @@ export function DocumentsSection({
     if (fileInput.current) fileInput.current.value = "";
   }
 
-  // Checked here only so the worker hears it before waiting on an
-  // upload; the server and the signed link enforce both regardless.
-  const fileProblem = !file
-    ? null
-    : !(DOCUMENT_CONTENT_TYPES as readonly string[]).includes(contentTypeOf(file))
-      ? "Upload a PDF or a photo (JPEG, PNG, HEIC or WebP)."
-      : file.size > DOCUMENT_MAX_BYTES
-        ? "Files can be up to 10 MB."
-        : null;
+  const problem = fileProblem(file);
 
   async function upload() {
     if (!file) return;
     setBusy(true);
     try {
-      const start = await api<UploadStart>(`/api/participants/${record.id}/documents`, {
-        method: "POST",
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: contentTypeOf(file),
-          sizeBytes: file.size,
-          description,
-          ...(consentId ? { consentId } : {}),
-        }),
-      });
-      // Not through api(): this goes to storage, not to the app, and
-      // must carry exactly the headers the link was signed with.
-      const put = await fetch(start.upload.url, {
-        method: start.upload.method,
-        headers: start.upload.headers,
-        body: file,
-      });
-      if (!put.ok) throw new ApiError(put.status, "The upload didn't go through. Try again.");
-      await api(`/api/documents/${start.documentId}/confirm`, { method: "POST" });
+      await uploadDocument(record.id, file, description, consentId || undefined);
       reset();
       onChanged("Document uploaded.");
       load();
@@ -114,18 +76,9 @@ export function DocumentsSection({
   }
 
   async function open(doc: ParticipantDocument) {
-    // Opened before the request so the browser treats it as the click's
-    // own window rather than a pop-up to block.
-    const tab = window.open("", "_blank");
     try {
-      const { url } = await api<{ url: string }>(`/api/documents/${doc.id}/download-url`);
-      if (tab) {
-        // The new tab mustn't be able to reach back into this one.
-        tab.opener = null;
-        tab.location.href = url;
-      } else window.location.assign(url);
+      await openDocument(doc.id);
     } catch (e) {
-      tab?.close();
       onError(e instanceof ApiError ? e.message : "Could not open the document");
     }
   }
@@ -176,7 +129,7 @@ export function DocumentsSection({
       <ul className="mt-3 flex flex-col gap-2">
         {visible.map((doc) => (
           <li key={doc.id} className="ds-row">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="ds-cols">
               {doc.status === "uploaded" ? (
                 <button
                   onClick={() => open(doc)}
@@ -220,7 +173,7 @@ export function DocumentsSection({
       {voidedCount > 0 && (
         <button
           onClick={() => setShowVoided((v) => !v)}
-          className="mt-2 text-xs text-ds-muted underline-offset-2 hover:underline"
+          className="ds-text-btn mt-2"
         >
           {showVoided ? "Hide voided" : `Show voided (${voidedCount})`}
         </button>
@@ -229,7 +182,7 @@ export function DocumentsSection({
       {adding && (
         <div className="nmbm-card nmbm-card--dense mt-3">
           <div className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="ds-field">
               File
               <input
                 ref={fileInput}
@@ -243,8 +196,8 @@ export function DocumentsSection({
                 className="text-sm"
               />
             </label>
-            {fileProblem && <p className="text-xs text-state-alert">{fileProblem}</p>}
-            <label className="flex flex-col gap-1 text-sm">
+            {problem && <p className="text-xs text-state-alert">{problem}</p>}
+            <label className="ds-field">
               What is it?
               <input
                 value={description}
@@ -254,7 +207,7 @@ export function DocumentsSection({
               />
             </label>
             {record.consents.length > 0 && (
-              <label className="flex flex-col gap-1 text-sm">
+              <label className="ds-field">
                 Scan of a consent form? (optional)
                 <select
                   value={consentId}
@@ -276,7 +229,7 @@ export function DocumentsSection({
           </div>
           <div className="mt-3 flex gap-2">
             <button
-              disabled={busy || !file || !!fileProblem || !description.trim()}
+              disabled={busy || !file || !!problem || !description.trim()}
               onClick={upload}
               className="nmbm-btn nmbm-btn--dark nmbm-btn--md"
             >

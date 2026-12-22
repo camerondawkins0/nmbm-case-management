@@ -57,7 +57,7 @@ export default async function carePlanRoutes(fastify: FastifyInstance, opts: { d
     { preHandler: authorize("care_plans.write") },
     async (request) => {
       await assertPlanWritable(request.currentUser!.id, request.params.id);
-      return service.submitForReview(db, request.params.id);
+      return service.submitForReview(db, request.params.id, request.currentUser!.id);
     },
   );
 

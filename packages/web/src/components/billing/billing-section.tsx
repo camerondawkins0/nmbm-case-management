@@ -32,7 +32,7 @@ export function diagnosisOptions(own: DiagnosisOption[]): DiagnosisOption[] {
 
 const field = "nmbm-control";
 const label = "ds-field";
-const h3 = "text-xs font-semibold uppercase tracking-wide text-ds-muted";
+const h3 = "nmbm-label";
 const small = "nmbm-btn nmbm-btn--secondary nmbm-btn--sm";
 const primary = "nmbm-btn nmbm-btn--dark nmbm-btn--sm";
 
@@ -181,7 +181,7 @@ export function BillingSection({
           <ul className="ds-list mt-2">
             {data.enrollments.map((e) => (
               <li key={e.id} className="px-3 py-2 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="ds-cols">
                   <span className="font-medium text-ds-ink">{e.contractName}</span>
                   {e.enrollmentDate > today ? (
                     <Pill tone="muted">upcoming</Pill>
@@ -213,7 +213,7 @@ export function BillingSection({
                       onSubmit={(body) => send(`/api/ecm-enrollments/${e.id}/disenroll`, body, "Enrollment ended.")}
                     />
                   ) : (
-                    <button className="mt-1 text-xs underline" onClick={() => setOpen({ end: e.id })}>
+                    <button className="ds-text-btn mt-1" onClick={() => setOpen({ end: e.id })}>
                       End enrollment
                     </button>
                   )
@@ -242,7 +242,7 @@ export function BillingSection({
             <ul className="ds-list mt-2">
               {encounters.shown.map((e) => (
                 <li key={e.id} className="px-3 py-2 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="ds-cols">
                     <span className={e.state === "voided" ? "text-ds-muted line-through" : "font-medium text-ds-ink"}>
                       <Link to={`/notes/${e.noteId}`} className="underline-offset-2 hover:underline">
                         <DateText value={e.serviceDate} />
@@ -259,7 +259,7 @@ export function BillingSection({
                     {e.voidedAt && <> · void: {e.voidReason}</>}
                   </p>
                   {voids && !e.voidedAt && (
-                    <button className="mt-1 text-xs underline" onClick={() => voidEncounter(e)}>
+                    <button className="ds-text-btn mt-1" onClick={() => voidEncounter(e)}>
                       Void billing
                     </button>
                   )}
@@ -287,7 +287,7 @@ export function BillingSection({
           <ul className="ds-list mt-2">
             {csLines.shown.map((l) => (
               <li key={l.id} className="px-3 py-2 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="ds-cols">
                   <span className={l.state === "voided" ? "text-ds-muted line-through" : "font-medium text-ds-ink"}>
                     <DateText value={l.serviceDate} /> · {codeOf(l)} · {money(l.chargeAmount)}
                   </span>
@@ -533,7 +533,7 @@ export function NoteBillingSection({
 function EncounterSummary({ encounter: e, onEdit }: { encounter: EcmEncounter; onEdit: (() => void) | null }) {
   return (
     <div className="mt-2 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ds-cols">
         <span className="font-medium text-ds-ink">
           {codeOf(e)} · {e.unitCount} × {money(e.unitCost)} = {money(e.chargeAmount)}
         </span>
@@ -683,7 +683,7 @@ function EncounterForm({
         <span className={label}>Diagnosis codes (ICD-10, up to ten, primary first)</span>
         <DiagnosisPicker value={diagnoses} onChange={setDiagnoses} options={diagnosisOptions} />
       </div>
-      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+      <label className="ds-check flex sm:col-span-2">
         <input type="checkbox" checked={homelessnessIndicator} onChange={(e) => setHomeless(e.target.checked)} />
         Experiencing homelessness (the invoice says HOMELESS in place of their address)
       </label>

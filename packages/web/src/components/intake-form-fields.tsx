@@ -15,7 +15,7 @@ import {
 import type { FormQuestion, IntakeItem, IntakeUpload } from "../lib/types.js";
 import { api, ApiError } from "../lib/api.js";
 import { QuestionField } from "./question-field.js";
-import { contentTypeOf } from "./documents-section.js";
+import { contentTypeOf } from "../lib/documents.js";
 import { Pill } from "./flags.js";
 import { SignatureField } from "./signature-pad.js";
 
@@ -301,7 +301,7 @@ function DocumentField({
                   <button
                     type="button"
                     onClick={() => onChange(files.filter((_, j) => j !== i))}
-                    className="text-xs text-ds-muted underline-offset-2 hover:underline"
+                    className="ds-text-btn"
                   >
                     Remove
                   </button>
@@ -375,7 +375,7 @@ function ConsentField({
       </div>
       <div role="radiogroup" aria-labelledby={`${id}-label`} className="flex flex-wrap gap-4">
         {CONSENT_ANSWER_OPTIONS.map((o) => (
-          <label key={o.value} className="flex items-center gap-2 text-sm">
+          <label key={o.value} className="ds-check flex">
             <input type="radio" name={id} disabled={disabled} checked={value === o.value} onChange={() => onChange(o.value)} />
             {signer === "self"
               ? o.value === "agreed"

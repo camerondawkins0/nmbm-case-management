@@ -24,6 +24,7 @@ import type {
   UtilizationMonth,
   UtilizationQuarter,
 } from "../components/interim-housing/types.js";
+import { PageHeader } from "../components/page-header.js";
 
 const COMMUNITY_SUPPORTS = ["housing.write", "housing.authorizations", "housing.deposits.approve", "housing.export"];
 
@@ -52,16 +53,21 @@ export default function HousingPage({ me }: { me: Me }) {
 
   return (
     <div>
-      <h1 className="ds-display">Housing</h1>
+      <PageHeader
+        title="Housing"
+        intro={
+          beds
+            ? "Occupancy is worked out from move-in and move-out dates, so a bed can't read as free while somebody is living in it."
+            : "Community Supports for the clients you can see: what's waiting on somebody, and who's moved in."
+        }
+      />
       {tabs.length > 1 && (
-        <div className="mt-4">
-          <TabList tabs={tabs} active={tab} onChange={choose} idPrefix="housing" label="Housing" />
-        </div>
+        <TabList tabs={tabs} active={tab} onChange={choose} idPrefix="housing" label="Housing" />
       )}
       {beds && <InterimHousing me={me} tab={tab} />}
       {cs && (
         <TabPanel id="supports" active={tab} idPrefix="housing">
-          <CommunitySupports me={me} />
+          <CommunitySupports me={me} beds={beds} />
         </TabPanel>
       )}
     </div>
@@ -140,7 +146,7 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
           {panels.includes(tab) && (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {sites.length > 1 ? (
-                <label className="flex items-center gap-2 text-sm text-ds-secondary">
+                <label className="ds-field">
                   House
                   <select className="nmbm-control" value={siteId ?? ""} onChange={(e) => { setBoard(null); setSiteId(e.target.value); }}>
                     {sites.map((s) => (
@@ -155,7 +161,7 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
                 <p className="ds-section-heading">{site?.name}</p>
               )}
               {tab !== "rooms" && (
-                <label className="flex items-center gap-2 text-sm text-ds-secondary">
+                <label className="ds-field">
                   Beds
                   <select className="nmbm-control" value={bedType} onChange={(e) => setBedType(e.target.value as HousingBedType | "")}>
                     <option value="">All types</option>
@@ -167,9 +173,6 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
                   </select>
                 </label>
               )}
-              <p className="text-sm text-ds-muted">
-                Occupancy is worked out from move-in and move-out dates, so a bed can't read as free while somebody is living in it.
-              </p>
             </div>
           )}
           {notice && (
@@ -182,7 +185,7 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
             {!board ? (
               <p className="mt-4 text-sm text-ds-muted">Loading…</p>
             ) : (
-              <div className="mt-4 flex flex-col gap-4">
+              <div className="flex flex-col gap-4">
                 <DueLists
                   reviews={board.due.reviews}
                   followUps={board.due.followUps}
@@ -205,14 +208,14 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
           </TabPanel>
 
           <TabPanel id="placements" active={tab} idPrefix="housing">
-            <div className="mt-4">
+            <div>
               {placements ? <PlacementsTable rows={ofType(placements.placements)} notShown={placements.notShown} onOpen={setOpened} /> : <p className="text-sm text-ds-muted">Loading…</p>}
               {siteId && can(me, "housing.export") && <PlacementsExport siteId={siteId} />}
             </div>
           </TabPanel>
 
           <TabPanel id="utilization" active={tab} idPrefix="housing">
-            <div className="mt-4">
+            <div>
               {utilization && siteId ? (
                 <UtilizationTables siteId={siteId} bedType={bedType || null} monthly={utilization.monthly} quarterly={utilization.quarterly} canEdit={configure} onChanged={changed} />
               ) : (
@@ -223,7 +226,7 @@ function InterimHousing({ me, tab }: { me: Me; tab: string }) {
 
           {configure && (
             <TabPanel id="rooms" active={tab} idPrefix="housing">
-              <div className="mt-4 flex flex-col gap-5">
+              <div className="flex flex-col gap-5">
                 {setup ? <RoomsAdmin setup={setup} onChanged={changed} /> : <p className="text-sm text-ds-muted">Loading…</p>}
                 <NoHouse canAdd another onAdded={(id) => { setSiteId(id); changed("House added. Add its rooms and beds next."); }} />
               </div>
@@ -263,7 +266,7 @@ function NoHouse({ canAdd, another = false, onAdded }: { canAdd: boolean; anothe
   if (!canAdd) return <p className="mt-4 text-sm text-ds-muted">No house is set up yet. Somebody who can set up the house adds it here.</p>;
   return (
     <form
-      className="nmbm-card nmbm-card--dense mt-4 max-w-4xl"
+      className="nmbm-card nmbm-card--dense"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -283,7 +286,7 @@ function NoHouse({ canAdd, another = false, onAdded }: { canAdd: boolean; anothe
       <p className="mt-1 text-xs text-ds-muted">{another ? "Each house has its own rooms, beds and figures." : "Name the house, then add its rooms and beds on the Rooms and beds tab."}</p>
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="ds-field">
-          <span>Name</span>
+          Name
           <input className="nmbm-control" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <button className="nmbm-btn nmbm-btn--dark nmbm-btn--md" disabled={busy || !name.trim()}>
@@ -298,7 +301,7 @@ function NoHouse({ canAdd, another = false, onAdded }: { canAdd: boolean; anothe
 // Community Supports across the caseload (M24): what's waiting on
 // somebody, for the clients the person looking can see. The work itself
 // is done on each client's record.
-function CommunitySupports({ me }: { me: Me }) {
+function CommunitySupports({ me, beds }: { me: Me; beds: boolean }) {
   const [data, setData] = useState<HousingOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -319,16 +322,17 @@ function CommunitySupports({ me }: { me: Me }) {
 
   return (
     <div>
-      <p className="mt-4 text-sm text-ds-muted">
-        Community Supports for the clients you can see: what's waiting on somebody, and who's moved in.
-        {" "}{data.active.length} active authorization{data.active.length === 1 ? "" : "s"}.
+      <p className="text-sm text-ds-muted">
+        {beds && "Community Supports for the clients you can see: what's waiting on somebody, and who's moved in. "}
+        {data.active.length} active authorization{data.active.length === 1 ? "" : "s"}.
       </p>
 
       <div className="ds-flow mt-6">
       <List title="Authorizations awaiting the plan's decision" empty="None waiting." rows={data.awaitingDecision}>
         {(a) => (
           <>
-            {person(a)} · {CS_SERVICE_LABELS[a.service]} <Muted>requested <DateText value={a.requestedDate} /></Muted>
+            <What who={person(a)}>{CS_SERVICE_LABELS[a.service]}</What>
+            <Muted>Requested <DateText value={a.requestedDate} /></Muted>
           </>
         )}
       </List>
@@ -336,8 +340,11 @@ function CommunitySupports({ me }: { me: Me }) {
       <List title={`Ending within ${data.warningDays} days — ask for a renewal`} empty="None ending soon." rows={data.expiring}>
         {(a) => (
           <>
-            {person(a)} · {CS_SERVICE_LABELS[a.service]} {a.authorizationNumber && <Muted>{a.authorizationNumber}</Muted>}{" "}
-            <Muted>covers to <DateText value={a.lastCoveredDay} /></Muted>
+            <What who={person(a)}>
+              {CS_SERVICE_LABELS[a.service]}
+              {a.authorizationNumber && ` · ${a.authorizationNumber}`}
+            </What>
+            <Muted>Covers to <DateText value={a.lastCoveredDay} /></Muted>
           </>
         )}
       </List>
@@ -345,8 +352,11 @@ function CommunitySupports({ me }: { me: Me }) {
       <List title="Deposits waiting for approval" empty="None waiting." rows={data.depositsAwaitingDecision}>
         {(d) => (
           <>
-            {person(d)} · {money(d.amount)} to {d.payee}
-            {d.requestedById === me.id && <Muted> (yours — somebody else approves it)</Muted>}
+            <What who={person(d)}>
+              To {d.payee}
+              {d.requestedById === me.id && " (yours: somebody else approves it)"}
+            </What>
+            <span className="tabular-nums">{money(d.amount)}</span>
           </>
         )}
       </List>
@@ -354,7 +364,8 @@ function CommunitySupports({ me }: { me: Me }) {
       <List title="Approved deposits not yet paid" empty="None waiting." rows={data.depositsAwaitingPayment}>
         {(d) => (
           <>
-            {person(d)} · {money(d.amount)} to {d.payee}
+            <What who={person(d)}>To {d.payee}</What>
+            <span className="tabular-nums">{money(d.amount)}</span>
           </>
         )}
       </List>
@@ -366,13 +377,25 @@ function CommunitySupports({ me }: { me: Me }) {
       <List title="Moved in during the last 90 days" empty="Nobody yet." rows={data.movedIn}>
         {(t) => (
           <>
-            {person(t)} <Muted>moved in <DateText value={t.moveInDate} /></Muted>
+            {person(t)}
+            <Muted>Moved in <DateText value={t.moveInDate} /></Muted>
           </>
         )}
       </List>
       </div>
 
       {can(me, "housing.export") && <ExportPanel />}
+    </div>
+  );
+}
+
+// Who it's about, and under the name what it is, so the date or the amount
+// beside them starts at the same place in every list on the page.
+function What({ who, children }: { who: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div>
+      {who}
+      <span className="block text-xs text-ds-muted">{children}</span>
     </div>
   );
 }
@@ -402,7 +425,7 @@ function List<T extends { participantId: string }>({
       ) : (
         <ul className="ds-list mt-2">
           {rows.map((row, i) => (
-            <li key={(row as { id?: string }).id ?? `${row.participantId}-${i}`} className="px-3 py-2 text-sm">
+            <li key={(row as { id?: string }).id ?? `${row.participantId}-${i}`} className="ds-cols px-4 py-3 text-sm">
               {children(row)}
             </li>
           ))}
@@ -457,11 +480,11 @@ function ExportPanel() {
         the notes. Each download is recorded in the audit log.
       </p>
       <div className="mt-3 flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs text-ds-secondary">
+        <label className="ds-field">
           From
           <input type="date" required value={from} onChange={(e) => setFrom(e.target.value)} className="nmbm-control" />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-ds-secondary">
+        <label className="ds-field">
           To
           <input type="date" required value={to} min={from} onChange={(e) => setTo(e.target.value)} className="nmbm-control" />
         </label>

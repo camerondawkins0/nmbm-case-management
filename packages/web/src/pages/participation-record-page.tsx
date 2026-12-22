@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api.js";
 import type { ParticipationRecord } from "../lib/types.js";
 import { BrandMark } from "../components/brand-mark.js";
 import { DateText } from "../components/dates.js";
+import { COL, DataTable } from "../components/data-table.js";
 
 const STATUS_LABELS = {
   present: "Present",
@@ -42,7 +43,7 @@ export default function ParticipationRecordPage() {
   }[record.outcome];
 
   return (
-    <div className="max-w-2xl">
+    <div className="ds-centered">
       <Breadcrumbs
         trail={[
           { label: "Programs", to: "/programs" },
@@ -59,7 +60,7 @@ export default function ParticipationRecordPage() {
         </button>
       </div>
 
-      <article className="nmbm-card">
+      <article className="nmbm-card nmbm-card--dense">
         <header className="flex items-center gap-3 border-b border-ds-border pb-4">
           <BrandMark size={44} />
           <div>
@@ -72,43 +73,44 @@ export default function ParticipationRecordPage() {
           </div>
         </header>
 
-        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-ds-muted">Participant</dt>
-          <dd className="text-ds-ink">
+        <dl className="ds-answers mt-4">
+          <dt>Participant</dt>
+          <dd>
             {enrollment.firstName} {enrollment.lastName}
           </dd>
-          <dt className="text-ds-muted">Date of birth</dt>
-          <dd className="text-ds-ink">{enrollment.dateOfBirth}</dd>
-          <dt className="text-ds-muted">Program</dt>
-          <dd className="text-ds-ink">{enrollment.programName}</dd>
-          <dt className="text-ds-muted">Cohort</dt>
-          <dd className="text-ds-ink">{enrollment.cohortName}</dd>
-          <dt className="text-ds-muted">Enrollment</dt>
-          <dd className="text-ds-ink">{enrollment.status}</dd>
+          <dt>Date of birth</dt>
+          <dd>{enrollment.dateOfBirth}</dd>
+          <dt>Program</dt>
+          <dd>{enrollment.programName}</dd>
+          <dt>Cohort</dt>
+          <dd>{enrollment.cohortName}</dd>
+          <dt>Enrollment</dt>
+          <dd>{enrollment.status}</dd>
         </dl>
 
         <p className="mt-4 rounded bg-ds-subtle px-3 py-2 text-sm text-ds-ink">{outcomeLine}</p>
 
-        <table className="mt-4 w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-ds-border text-left text-xs uppercase tracking-wide text-ds-muted">
-              <th className="py-2 pr-4 font-semibold">Date</th>
-              <th className="py-2 pr-4 font-semibold">Session</th>
-              <th className="py-2 pr-4 font-semibold">Attendance</th>
-              <th className="py-2 font-semibold">Recorded by</th>
-            </tr>
-          </thead>
-          <tbody>
+        <div className="mt-4">
+          <DataTable
+            columns={[
+              { label: "Date", width: COL.date },
+              { label: "Session" },
+              { label: "Attendance", width: COL.short },
+              { label: "Recorded by", width: COL.staff },
+            ]}
+          >
             {record.sessions.map((session) => (
-              <tr key={`${session.sessionDate}-${session.recordedAt}`} className="border-b border-ds-border">
-                <td className="py-2 pr-4 text-ds-ink"><DateText value={session.sessionDate} /></td>
-                <td className="py-2 pr-4 text-ds-secondary">{session.topic ?? "—"}</td>
-                <td className="py-2 pr-4 text-ds-ink">{STATUS_LABELS[session.status]}</td>
-                <td className="py-2 text-ds-secondary">{session.recordedByName}</td>
+              <tr key={`${session.sessionDate}-${session.recordedAt}`}>
+                <td className="text-ds-ink">
+                  <DateText value={session.sessionDate} />
+                </td>
+                <td className="text-ds-secondary">{session.topic ?? "—"}</td>
+                <td className="text-ds-ink">{STATUS_LABELS[session.status]}</td>
+                <td className="text-ds-secondary">{session.recordedByName}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
+          </DataTable>
+        </div>
 
         <p className="mt-4 text-xs text-ds-muted">
           Counted as attending {record.attended} · excused {record.excused} · absent {record.absent} ·

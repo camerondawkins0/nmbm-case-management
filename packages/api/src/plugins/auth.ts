@@ -25,6 +25,12 @@ declare module "fastify" {
     signedInAt?: number;
     lastSeenAt?: number;
   }
+  interface FastifyContextConfig {
+    // The page asks for this on a timer, whether or not anybody is there.
+    // It needs a live session but doesn't keep one alive, and never
+    // writes one back.
+    background?: boolean;
+  }
   interface FastifyRequest {
     currentUser?: { id: string; email: string; displayName: string };
     // Set when a session existed but timed out on this request, so /api/me
@@ -332,5 +338,10 @@ export default fp(async function authPlugin(fastify: FastifyInstance, opts: { db
       request.session.lastSeenAt = now;
       request.currentUser = { id: user.id, email: user.email, displayName: user.displayName };
     }
+    // The session plugin saves what it holds after every response, and it
+    // leaves an empty one alone. So a page asking on a timer never moves
+    // the idle clock, and never writes back a copy read a moment ago,
+    // which could bring back a session signed out in the meantime.
+    if (request.routeOptions.config.background) request.session = {} as typeof request.session;
   });
 });

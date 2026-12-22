@@ -6,7 +6,9 @@ import { formatDay } from "../../components/dates.js";
 import { TabList, TabPanel } from "../../components/tabs.js";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { FixedLists, ListEditor, TemplateEditor, type AdminConfig } from "./config-panels.js";
+import { FeedbackEmailsPanel } from "./feedback-emails-panel.js";
 import { IntakeFormsPanel } from "./intake-forms-page.js";
+import { PageHeader } from "../../components/page-header.js";
 
 // M31: NMBM has no IT staff, so anything they'll want to tune is a
 // field here rather than a request for a deploy. Every change is
@@ -30,6 +32,7 @@ const CONFIG_TABS = [
   { id: "consent-forms", label: "Consent forms" },
   { id: "intake", label: "Intake" },
   { id: "housing", label: "Housing lists" },
+  { id: "feedback-emails", label: "Feedback emails" },
   { id: "fixed", label: "Set by the system" },
 ] as const;
 
@@ -69,11 +72,15 @@ export default function SettingsPage() {
 
   return (
     <div className="ds-record">
-      <h1 className="ds-display">Settings</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        How the rest of the system is set up: its limits, and the lists its forms offer. A change applies to everyone as soon as it is saved,
-        and is recorded in the audit log.
-      </p>
+      <PageHeader
+        title="Settings"
+        intro={
+          <>
+            How the rest of the system is set up: its limits, and the lists its forms offer. A change applies to
+            everyone as soon as it is saved, and is recorded in the audit log.
+          </>
+        }
+      />
       <TabList
         tabs={[...CONFIG_TABS]}
         active={tab}
@@ -138,6 +145,9 @@ export default function SettingsPage() {
             <ListEditor key={key} listKey={key} list={config.lists[key]} onChanged={loadConfig} />
           ))}
         </div>
+      </TabPanel>
+      <TabPanel id="feedback-emails" active={tab} idPrefix="config">
+        <FeedbackEmailsPanel />
       </TabPanel>
       <TabPanel id="fixed" active={tab} idPrefix="config">
         <FixedLists />

@@ -53,7 +53,7 @@ export function CarePlanGoals({
   return (
     <div className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="ds-section-heading">Goals</h3>
+        <h3 className="nmbm-label">Goals</h3>
         {editable && !adding && (
           <button onClick={() => setAdding(true)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
             Add a goal
@@ -208,12 +208,10 @@ function GoalRow({
 
   return (
     <li className="px-4 py-3 text-sm">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <CategoryTag name={goal.categoryName} />
-          <span className="ds-their-words text-ds-ink">{goal.title}</span>
-        </div>
+      <div className="ds-cols">
+        <span className="ds-their-words text-ds-ink">{goal.title}</span>
         <div className="flex flex-wrap items-center gap-1.5">
+          <CategoryTag name={goal.categoryName} />
           {goal.outcome && <Pill tone={outcomeTone(goal.outcome)}>{GOAL_OUTCOME_LABELS[goal.outcome]}</Pill>}
           {pastTarget(goal) && <Pill tone="warn">Past target date</Pill>}
         </div>

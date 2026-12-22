@@ -23,6 +23,9 @@ substitutions:
   _REDIRECT_URI: "" # https://<service-url>/auth/google/callback
   _WORKSPACE_DOMAIN: ""
   _DOCUMENTS_BUCKET: "" # PROJECT-nmbm-documents
+  # The Workspace address feedback emails are sent from. Empty means no
+  # email: set it only after the steps in docs/DEPLOY.md, "Feedback emails".
+  _MAIL_SENDER: ""
   _MIN_INSTANCES: "0"
   _MAX_INSTANCES: "3"
   # Staging only. Loads the invented staff and participants after the
@@ -118,7 +121,7 @@ steps:
           --no-invoker-iam-check \
           --port=8080 --cpu=1 --memory=512Mi \
           --min-instances=${_MIN_INSTANCES} --max-instances=${_MAX_INSTANCES} --timeout=60s \
-          --set-env-vars="NODE_ENV=production,TRUST_PROXY=true,DATABASE_SOCKET_DIR=/cloudsql/${_SQL_INSTANCE},GOOGLE_OIDC_CLIENT_ID=${_GOOGLE_CLIENT_ID},GOOGLE_OIDC_REDIRECT_URI=${_REDIRECT_URI},GOOGLE_WORKSPACE_DOMAIN=${_WORKSPACE_DOMAIN},DOCUMENTS_BUCKET=${_DOCUMENTS_BUCKET}" \
+          --set-env-vars="NODE_ENV=production,TRUST_PROXY=true,DATABASE_SOCKET_DIR=/cloudsql/${_SQL_INSTANCE},GOOGLE_OIDC_CLIENT_ID=${_GOOGLE_CLIENT_ID},GOOGLE_OIDC_REDIRECT_URI=${_REDIRECT_URI},GOOGLE_WORKSPACE_DOMAIN=${_WORKSPACE_DOMAIN},DOCUMENTS_BUCKET=${_DOCUMENTS_BUCKET},MAIL_SENDER=${_MAIL_SENDER}" \
           --set-secrets="DATABASE_URL=nmbm-database-url:latest,SESSION_SECRET=nmbm-session-secret:latest,GOOGLE_OIDC_CLIENT_SECRET=nmbm-google-client-secret:latest"
 
 images:

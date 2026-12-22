@@ -97,7 +97,7 @@ export function ClientTagsSection({
           }}
         />
       ) : (
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="ds-cols">
           <div className="min-w-0">
             <span className={tag.state === "current" ? "ds-tag" : "ds-tag ds-tag--none"}>{tag.label}</span>
             {tag.state !== "current" && (
@@ -120,7 +120,7 @@ export function ClientTagsSection({
             </span>
           )}
           {removing === tag.id && (
-            <div className="nmbm-alert nmbm-alert--warn mt-2 w-full flex-wrap items-center" role="alertdialog" aria-label={`Remove ${tag.label}`}>
+            <div className="nmbm-alert nmbm-alert--warn col-span-full mt-2 w-full flex-wrap items-center" role="alertdialog" aria-label={`Remove ${tag.label}`}>
               <p className="flex-1">
                 Remove “{tag.label}”? It comes off the record and out of reports. If the client was under it and it has ended, give it an end date
                 instead.
@@ -183,7 +183,7 @@ export function ClientTagsSection({
       )}
       {ended.length > 0 && (
         <div className="mt-2">
-          <button type="button" onClick={() => setShowEnded((v) => !v)} className="text-xs text-ds-muted underline underline-offset-2">
+          <button type="button" onClick={() => setShowEnded((v) => !v)} className="ds-text-btn">
             {showEnded ? "Hide" : "Show"} {ended.length} ended
           </button>
           {showEnded && <ul className="mt-1 text-sm">{ended.map(row)}</ul>}

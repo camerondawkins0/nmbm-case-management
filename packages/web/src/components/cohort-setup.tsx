@@ -48,11 +48,7 @@ export function CohortStatusActions({ cohort, act }: { cohort: CohortDetail["coh
               o.done,
             );
           }}
-          className={`rounded px-3 py-1.5 text-sm ${
-            o.status === "canceled"
-              ? "border border-ds-control text-ds-muted hover:text-state-alert"
-              : "border border-ds-control text-ds-ink"
-          }`}
+          className={`nmbm-btn nmbm-btn--md ${o.status === "canceled" ? "nmbm-btn--danger" : "nmbm-btn--secondary"}`}
         >
           {o.label}
         </button>
@@ -83,11 +79,11 @@ export function AddClassDate({ cohortId, act }: { cohortId: string; act: Act }) 
         });
       }}
     >
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Date
         <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
       </label>
-      <label className="flex flex-1 flex-col gap-1 text-sm">
+      <label className="ds-field flex-1">
         Topic (optional)
         <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. Recognizing triggers" className={inputClass} />
       </label>
@@ -104,7 +100,7 @@ export function EnrollPanel({ cohortId, rosterIds, act }: { cohortId: string; ro
   const results = useParticipantSearch(parseSearch(text));
   return (
     <div className="mt-3">
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Find a client by name or date of birth
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Rivera or 4/3/1981" className={inputClass} />
       </label>
@@ -113,7 +109,7 @@ export function EnrollPanel({ cohortId, rosterIds, act }: { cohortId: string; ro
         <ul className="ds-list mt-2">
           {results.length === 0 && <li className="px-3 py-2 text-sm text-ds-muted">No matching records you can open.</li>}
           {results.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+            <li key={r.id} className="ds-cols ds-cols--middle px-3 py-2 text-sm">
               <span>
                 <span className="font-medium">
                   {r.firstName} {r.lastName}
@@ -161,7 +157,7 @@ export function WithdrawButton({ enrollmentId, name, act }: { enrollmentId: stri
           `${name} withdrawn.`,
         );
       }}
-      className="nmbm-btn nmbm-btn--danger nmbm-btn--sm ml-2"
+      className="nmbm-btn nmbm-btn--danger nmbm-btn--sm"
     >
       Withdraw…
     </button>
@@ -217,19 +213,19 @@ export function CohortDetailsForm({
         ).then((ok) => ok && onDone());
       }}
     >
-      <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+      <label className="ds-field sm:col-span-2">
         Cohort name
         <input required value={form.name} onChange={set("name")} className={inputClass} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Starts
         <input type="date" required value={form.startDate} onChange={set("startDate")} className={inputClass} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Ends (optional)
         <input type="date" value={form.endDate} min={form.startDate} onChange={set("endDate")} className={inputClass} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Facilitator
         <select value={form.facilitatorId} onChange={set("facilitatorId")} className={inputClass}>
           <option value="">Not set</option>
@@ -240,7 +236,7 @@ export function CohortDetailsForm({
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         Classes needed to complete
         <input type="number" min={1} value={form.requiredSessions} onChange={set("requiredSessions")} placeholder="none set" className={inputClass} />
       </label>

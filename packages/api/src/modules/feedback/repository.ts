@@ -15,6 +15,11 @@ export async function listAll(db: Db) {
   return db.select().from(feedbackItems).orderBy(desc(feedbackItems.createdAt));
 }
 
+export async function find(db: Db, id: string) {
+  const [row] = await db.select().from(feedbackItems).where(eq(feedbackItems.id, id));
+  return row;
+}
+
 export async function listBySubmitter(db: Db, submittedById: string) {
   return db
     .select()

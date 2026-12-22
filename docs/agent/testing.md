@@ -1,6 +1,6 @@
 # Testing
 
-848 tests in `packages/api/test/`, run by vitest against a real Postgres.
+914 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -65,6 +65,7 @@ dev-login route, and assert on HTTP responses.
 | `partner-links.test.ts` | Partner referral links: only `partner_links.manage` makes them; the secret shown once and stored as a hash; revoked, expired and never-existed answered identically; replace kills the old link; a referral lands in intake's queue with no recorder, the partner as source and its address, plan or plan name; a receipt only; refusals naming fields without echoing values; the honeypot keeping nothing; another site's page and an oversized body refused; admitting from one; the hourly cap per link, held under a concurrent burst; the sender's position, phone and email taken separately and checked, refused without echoing; the per-address cap; audit with a null actor and nothing about the person; the needs offered from the Settings list (not retired, not another list's), kept as they read, with additional needs, one or the other required; nothing accepted without the consent confirmation, its time recorded, and the database refusing a link referral without it |
 | `record-export.test.ts` | Who can export; purpose required; the audit line with the purpose; the whole record with answers in words; scoping through a role that can export but only sees its own caseload |
 | `documents.test.ts` | Upload, confirm and open through the local storage stand-in; confirm refused until the file arrives; opaque keys; views audited; consent scans same-person only; type and size refused; tampered links refused; other workers' documents 404; void keeps the row and stops it opening |
+| `client-assistance.test.ts` | Appointments, transportation and financial assistance (migration 0047): where one stands derived from its day; each tab's own permission, read by anyone who can see the client and answered as missing to anyone else; nothing new on a closed stay; called off ahead of the day but not kept or missed before it; outcomes taken back; the ride total counting only rides that are over, and money adding up without floats; a ride only for the client's own live appointment, a receipt only from their own uploaded documents; dates and money in the trail old and new, typed text only named; the database's own checks; the whole-record export and the three report subjects |
 | `client-ids.test.ts` | The client ID: NMBM- and four digits from intake, on the record and the list, up by one, never the same twice even at the same moment, not settable by a request, refused as a duplicate and as a change by the database, four digits a minimum not a maximum; existing clients numbered from NMBM-0001 in creation order by the real migration on a copy, and the next one carrying on; the External ID optional, trimmed, 100 characters, not unique, changed and cleared by who can edit, audited by name only, in the export; search by either ID however typed, one digit allowed, prefix only, scoped; reports: the client ID without names, the External ID only with them, the client ID first in every client subject |
 | `restricted-details.test.ts` | The External ID and prior authorization number, each behind its own view permission: left out (not blanked) of the record, both lists, search and the whole-record export for someone without it, and their search not matching on it; refused on intake and on a details change, a 403 not a silent drop; the report columns missing from the catalog and refused when asked for; the External ID blanked in the housing service CSV; default grants keeping the External ID where it was; the prior authorization number at most 100 characters, audited by name |
 | `compliance.test.ts` | The compliance page: only for `compliance.view` (QA, Program Manager, Clinical Director, never a CHW); a consent on file that ran out or runs out within 30 days, each kind on its own, only the newest of a kind, a revoked one not chased, and a client with no consent of a kind not listed; the record's own care plan and missed-contact rules; notes waiting 7 days for sign-off, not ones from this week; per case manager counts including a clean caseload; a caseload-only holder seeing only their own clients. The staff page's last sign-in, and nothing for someone who never signed in |
@@ -72,11 +73,14 @@ dev-login route, and assert on HTTP responses.
 | `cs-billing.test.ts` | Community Supports billing (migration 0043): the 8-minute rule and billing periods with no database; an authorization's contract set only with `billing.enroll`, audited, never a retired contract; only DHCS's codes for the authorization's service (outreach not offered), another service's refused; units and charge from the minutes logged, the contract's rate or a cost given, too short refused; a diagnosis code required; one live line per piece of work and a per-diem code once a day, voiding freeing both; corrections before invoicing, keeping the cost unless the code changes; caseload parity (out of reach as missing) and `billing.encounters.void` to void; billed work not voidable until its billing is; a deposit billed only once paid, as one unit of the amount; Community Supports invoices taking only their contract's lines in the period, never on an ECM invoice, counting lines with no contract, filing DHCS's columns plus the authorization number, voiding freeing lines; rates by `billing.configure`, a new one retiring the old, Community Supports codes only; the database's triggers and charge check; audit |
 | `csv.test.ts` | The formula-injection guard and RFC 4180 quoting, no database |
 | `interim-housing.test.ts` | Bed-night arithmetic and monthly and quarterly utilization (outages, overrides, the exit day free); rent from the room unless given, explicit empty kept, a room-rate change leaving residents alone, rent changes audited; no overlapping or backdated clash on a bed, the exit day free, one bed per person, outages and enrollment refusing a placement, list options from the right list and not retired; names hidden off the caseload, `notShown`, 404 parity, 403s by permission; moves keeping dates; exit outcomes required, terminated still counted; hold; void; reviews derived and moving with the entry date, recorded once; calls only after exit and housed-at-90 after a void; retiring refused while occupied; duplicate room and bed names; month-note override; exit counts in Settings; bed types set by room or bed (configure only), kept with a finished stay, followed by the current one and a move, split in the figures and in the CSV; the CSV scoped, formula-safe, without notes, audited; placements on the record |
-| `direct-access.test.ts` | Requests sent straight to the API with another worker's ids: a case manager with the same permissions can't read or write any part of the record, and nothing changes; narrow roles holding a reviewer, reassign, close, withdraw, export or follow-up permission reach only their own records; class rosters whole only for people who run classes; another site's page can't make a change; malformed parameters are a 400 or 404; nothing without a session; for each of 62 id-taking requests (housing and client tags included), someone else's id and an id that doesn't exist get identical answers (status and body) |
+| `direct-access.test.ts` | Requests sent straight to the API with another worker's ids: a case manager with the same permissions can't read or write any part of the record, and nothing changes; narrow roles holding a reviewer, reassign, close, withdraw, export or follow-up permission reach only their own records; class rosters whole only for people who run classes; another site's page can't make a change; malformed parameters are a 400 or 404; nothing without a session; for each of 76 id-taking requests (housing, client tags, appointments, rides and financial assistance included), someone else's id and an id that doesn't exist get identical answers (status and body) |
 | `routes-authorized.test.ts` | Reads `packages/api/src` and fails on any route with neither `authorize()` nor a `PUBLIC_BY_DESIGN` entry, and on entries that are no longer open; no database |
+| `web-layout.test.ts` | Reads `packages/web/src` and fails on a table or a page title written outside the shared components, and on exceptions that are no longer one; no database |
 | `staff-invites.test.ts` | Staff added before their first sign-in: only `admin.users.manage`; the roles given at the first sign-in and nothing given twice; the trail, grants under the admin who chose them; addresses lower-cased and matched in any case; the Workspace domain only, none without one; one waiting invite per address, none for an existing account; the giving rule on adding and editing; edits reaching the sign-in; a removed invite giving nothing; no edits once used; a role retired since not given; no invite still a role-less account, found again in any case |
 | `secondary-case-manager.test.ts` | The optional second case manager: on their caseload to see and write, listed once; nothing once taken off or replaced, the row kept with who ended it; named at intake; never the case manager, never someone who can't hold a caseload, never on a closed record; `participants.assign` only; one open per client in the database; promoted rather than doubled when the case is handed to them; ended on close with no closed-record window; blocking deactivation, naming the client; audited; in the export |
 | `synthetic-data.test.ts` | The synthetic data migrations, on a database of their own built as staging's is: refused (writing nothing) on a database with clients the demo seed didn't make, and on an empty one; on Google Cloud only in `nmbm-dev-cms`, and refused when the project can't be read; each step applied once and recorded; a step failing partway leaving nothing; `0001` filling every area since the demo seed, and applying on the barest database an older seed left (adding the staff, lists and clinical templates it needs); a CHW still seeing only their own caseload, the invoice file holding its lines, every saved report running for its owner; `0002` putting the housing authorizations under a contract with rates, billing their work and paid deposits, and invoicing before this month |
+| `notifications.test.ts` | The bell: each event reaches the right people and nobody else (review chains, the author, both workers on a case, intake for a partner's referral), leaves the list when it's dealt with, the client moves on or the permission goes, comes back unread when it happens again; never the person who did it or a deactivated account; one person can't read or mark another's; the poll neither keeps a session open nor writes it |
+| `feedback.test.ts` | Feedback emails: everything written reaches every address, a failure or no setup never loses the report and is said in the queue; NMBM's own addresses only, Settings' permission, removed not deleted; the test email. The message itself (no header from typed text, long subjects in any language) and the exchange with Google, against a stand-in |
 | `sign-in.test.ts` | OAuth state, refusal reasons, session regeneration, idle timeout, form-post sign-out, audit |
 
 `staffWith(db, [permissions])` in `test/support/fixtures.ts` makes a
@@ -96,6 +100,20 @@ test.
 
 | Rule broken | Caught by |
 |---|---|
+| The person who did a thing told about it, or a deactivated account told | notifications: took the client on themselves; tells no deactivated account |
+| A note, care plan, referral or report left on the list after it's dealt with (each separately) | notifications: stops once somebody has; returned and fixed; what was decided; until somebody picks it up. feedback: whoever works the queue |
+| A client's name kept after the client moves on, or a permission's notifications kept after it goes | notifications: forgets the name; follows a permission taken away |
+| The other chain's reviewers told, or a self-approved note told (each guarded twice, so caught with both guards broken) | notifications: only to the chain the note is in; nobody has to sign off |
+| One person's list or marking read open to another | notifications: nobody else's to read or to mark |
+| Admission, readmission, reassignment, the secondary case manager or a resubmitted note not told (each separately) | notifications: a client given to; comes back to them; returned and fixed |
+| The poll counted as activity, or saving the session | notifications: doesn't keep an unattended session open; never writes the session |
+| An address outside the domain, or one only ending like it, allowed on the feedback list | feedback: only NMBM's own addresses |
+| A mail failure refusing the report, or its raw error shown | feedback: failing never loses the report |
+| A removed address still emailed, or its removal not audited | feedback: stops at once when one is taken off |
+| The list changeable with the queue's permission alone | feedback: the Settings permission's to change |
+| Saving a report's status unchanged told as news | feedback: whoever works the queue |
+| A typed line break starting a mail header, or a long subject split inside a character | feedback: can't have a header slipped in; a long subject in any language |
+| Asking Google for more than sending, or a new token for every message | feedback: asks Google for one thing only |
 | A grid counted as required-met with a row blank (forms, intake, notes, each separately) | grid-questions: required row by row; won't complete a required grid; note refused with a row blank |
 | Grid answers not checked against the grid's rows and choices | grid-questions: a grid's answer; refuses ones that don't fit; the participant's link |
 | A rule allowed to ask what a grid says, or the evaluator reading a grid as text | grid-questions: lets a rule follow a grid only as answered or not |
@@ -250,6 +268,7 @@ test.
 | An explicit empty rent replaced by the room's rate; reviews that never fell due before an exit still listed; voided placements listed; the exit day counted as a night | interim-housing |
 | Confirm not checking storage; pending rows listed; views not audited; voided file still opening; consent scan on another person; download not caseload-scoped | documents |
 | Upload signature ignoring type; size not enforced; signature not checked; key carrying the participant id; any file type accepted | documents (the key mutation was first written as a no-op and redone) |
+| An outcome taken before its day, or a kept appointment moved ahead; typed text put in the audit log; an edit that changes nothing audited; rides still to come, voided rides or voided assistance counted; this stay's total not split out; another client's appointment or document accepted, or a voided or unfinished one; an unchanged link checked again; 102.1 read as a change from 102.10; assistance dated ahead; entries on a closed stay; an intern logging money; reading or writing not scoped to the caseload; reports showing voided rows, calling a past appointment coming up, or offering payees without the name permission (the unchanged link and the 102.10 were missed at first and their tests strengthened) | client-assistance, and direct-access for the writes |
 | Production falling back to local disk; CSP blocking uploads to Cloud Storage | deployment |
 | Published version editable; new draft with fresh stable ids; two drafts; type change, forward reference or stale option allowed at publish; start on the oldest version | assessments |
 | Answers unchecked; unknown questions accepted; clearing ignored; required ignoring visibility; hidden answers kept; completion unaudited; start or read not caseload-scoped; retired form or closed episode startable | assessments |
@@ -304,6 +323,14 @@ shrink in the sense that matters: an entry that becomes guarded fails
 the stale-entry test until it's removed, so the list never claims a
 door is open when it isn't.
 
+## The layout guard
+
+`web-layout.test.ts` is a static scan too, of the web app's source: a
+`<table>` outside `components/data-table.tsx`, or a `ds-display` title
+outside `components/page-header.tsx`, fails until it uses the component or
+is named in the test with the reason it doesn't. The rules it keeps are in
+`docs/BRANDING.md`, "Columns and alignment". It can't see how a page looks.
+
 ## What isn't covered
 
 - **The web app.** No component or browser tests; the pages have been
@@ -320,7 +347,10 @@ door is open when it isn't.
 - **Migration 0006's repair of stale assignments.** Rehearsed by hand
   against a staged copy; not in the suite, because a fresh test database
   never has the stale state.
-- **Smaller paths:** feedback, role grant/revoke and the last-administrator
+- **Real email.** The exchange with Google is tested against a stand-in.
+  That a super admin's grant works is checked by hand with "Send a test
+  email" in Settings (DEPLOY.md, "Feedback emails").
+- **Smaller paths:** role grant/revoke and the last-administrator
   guard, referral outcome recording, the dashboard's referral chasing,
   care-plan editing and resubmission.
 

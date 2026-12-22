@@ -994,6 +994,31 @@ reported and later billed. So:
   free-text note (minimum necessary); it covers only clients the
   exporter can see and is audited with its dates and row count.
 
+## Appointments, rides and financial assistance are logs, not workflows
+
+Three tabs on the record (asked for by NMBM's staff, December 2026).
+They say what was arranged and what was given. None approves, books or
+pays anything.
+
+- **Where one stands is derived from its day.** Only the outcome is
+  stored, with who said so. An appointment or ride whose day has passed
+  with none reads "Outcome not recorded", never "Scheduled".
+- **Something can be canceled ahead of its day, but not kept, missed or
+  completed before it.**
+- **Financial assistance is money already given**, so never a future
+  date and never zero. Community Supports deposits keep their own
+  approval and billing on the Housing tab; this tab says what they come
+  to and doesn't add them in, so nothing is counted twice.
+- **The ride total is rides that are over.** The price on one still to
+  come is an estimate.
+- **A ride's appointment and a payment's receipt are the same client's.**
+  Anyone else's is refused in the words used for one that doesn't exist.
+- **Entry needs an open stay; anyone who can see the client can read.**
+  Each tab has its own write permission.
+- **An edit's old and new dates and amounts go in the audit log; typed
+  text is only named.** Addresses, clinics and payees say a lot about a
+  person, and the log is read by people who may not see that client.
+
 ## Interim housing: who is in which bed, derived from placements
 
 The bed board, ported from the WSL system and kept beside the Community
@@ -1313,3 +1338,31 @@ offering retires it). A template's form is fixed when it's made.
   person's decision, and is still refused while the worker holds open
   assignments.
 
+## A notification points at a record and never keeps what it says
+
+- A row is who, what kind and which record. The words are written when
+  the list is read, and only for what still stands: a note somebody else
+  has since approved, a client since handed on and a permission since
+  taken away all drop out with nothing to clean up. Never store a
+  client's name, or any text, in `notifications`.
+- `notify()` tells everyone holding the permission, whether or not they
+  can see the client; `stillStands()` decides on each read. A new kind
+  needs a case in both of `modules/notifications/service.ts`'s switches,
+  the shared list and the database's CHECK.
+- Never the person who did it, never a deactivated account.
+- One row per person, kind and record: the same thing again brings it
+  back unread. The history is the audit log's.
+- The poll is a `background` route. It must never move the idle clock or
+  save the session, or an open tab would keep a shared computer signed in
+  until the 10-hour limit, and could bring back a session just ended.
+
+## A report outlives its email (M31)
+
+- The report is saved first. A mail failure is recorded on it
+  (`email_error`) and shown in the queue; it never refuses the report or
+  shows the submitter an error.
+- It's sent before the response, not after: Cloud Run stops the processor
+  once a response has gone.
+- Recipients are in `GOOGLE_WORKSPACE_DOMAIN` only. A report is free text
+  about people's work and can name a client; mail outside the Workspace
+  isn't under NMBM's BAA.

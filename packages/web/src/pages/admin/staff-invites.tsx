@@ -97,10 +97,10 @@ export function StaffInvites({
                 />
               ) : (
                 <>
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="ds-cols">
                     <div className="min-w-0">
                       <span className="font-medium text-ds-ink">{invite.displayName ?? invite.email}</span>
-                      {invite.displayName && <span className="ml-2 text-sm text-ds-muted">{invite.email}</span>}
+                      {invite.displayName && <span className="block text-sm text-ds-muted">{invite.email}</span>}
                     </div>
                     <Pill tone="muted">Not signed in yet</Pill>
                   </div>
@@ -186,7 +186,7 @@ function InviteForm({
       className={bare ? "" : "nmbm-card nmbm-card--dense mt-3"}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="ds-field">
           Google address
           <input
             required
@@ -198,7 +198,7 @@ function InviteForm({
             className="nmbm-control"
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="ds-field">
           Name (optional, until Google gives theirs)
           <input
             value={draft.displayName}
@@ -208,7 +208,7 @@ function InviteForm({
         </label>
       </div>
       <fieldset className="mt-3">
-        <legend className="text-sm">Roles they'll have</legend>
+        <legend className="nmbm-label">Roles they'll have</legend>
         {[true, false].map((builtin) => {
           const choices = roles.filter((r) => r.builtin === builtin);
           return (
@@ -217,7 +217,7 @@ function InviteForm({
                 <p className="text-xs text-ds-muted">{builtin ? "Built-in roles" : "Added roles"}</p>
                 <div className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-2">
                   {choices.map((r) => (
-                    <label key={r.code} className="flex items-center gap-2 text-sm">
+                    <label key={r.code} className="ds-check flex">
                       <input
                         type="checkbox"
                         checked={draft.roleCodes.includes(r.code)}

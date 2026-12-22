@@ -25,23 +25,23 @@ export function DueLists({
 }) {
   if (reviews.length === 0 && followUps.length === 0) return null;
   return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
       {reviews.length > 0 && (
         <section className="nmbm-card nmbm-card--dense">
           <h2 className="ds-section-heading">
             Reviews due <span className="ds-count ds-count--warn">{reviews.length}</span>
           </h2>
-          <ul className="mt-2 flex flex-col gap-1.5 text-sm">
+          <ul className="mt-2 flex flex-col gap-3 text-sm">
             {reviews.map((r) => (
-              <li key={`${r.stayId}-${r.dayOffset}`} className="flex flex-wrap items-center gap-2">
-                <PersonLink p={r} />
-                <Pill tone="warn">{reviewName(r.dayOffset)}</Pill>
-                <span className="ds-num text-xs text-ds-muted">{bedName(r)}</span>
-                <span className="text-xs text-ds-muted">
-                  due <DateText value={r.dueOn} />
+              <li key={`${r.stayId}-${r.dayOffset}`} className="ds-due">
+                <span>
+                  <PersonLink p={r} />
+                  <span className="block text-xs text-ds-muted">
+                    {bedName(r)}, due <DateText value={r.dueOn} />
+                  </span>
                 </span>
-                <span className="flex-1" />
-                <button type="button" className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm" onClick={() => onOpen(r.stayId)}>
+                <Pill tone="warn">{reviewName(r.dayOffset)}</Pill>
+                <button type="button" className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm" onClick={() => onOpen(r.stayId)}>
                   Open
                 </button>
               </li>
@@ -54,7 +54,7 @@ export function DueLists({
           <h2 className="ds-section-heading">
             Follow-up calls due <span className="ds-count ds-count--warn">{followUps.length}</span>
           </h2>
-          <ul className="mt-2 flex flex-col gap-1.5 text-sm">
+          <ul className="mt-2 flex flex-col gap-3 text-sm">
             {followUps.map((f) => (
               <FollowUpRow key={`${f.stayId}-${f.dayOffset}`} f={f} canRecord={canRecord} onChanged={onChanged} />
             ))}
@@ -85,16 +85,17 @@ function FollowUpRow({ f, canRecord, onChanged }: { f: DueFollowUp; canRecord: b
     }
   }
   return (
-    <li className="flex flex-wrap items-center gap-2">
-      <PersonLink p={f} />
-      <Pill tone="warn">{f.dayOffset}-day call</Pill>
-      <span className="text-xs text-ds-muted">
-        left <DateText value={f.exitDate} />, due <DateText value={f.dueOn} />
+    <li className="ds-due">
+      <span>
+        <PersonLink p={f} />
+        <span className="block text-xs text-ds-muted">
+          left <DateText value={f.exitDate} />, due <DateText value={f.dueOn} />
+        </span>
       </span>
-      <span className="flex-1" />
+      <Pill tone="warn">{f.dayOffset}-day call</Pill>
       {canRecord &&
         (asking ? (
-          <span className="flex flex-wrap items-center gap-1.5">
+          <span className="ds-due__ask">
             <span className="text-xs text-ds-secondary">Still housed when you reached them?</span>
             <button type="button" className="nmbm-btn nmbm-btn--dark nmbm-btn--sm" disabled={busy} onClick={() => void record(true)}>
               Still housed
@@ -104,11 +105,11 @@ function FollowUpRow({ f, canRecord, onChanged }: { f: DueFollowUp; canRecord: b
             </button>
           </span>
         ) : (
-          <button type="button" className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm" onClick={() => setAsking(true)}>
+          <button type="button" className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm" onClick={() => setAsking(true)}>
             Record
           </button>
         ))}
-      {problem && <span className="w-full text-xs text-state-alert">{problem}</span>}
+      {problem && <span className="col-span-full text-xs text-state-alert">{problem}</span>}
     </li>
   );
 }

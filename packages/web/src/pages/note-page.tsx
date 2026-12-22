@@ -22,6 +22,7 @@ import {
   type ClinicalDraft,
 } from "../components/clinical-note.js";
 import { BuiltNoteView, NoteTemplateFields, useTemplateVersion } from "../components/note-template-fields.js";
+import { PageHeader } from "../components/page-header.js";
 
 // One note, on a page of its own (/notes/:id). A SOAP, DAP or GIRP note is
 // a dozen fields and several long sections: read in place on the record it
@@ -88,28 +89,30 @@ export default function NotePage({ me }: { me: Me }) {
           { label: `${title}, ${note.serviceDate}` },
         ]}
       />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">{title}</h1>
-          <p className="mt-1 text-sm text-ds-muted">
+      <PageHeader
+        title={title}
+        intro={
+          <>
             <Link to={recordHref} className="ds-link">
               {client}
             </Link>{" "}
             · <DateText value={note.serviceDate} />
             {note.serviceName && ` · ${note.serviceName}`}
-          </p>
-        </div>
-        <div className="ds-note-page__actions flex flex-wrap gap-2">
-          {canRevise && !revising && (
-            <button type="button" onClick={() => setRevising(true)} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">
-              Revise and resubmit
+          </>
+        }
+        actions={
+          <>
+            {canRevise && !revising && (
+              <button type="button" onClick={() => setRevising(true)} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">
+                Revise and resubmit
+              </button>
+            )}
+            <button type="button" onClick={() => window.print()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
+              Print
             </button>
-          )}
-          <button type="button" onClick={() => window.print()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
-            Print
-          </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {notice && (
         <p className="nmbm-alert nmbm-alert--ok mt-4" role="status">
@@ -127,7 +130,7 @@ export default function NotePage({ me }: { me: Me }) {
       )}
 
       <div className="ds-note-page">
-        <div className="nmbm-card">
+        <div className="nmbm-card nmbm-card--dense">
           {revising ? (
             <RevisionForm
               note={note}
@@ -294,7 +297,7 @@ function RevisionForm({ note, onCancel, onSaved }: { note: NoteDetail; onCancel:
     <form onSubmit={submit} className="flex flex-col gap-3" aria-label="Revise the note">
       <h2 className="ds-section-heading">Revise and resubmit</h2>
       <div className="flex flex-wrap gap-4">
-        <label className="flex items-center gap-2 text-sm text-ds-secondary">
+        <label className="ds-check flex">
           Date of service
           <input
             type="date"
@@ -306,7 +309,7 @@ function RevisionForm({ note, onCancel, onSaved }: { note: NoteDetail; onCancel:
           />
         </label>
         {sameStay && (openGoals.length > 0 || note.goalId) && (
-          <label className="flex items-center gap-2 text-sm text-ds-secondary">
+          <label className="ds-check flex">
             Goal
             <GoalSelect goals={openGoals} value={goalId} onChange={setGoalId} keep={note.goalId ? { id: note.goalId, title: note.goalTitle } : null} />
           </label>

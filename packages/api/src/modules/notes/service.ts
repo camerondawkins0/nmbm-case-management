@@ -13,6 +13,7 @@ import { noContactState } from "../../lib/rules.js";
 import * as repository from "./repository.js";
 import { conflict, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { notify } from "../../lib/notify.js";
 import { assertNoteService, assertNoteTemplate } from "../config/service.js";
 import { builtNoteContent } from "../config/note-template-builder.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
@@ -55,6 +56,21 @@ export function noteContent(
     throw e;
   }
   return { body: renderClinicalNote(form, content), clinicalForm: form, clinicalContent: content };
+}
+
+// A note waiting for sign-off, to whoever signs off its chain (U6).
+export async function notifyReviewers(
+  db: Db,
+  note: { id: string; participantId: string; clinicalReview: boolean },
+  authorId: string,
+) {
+  await notify(db, {
+    kind: "note_submitted",
+    entityId: note.id,
+    participantId: note.participantId,
+    actorId: authorId,
+    to: { holding: [note.clinicalReview ? "notes.approve.clinical" : "notes.approve"] },
+  });
 }
 
 // M6: logging an attempt is what advances the ladder, so the response
@@ -114,6 +130,7 @@ export async function recordNote(
     entityId: note.id,
     detail: `Date of service ${serviceDate}`,
   });
+  if (!selfApproved) await notifyReviewers(db, note, authorId);
 
   const [count, payer] = await Promise.all([
     repository.consecutiveNoContacts(db, episode.id),

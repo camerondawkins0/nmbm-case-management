@@ -47,7 +47,7 @@ export function LinkHandover({ issued, onDone }: { issued: IssuedLink; onDone: (
   const url = `${window.location.origin}/f/${issued.token}`;
   return (
     <div className="mt-3 nmbm-alert nmbm-alert--warn">
-      <h3 className="text-sm font-semibold text-ds-ink">Give these to the participant</h3>
+      <h3 className="ds-section-heading">Give these to the participant</h3>
       <p className="mt-1 text-sm text-ds-secondary">
         Shown once — the passcode can't be looked up again. If it's lost, make a new link.
       </p>
@@ -131,7 +131,7 @@ export function LinkStatus({
               onIssued(await api<IssuedLink>(`${path}/link`, { method: "POST" }));
             })
           }
-          className="underline underline-offset-2 hover:text-ds-ink"
+          className="ds-text-btn"
         >
           New link and passcode
         </button>

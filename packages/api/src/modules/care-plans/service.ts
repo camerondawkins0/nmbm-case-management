@@ -3,6 +3,8 @@ import type { CarePlanCreate, CarePlanReview } from "@nmbm/shared";
 import { notFound, conflict, badRequest } from "../../plugins/errors.js";
 import * as repository from "./repository.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { notify } from "../../lib/notify.js";
+import { workersOn } from "../../lib/caseload.js";
 import { carePlans } from "@nmbm/db";
 import { and, eq } from "drizzle-orm";
 
@@ -68,11 +70,36 @@ export async function changedAfterApproval(db: Db, planId: string, actorId: stri
 // U6: a CHW submits, they don't self-approve. Sending it back to the
 // author is a state change, not a delete-and-redo, so the review note
 // survives for them to read.
-export async function submitForReview(db: Db, id: string) {
+export async function submitForReview(db: Db, id: string, actorId: string) {
   const plan = await load(db, id);
   if (plan.status === "pending_review") throw conflict("Already submitted");
   if (plan.status === "approved") throw conflict("Already approved");
-  return repository.setStatus(db, id, "pending_review", {});
+  const row = await repository.setStatus(db, id, "pending_review", {});
+  await notify(db, {
+    kind: "care_plan_submitted",
+    entityId: id,
+    participantId: plan.participantId,
+    actorId,
+    to: { holding: ["care_plans.approve"] },
+  });
+  return row;
+}
+
+// A plan doesn't record who wrote it, and it belongs to the case: what
+// was decided goes to whoever is working it now.
+async function notifyWorkers(
+  db: Db,
+  kind: "care_plan_approved" | "care_plan_returned",
+  plan: { id: string; participantId: string },
+  actorId: string,
+) {
+  await notify(db, {
+    kind,
+    entityId: plan.id,
+    participantId: plan.participantId,
+    actorId,
+    to: { userIds: await workersOn(db, plan.participantId) },
+  });
 }
 
 export async function approve(db: Db, id: string, approverId: string) {
@@ -90,6 +117,7 @@ export async function approve(db: Db, id: string, approverId: string) {
     entityType: "care_plan",
     entityId: id,
   });
+  await notifyWorkers(db, "care_plan_approved", plan, approverId);
   return row;
 }
 
@@ -117,6 +145,7 @@ export async function returnForRevision(
     entityId: id,
     detail: input.reviewNote,
   });
+  await notifyWorkers(db, "care_plan_returned", plan, reviewerId);
   return row;
 }
 

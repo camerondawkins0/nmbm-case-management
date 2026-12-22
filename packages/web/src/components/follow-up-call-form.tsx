@@ -56,7 +56,7 @@ export function FollowUpCallForm({
   return (
     <form onSubmit={submit} className="ds-inset mt-3 flex flex-col gap-3">
       {error && <p className="text-sm text-state-alert">{error}</p>}
-      <label className="flex flex-col gap-1 text-xs text-ds-muted">
+      <label className="ds-field">
         How did the call go?
         <select value={outcome} onChange={(e) => setOutcome(e.target.value as FollowUpOutcome)} className={field}>
           {FOLLOW_UP_OUTCOMES.map((o) => (
@@ -66,7 +66,7 @@ export function FollowUpCallForm({
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-xs text-ds-muted">
+      <label className="ds-field">
         {reached ? "How are they doing?" : "Note (optional)"}
         <textarea
           value={note}
@@ -77,7 +77,7 @@ export function FollowUpCallForm({
         />
       </label>
       {reached && (
-        <label className="flex flex-col gap-1 text-xs text-ds-muted">
+        <label className="ds-field">
           How were NMBM's services received? (optional)
           <textarea value={feedback} onChange={(e) => setFeedback(e.target.value)} rows={2} className={field} />
         </label>
@@ -91,7 +91,7 @@ export function FollowUpCallForm({
           {saving ? "Saving…" : "Save call"}
         </button>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="text-sm text-ds-muted hover:underline">
+          <button type="button" onClick={onCancel} className="ds-text-btn">
             Cancel
           </button>
         )}

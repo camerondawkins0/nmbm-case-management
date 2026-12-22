@@ -74,12 +74,12 @@ export function SearchResults({ results, compact = false }: { results: SearchRes
   return (
     <ul className="ds-list">
       {results.map((r) => (
-        <li key={r.id} className={`flex flex-wrap items-center justify-between gap-2 px-4 ${compact ? "py-2" : "py-3"} text-sm`}>
+        <li key={r.id} className={`ds-cols ds-cols--wide px-4 ${compact ? "py-2" : "py-3"} text-sm`}>
           <span>
             <Link to={`/participants/${r.id}`} className="ds-person hover:underline">
               {r.firstName} {r.lastName}
             </Link>
-            <span className="ml-2 text-xs text-ds-muted">
+            <span className="block text-xs text-ds-muted">
               <span className="font-mono">{r.clientId}</span>
               {r.externalId && <> · Ext. {r.externalId}</>} · born <DateText value={r.dateOfBirth} />
             </span>

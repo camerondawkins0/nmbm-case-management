@@ -176,6 +176,12 @@ export const feedbackStatusUpdateSchema = z.object({
 });
 export type FeedbackStatusUpdate = z.infer<typeof feedbackStatusUpdateSchema>;
 
+// Lowercased, as the database keeps it: one address in two spellings
+// would be sent everything twice.
+export const feedbackRecipientSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Enter an email address").max(254),
+});
+
 // M15: recording that a form was signed. The expiry is computed from
 // the episode's enrollment date rather than supplied, so it can't be
 // quietly set to something convenient.

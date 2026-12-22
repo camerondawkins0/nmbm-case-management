@@ -33,6 +33,7 @@ import * as consentService from "../consents/service.js";
 import * as referralService from "../referrals/service.js";
 import * as incomingReferralService from "../incoming-referrals/service.js";
 import * as housingService from "../housing/service.js";
+import * as assistanceService from "../client-assistance/service.js";
 import * as programService from "../programs/service.js";
 import * as documentService from "../documents/service.js";
 import * as goalService from "../care-plans/goals.js";
@@ -245,6 +246,9 @@ export async function buildExport(
     // Housing Community Supports, including voided rows: the export is
     // everything held, and a void says when and why.
     housing: await housingService.housingFor(db, participantId),
+    appointments: await assistanceService.appointmentsFor(db, participantId),
+    transportation: await assistanceService.ridesFor(db, participantId),
+    financialAssistance: await assistanceService.assistanceFor(db, participantId),
     documents: documents.map(({ id: _id, ...d }) => d),
     omitted: [
       "The files of uploaded documents. They are listed here; each is opened from the record, and every opening is logged.",

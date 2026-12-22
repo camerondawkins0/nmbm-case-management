@@ -15,6 +15,13 @@ import {
   GOAL_OUTCOME_LABELS,
   PARTICIPANT_LABEL_PLURAL,
   CLIENT_TAG_STATE_LABELS,
+  APPOINTMENT_KIND_LABELS,
+  APPOINTMENT_OUTCOME_LABELS,
+  FINANCIAL_ASSISTANCE_KIND_LABELS,
+  formatClockTime,
+  PAYMENT_METHOD_LABELS,
+  RIDE_KIND_LABELS,
+  RIDE_OUTCOME_LABELS,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
@@ -29,6 +36,7 @@ import type { RecordExport } from "../lib/types.js";
 import { money } from "../components/housing-section.js";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { ClinicalNoteView, staffKind } from "../components/clinical-note.js";
+import { PageHeader } from "../components/page-header.js";
 
 const words = (code: string) => code.replace(/_/g, " ");
 // The Long Beach day, not the UTC one slicing the timestamp gave: an evening
@@ -101,14 +109,17 @@ export default function RecordExportPage() {
 
   if (!doc) {
     return (
-      <div className="max-w-xl">
+      <div className="ds-centered">
         <Breadcrumbs trail={trail} />
-        <h1 className="ds-display">Export the full record</h1>
-        <p className="mt-1 text-sm text-ds-muted">
-          Everything on this person's record, as one document to print, save as a PDF or send on.
-          Sending a whole record outside NMBM is a disclosure: the export is logged with your name
-          and the reason below.
-        </p>
+        <PageHeader
+          title="Export the full record"
+          intro={
+            <>
+              Everything on this person's record, as one document to print, save as a PDF or send on. Sending a whole
+              record outside NMBM is a disclosure: the export is logged with your name and the reason below.
+            </>
+          }
+        />
         {error && (
           <p className="nmbm-alert nmbm-alert--alert mt-4">
             {error}
@@ -116,15 +127,15 @@ export default function RecordExportPage() {
         )}
         <form onSubmit={create} className="mt-6 flex flex-col gap-3">
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1 text-sm font-medium text-ds-ink">What is it for?</legend>
+            <legend className="nmbm-label">What is it for?</legend>
             {RECORD_EXPORT_PURPOSES.map((p) => (
-              <label key={p} className="flex items-center gap-2 text-sm">
+              <label key={p} className="ds-check flex">
                 <input type="radio" name="purpose" checked={purpose === p} onChange={() => setPurpose(p)} />
                 {EXPORT_PURPOSE_LABELS[p]}
               </label>
             ))}
           </fieldset>
-          <label className="flex flex-col gap-1 text-sm">
+          <label className="ds-field">
             {purpose === "other" ? "Say what it's for" : "Reference or note (optional)"}
             <input
               value={note}
@@ -149,7 +160,7 @@ export default function RecordExportPage() {
   const payer = PAYER_OPTIONS.find((o) => o.value === p.payer)?.label ?? "Not recorded";
 
   return (
-    <div className="max-w-3xl text-ds-ink">
+    <div className="ds-centered text-ds-ink">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Breadcrumbs trail={trail} />
         <div className="flex gap-2">
@@ -409,6 +420,54 @@ export default function RecordExportPage() {
             </ul>
           </div>
         </div>
+      </Section>
+
+      <Section title="Appointments" empty={doc.appointments.length === 0}>
+        <ul className="text-sm">
+          {doc.appointments.map((a) => (
+            <li key={a.id} className="break-inside-avoid">
+              <DateText value={a.appointmentDate} />
+              {a.startTime && ` ${formatClockTime(a.startTime)}`} · {APPOINTMENT_KIND_LABELS[a.kind]} · {a.withWhom}
+              {a.location && `, ${a.location}`}
+              {a.outcome && ` · ${APPOINTMENT_OUTCOME_LABELS[a.outcome].toLowerCase()}`}
+              {a.voidedAt && ` [void: ${a.voidReason}]`}
+              {a.note && <span className="block whitespace-pre-wrap text-ds-secondary">{a.note}</span>}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Transportation" empty={doc.transportation.rides.length === 0}>
+        <ul className="text-sm">
+          {doc.transportation.rides.map((r) => (
+            <li key={r.id} className="break-inside-avoid">
+              <DateText value={r.rideDate} />
+              {r.pickupTime && ` ${formatClockTime(r.pickupTime)}`} · {RIDE_KIND_LABELS[r.kind]}: {r.fromAddress} to {r.toAddress}
+              {r.roundTrip && " and back"}
+              {r.price && ` · ${money(r.price)}`}
+              {r.outcome && ` · ${RIDE_OUTCOME_LABELS[r.outcome].toLowerCase()}`}
+              {r.driverOrConfirmation && ` · ${r.driverOrConfirmation}`}
+              {r.voidedAt && ` [void: ${r.voidReason}]`}
+              {r.note && <span className="block whitespace-pre-wrap text-ds-secondary">{r.note}</span>}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Financial assistance" empty={doc.financialAssistance.entries.length === 0}>
+        <ul className="text-sm">
+          {doc.financialAssistance.entries.map((f) => (
+            <li key={f.id} className="break-inside-avoid">
+              <DateText value={f.givenDate} /> · {FINANCIAL_ASSISTANCE_KIND_LABELS[f.kind]}: {money(f.amount)} to {f.paidTo} ·{" "}
+              {PAYMENT_METHOD_LABELS[f.method].toLowerCase()}
+              {f.reference && ` ${f.reference}`}
+              {f.fundingSource && ` · funding: ${f.fundingSource}`}
+              {f.voidedAt && ` [void: ${f.voidReason}]`}
+              {f.note && <span className="block whitespace-pre-wrap text-ds-secondary">{f.note}</span>}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1 text-sm">Total: {money(doc.financialAssistance.total)}, not counting voided entries.</p>
       </Section>
 
       <Section title="Consent forms" empty={doc.consents.length === 0}>

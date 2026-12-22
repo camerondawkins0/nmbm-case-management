@@ -17,5 +17,19 @@ export const feedbackItems = pgTable("feedback_items", {
   resolutionNote: text("resolution_note"),
   resolvedById: uuid("resolved_by_id").references(() => users.id),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  // Whether the email about it went out (0048). Both empty: nobody was
+  // chosen to receive one.
+  emailedAt: timestamp("emailed_at", { withTimezone: true }),
+  emailError: text("email_error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Who is emailed when feedback is submitted. See migration 0048.
+export const feedbackRecipients = pgTable("feedback_recipients", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(),
+  addedById: uuid("added_by_id").notNull().references(() => users.id),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  removedById: uuid("removed_by_id").references(() => users.id),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
 });

@@ -7,6 +7,7 @@ import { CLOSURE_REASON_LABELS } from "../lib/labels.js";
 import { Pill } from "../components/flags.js";
 import { FollowUpCallForm } from "../components/follow-up-call-form.js";
 import { DateText, Timestamp } from "../components/dates.js";
+import { PageHeader } from "../components/page-header.js";
 
 // M12: "someone do follow up calls to reach out to participants to see
 // how they are doing ... This may lead to re-enrollment or the client is
@@ -35,11 +36,15 @@ export default function FollowUpsPage({ me }: { me: Me }) {
 
   return (
     <div>
-      <h1 className="ds-display">Follow-up calls</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        Calls to former clients at 3, 5, 9 and 12 months after their case closed — to see how
-        they're doing and how NMBM's services were received.
-      </p>
+      <PageHeader
+        title="Follow-up calls"
+        intro={
+          <>
+            Calls to former clients at 3, 5, 9 and 12 months after their case closed — to see how they're doing and how
+            NMBM's services were received.
+          </>
+        }
+      />
 
       {notice && (
         <p className="nmbm-alert nmbm-alert--ok mt-4">
@@ -60,12 +65,12 @@ export default function FollowUpsPage({ me }: { me: Me }) {
         </p>
         <ul className="ds-list mt-2">
           {requests?.map((r) => (
-            <li key={r.callId} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 text-sm">
+            <li key={r.callId} className="ds-cols ds-cols--wide px-4 py-3 text-sm">
               <div>
                 <Link to={`/participants/${r.participantId}`} className="ds-person hover:underline">
                   {r.firstName} {r.lastName}
                 </Link>
-                <span className="ml-2 text-xs text-ds-muted">born <DateText value={r.dateOfBirth} /></span>
+                <span className="block text-xs text-ds-muted">born <DateText value={r.dateOfBirth} /></span>
                 {r.note && <p className="mt-1 text-ds-secondary">{r.note}</p>}
                 <p className="mt-1 text-xs text-ds-muted">
                   {r.milestoneMonths}-month call by {r.calledByName} on{" "}
@@ -122,14 +127,11 @@ function QueueSection({
           const callable = item.state !== "upcoming";
           return (
             <li key={key} className="px-4 py-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="ds-cols ds-cols--wide">
                 <div>
                   <Link to={`/participants/${item.participantId}`} className="ds-person hover:underline">
                     {item.firstName} {item.lastName}
                   </Link>
-                  <span className="ml-2">
-                    <Pill tone={tone}>{item.months}-month call · due <DateText value={item.dueDate} /></Pill>
-                  </span>
                   <p className="mt-1 text-xs text-ds-muted">
                     Closed <DateText value={item.endDate} />
                     {item.closureReason && ` — ${CLOSURE_REASON_LABELS[item.closureReason]}`}
@@ -142,14 +144,17 @@ function QueueSection({
                     )}
                   </p>
                 </div>
-                {callable && open !== key && (
-                  <button
-                    onClick={() => setOpen(key)}
-                    className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
-                  >
-                    Record call
-                  </button>
-                )}
+                <div className="flex flex-col items-start gap-2">
+                  <Pill tone={tone}>{item.months}-month call · due <DateText value={item.dueDate} /></Pill>
+                  {callable && open !== key && (
+                    <button
+                      onClick={() => setOpen(key)}
+                      className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
+                    >
+                      Record call
+                    </button>
+                  )}
+                </div>
               </div>
               {open === key && (
                 <FollowUpCallForm

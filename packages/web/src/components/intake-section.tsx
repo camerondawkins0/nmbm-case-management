@@ -58,7 +58,7 @@ export function IntakeSection({
         <ul className="mt-3 flex flex-col gap-2">
           {intakes.map((i) => (
             <li key={i.id} className="ds-row flex flex-col gap-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="ds-cols">
                 <span>
                   <Link to={`/intakes/${i.id}`} className="font-medium text-ds-ink hover:underline">
                     {i.formName}

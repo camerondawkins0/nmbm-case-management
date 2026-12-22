@@ -15,7 +15,7 @@ const kindOf = (t: HousingBedType) => HOUSING_BED_TYPE_LABELS[t].toLowerCase();
 function BedTypeSelect({ value, onChange, label = "Type", allowBlank = false }: { value: HousingBedType | ""; onChange: (t: HousingBedType) => void; label?: string; allowBlank?: boolean }) {
   return (
     <label className="ds-field">
-      <span>{label}</span>
+      {label}
       <select className="nmbm-control" value={value} required onChange={(e) => onChange(e.target.value as HousingBedType)}>
         {allowBlank && (
           <option value="" disabled>
@@ -62,7 +62,7 @@ export function RoomsAdmin({ setup, onChanged }: { setup: Setup; onChanged: (mes
   const activeBeds = setup.rooms.filter((r) => r.active).flatMap((r) => r.beds.filter((b) => b.active)).length;
 
   return (
-    <div className="flex max-w-4xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       {problem && (
         <p className="nmbm-alert nmbm-alert--alert" role="alert">
           {problem}
@@ -99,7 +99,7 @@ export function RoomsAdmin({ setup, onChanged }: { setup: Setup; onChanged: (mes
               }}
             >
               <label className="ds-field">
-                <span>House name</span>
+                House name
                 <input className="nmbm-control" value={houseName} onChange={(e) => setHouseName(e.target.value)} autoFocus />
               </label>
               <button className="nmbm-btn nmbm-btn--dark nmbm-btn--sm" disabled={busy || !houseName.trim()}>
@@ -132,15 +132,15 @@ export function RoomsAdmin({ setup, onChanged }: { setup: Setup; onChanged: (mes
           }}
         >
           <label className="ds-field w-28">
-            <span>Room</span>
+            Room
             <input className="nmbm-control" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="11" />
           </label>
           <label className="ds-field w-32">
-            <span>Rent a month</span>
+            Rent a month
             <input className="nmbm-control is-mono" inputMode="decimal" value={form.rent} onChange={(e) => setForm((f) => ({ ...f, rent: e.target.value }))} placeholder="450" />
           </label>
           <label className="ds-field min-w-[10rem] flex-1">
-            <span>Beds in it</span>
+            Beds in it
             <input className="nmbm-control" value={form.beds} onChange={(e) => setForm((f) => ({ ...f, beds: e.target.value }))} placeholder="A, B, C" />
           </label>
           <BedTypeSelect value={form.bedType} allowBlank onChange={(bedType) => setForm((f) => ({ ...f, bedType }))} />
@@ -225,7 +225,7 @@ function RoomRow({ room, busy, send }: { room: SetupRoom; busy: boolean; send: S
         >
           {edit !== "type" && (
             <label className="ds-field">
-              <span>{edit === "rename" ? "Room" : edit === "rent" ? "Rent a month" : "New bed"}</span>
+              {edit === "rename" ? "Room" : edit === "rent" ? "Rent a month" : "New bed"}
               <input className={`nmbm-control w-32 ${edit === "rent" ? "is-mono" : ""}`} inputMode={edit === "rent" ? "decimal" : undefined} value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
             </label>
           )}
@@ -275,7 +275,7 @@ function BedPanel({ room, bed, busy, send }: { room: SetupRoom; bed: SetupBed; b
     <div className="mt-2 flex flex-col gap-3 border-t border-[var(--app-line)] pt-2">
       <div className="flex flex-wrap items-end gap-2">
         <label className="ds-field">
-          <span>Bed</span>
+          Bed
           <input className="nmbm-control w-24" value={label} onChange={(e) => setLabel(e.target.value)} aria-label={`Relabel bed ${name}`} />
         </label>
         <button
@@ -356,15 +356,15 @@ function BedPanel({ room, bed, busy, send }: { room: SetupRoom; bed: SetupBed; b
         }}
       >
         <label className="ds-field">
-          <span>Out of service from</span>
+          Out of service from
           <input type="date" required className="nmbm-control" value={outage.startsOn} onChange={(e) => setOutage((o) => ({ ...o, startsOn: e.target.value }))} />
         </label>
         <label className="ds-field">
-          <span>Back on</span>
+          Back on
           <input type="date" className="nmbm-control" value={outage.endsOn} min={outage.startsOn} onChange={(e) => setOutage((o) => ({ ...o, endsOn: e.target.value }))} />
         </label>
         <label className="ds-field min-w-[10rem] flex-1">
-          <span>Reason</span>
+          Reason
           <input className="nmbm-control" value={outage.reason} onChange={(e) => setOutage((o) => ({ ...o, reason: e.target.value }))} placeholder="Window repair" />
         </label>
         <button className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm" disabled={busy}>
