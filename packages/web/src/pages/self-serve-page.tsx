@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { SELF_SERVE_PASSCODE_LENGTH, type AnswerValue } from "@nmbm/shared";
 import { BrandMark } from "../components/brand-mark.js";
 import {
-  ParticipantFormFields,
   SaveIndicator,
   useAutosavedAnswers,
   type ParticipantFormView,
 } from "../components/participant-form.js";
+import { FormFields, useFormFiles, type FormFileRoutes } from "../components/form-fields.js";
 import {
   ParticipantIntakeFields,
   sendParticipantIntake,
@@ -83,6 +83,17 @@ export default function SelfServePage() {
     setScreen("offline");
   }, []);
 
+  // For a file: only the link's own refusals take over the page. Any
+  // other is said beside the upload it happened on.
+  const sessionEnded = useCallback(
+    (e: unknown) => {
+      if (!(e instanceof Refused) || ![401, 404, 423].includes(e.status)) return false;
+      handle(e);
+      return true;
+    },
+    [handle],
+  );
+
   const send = useCallback(
     (patch: Record<string, AnswerValue | null>) =>
       call(token, "/answers", { method: "PATCH", body: JSON.stringify({ answers: patch }) }),
@@ -90,17 +101,29 @@ export default function SelfServePage() {
   );
   const { answers, saving, change: setAnswer, flush, adopt } = useAutosavedAnswers(send, handle, screen === "form");
 
+  const routes = useMemo<FormFileRoutes>(
+    () => ({
+      start: (input) => call(token, "/files", { method: "POST", body: JSON.stringify(input) }),
+      confirm: (id) => call(token, `/files/${id}/confirm`, { method: "POST" }),
+      remove: (id) => call(token, `/files/${id}/remove`, { method: "POST" }),
+    }),
+    [token],
+  );
+  const files = useFormFiles(routes, sessionEnded);
+  const { adopt: adoptFiles } = files;
+
   const load = useCallback(async () => {
     try {
       const v = await call<View>(token, "");
       setView(v);
       // Answers typed while signed out are kept and sent once back in.
       adopt(v.answers);
+      if (v.kind === "form") adoptFiles(v.files);
       setScreen("form");
     } catch (e) {
       handle(e);
     }
-  }, [token, handle, adopt]);
+  }, [token, handle, adopt, adoptFiles]);
 
   useEffect(() => {
     load();
@@ -249,7 +272,9 @@ export default function SelfServePage() {
             {view.kind === "intake" ? (
               <ParticipantIntakeFields view={view} answers={answers} onAnswer={change} state={intake} disabled={busy} />
             ) : (
-              <ParticipantFormFields questions={view.questions} answers={answers} onChange={change} />
+              <div className="mt-6">
+                <FormFields questions={view.questions} answers={answers} onChange={change} files={files} disabled={busy} />
+              </div>
             )}
             {message && (
               <p className="nmbm-alert nmbm-alert--alert mt-4">
@@ -259,7 +284,7 @@ export default function SelfServePage() {
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || files.uploading}
                 className="nmbm-btn nmbm-btn--primary nmbm-btn--md"
               >
                 {uploading ? `Sending your files (${uploading.done} of ${uploading.of})…` : "Send my answers"}

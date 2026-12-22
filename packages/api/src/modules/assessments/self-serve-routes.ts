@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Db } from "@nmbm/db";
-import { participantIntakeSubmitSchema, saveAnswersSchema, unlockSchema } from "@nmbm/shared";
+import { formFileSchema, participantIntakeSubmitSchema, saveAnswersSchema, unlockSchema } from "@nmbm/shared";
 import type { StorageProvider } from "../../lib/storage.js";
 import * as links from "./links.js";
 
@@ -46,6 +46,25 @@ export default async function selfServeRoutes(fastify: FastifyInstance, opts: { 
     reply.clearCookie(COOKIE, { path: cookiePath(request.params.token) });
     return result;
   });
+
+  // A file one of the form's document items asks for.
+  fastify.post<{ Params: { token: string } }>("/api/self-serve/:token/files", async (request, reply) => {
+    const input = formFileSchema.parse(request.body);
+    const result = await links.participantRequestFile(db, storage, request.params.token, access(request), input);
+    reply.code(201);
+    return result;
+  });
+
+  fastify.post<{ Params: { token: string; documentId: string } }>(
+    "/api/self-serve/:token/files/:documentId/confirm",
+    async (request) =>
+      links.participantConfirmFile(db, storage, request.params.token, access(request), request.params.documentId),
+  );
+
+  fastify.post<{ Params: { token: string; documentId: string } }>(
+    "/api/self-serve/:token/files/:documentId/remove",
+    async (request) => links.participantRemoveFile(db, request.params.token, access(request), request.params.documentId),
+  );
 
   // An intake from a link: submitting files it and hands back upload
   // links, keeping the cookie; finishing checks the files in and spends

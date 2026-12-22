@@ -1,13 +1,18 @@
 import { DOCUMENT_CONTENT_TYPES, DOCUMENT_MAX_BYTES } from "@nmbm/shared";
 import { api, ApiError } from "./api.js";
+import type { SignedUpload } from "./types.js";
 
 // Uploading a file to a client's record and opening one, for the Documents
 // section and for anything else that keeps a file there (a receipt).
 
-type UploadStart = {
-  documentId: string;
-  upload: { url: string; method: "PUT"; headers: Record<string, string> };
-};
+type UploadStart = { documentId: string; upload: SignedUpload };
+
+// Not through api(): this goes to storage, not to the app, and must
+// carry exactly the headers the link was signed with.
+export async function putFile(upload: SignedUpload, file: File) {
+  const put = await fetch(upload.url, { method: upload.method, headers: upload.headers, body: file });
+  if (!put.ok) throw new ApiError(put.status, "The upload didn't go through. Try again.");
+}
 
 // Some browsers report no type for an iPhone photo, which would turn
 // away the most common upload there is. Only HEIC gets the fallback;
@@ -37,10 +42,7 @@ export async function uploadDocument(participantId: string, file: File, descript
       ...(consentId ? { consentId } : {}),
     }),
   });
-  // Not through api(): this goes to storage, not to the app, and
-  // must carry exactly the headers the link was signed with.
-  const put = await fetch(start.upload.url, { method: start.upload.method, headers: start.upload.headers, body: file });
-  if (!put.ok) throw new ApiError(put.status, "The upload didn't go through. Try again.");
+  await putFile(start.upload, file);
   await api(`/api/documents/${start.documentId}/confirm`, { method: "POST" });
   return start.documentId;
 }

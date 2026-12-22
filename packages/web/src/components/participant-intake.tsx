@@ -3,13 +3,13 @@ import { intakeSubmissionProblems, type AnswerValue, type Answers, type IntakeSi
 import type { IntakeItem, IntakeUpload } from "../lib/types.js";
 import {
   IntakeFormFields,
-  fileProblem,
   intakeDocuments,
   intakeSignatureList,
   uploadIntakeFiles,
   type IntakeFiles,
   type IntakeSignatures,
 } from "./intake-form-fields.js";
+import { fileProblem } from "../lib/documents.js";
 
 // The intake form as the participant fills it in themselves, on the
 // kiosk or from their link (Cameron, 2026-12-09). The server has already

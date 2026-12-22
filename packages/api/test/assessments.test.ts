@@ -163,7 +163,9 @@ describe("building a form", () => {
     expect(draft.status).toBe(201);
     expect(draft.body.versionNumber).toBe(2);
     const copied = (await director.get(`/api/assessment-versions/${draft.body.id}`)).body.questions;
-    expect(copied.map((x: { stableId: string }) => x.stableId)).toEqual([s.housed, s.where, s.notes]);
+    // The sections it names on its questions come across as headings.
+    const asked = copied.filter((x: { kind: string }) => x.kind === "question");
+    expect(asked.map((x: { stableId: string }) => x.stableId)).toEqual([s.housed, s.where, s.notes]);
 
     // One draft at a time.
     expect((await director.post(`/api/assessment-forms/${formId}/drafts`)).status).toBe(409);

@@ -5,6 +5,7 @@ import {
   assessmentQuestions,
   assessments,
   assignments,
+  documents,
   secondaryAssignments,
   carePlans,
   cohortEnrollments,
@@ -15,10 +16,12 @@ import {
   users,
 } from "@nmbm/db";
 import { alias } from "drizzle-orm/pg-core";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import {
   answerText,
+  formSections,
   isAnswered,
+  isQuestionItem,
   PARTICIPANT_DETAIL_FIELDS,
   PARTICIPANT_DETAIL_LABELS,
   withoutFields,
@@ -69,6 +72,12 @@ async function assessmentsWithAnswers(db: Db, participantId: string, clinical: b
     .where(inArray(assessmentQuestions.versionId, [...new Set(rows.map((r) => r.versionId))]))
     .orderBy(asc(assessmentQuestions.sortOrder));
 
+  const files = await db
+    .select({ assessmentId: documents.assessmentId, itemId: documents.assessmentItemId, name: documents.originalFilename })
+    .from(documents)
+    .where(and(inArray(documents.assessmentId, rows.map((r) => r.id)), eq(documents.status, "uploaded")))
+    .orderBy(asc(documents.uploadedAt));
+
   // Each answer next to the question as it was worded on the version it
   // was given against, as words rather than stored option values — a
   // reader outside NMBM has no way to decode "o_3f2a".
@@ -78,11 +87,24 @@ async function assessmentsWithAnswers(db: Db, participantId: string, clinical: b
     if (a.clinical && !clinical) return { ...a, voidReason: null, restricted: true, answers: [] };
     const own = questions.filter((q) => q.versionId === versionId);
     const visible = visibleQuestionIds(own, answers);
+    // What was given for one item: the answer in words, or the names of
+    // the files (which are under the record's documents). Null for a
+    // question left blank, a heading and information.
+    const given = (q: (typeof own)[number]) => {
+      if (q.kind === "document") {
+        const names = files.filter((f) => f.assessmentId === a.id && f.itemId === q.stableId).map((f) => f.name);
+        return names.length > 0 ? names.join("\n") : null;
+      }
+      return isQuestionItem(q) && isAnswered(answers[q.stableId]) ? answerText(q, answers[q.stableId]) : null;
+    };
     return {
       ...a,
-      answers: own
-        .filter((q) => visible.has(q.stableId) && isAnswered(answers[q.stableId]))
-        .map((q) => ({ section: q.section, question: q.prompt, answer: answerText(q, answers[q.stableId]) })),
+      answers: formSections(own.filter((q) => visible.has(q.stableId))).flatMap((group) =>
+        group.items.flatMap((q) => {
+          const answer = given(q);
+          return answer === null ? [] : [{ section: group.heading, question: q.prompt, answer }];
+        }),
+      ),
       restricted: false,
     };
   });
@@ -111,7 +133,7 @@ export async function buildExport(
     referralsIn,
     enrollments,
     assessmentRows,
-    documents,
+    files,
   ] = await Promise.all([
     participantRepo.listEpisodes(db, participantId),
     participantRepo.listNotes(db, participantId),
@@ -120,7 +142,7 @@ export async function buildExport(
     incomingReferralService.listForParticipant(db, participantId),
     programService.listEnrollmentsForParticipant(db, participantId),
     assessmentsWithAnswers(db, participantId, clinical),
-    documentService.listForParticipant(db, participantId),
+    documentService.listForParticipant(db, participantId, { clinical }),
   ]);
 
   const caseManagers = await db
@@ -249,13 +271,16 @@ export async function buildExport(
     appointments: await assistanceService.appointmentsFor(db, participantId),
     transportation: await assistanceService.ridesFor(db, participantId),
     financialAssistance: await assistanceService.assistanceFor(db, participantId),
-    documents: documents.map(({ id: _id, ...d }) => d),
+    documents: files.map(({ id: _id, ...d }) => d),
     omitted: [
       "The files of uploaded documents. They are listed here; each is opened from the record, and every opening is logged.",
       "The audit log of who viewed or changed the record.",
       ...hidden.map((k) => `${PARTICIPANT_DETAIL_LABELS[k]}, which the person who exported this may not see.`),
       ...(assessmentRows.some((a) => a.restricted)
         ? ["The answers on clinical forms, which only clinical staff may see. Each one is listed, with when it was done."]
+        : []),
+      ...(files.some((d) => d.restricted)
+        ? ["The names of files uploaded on clinical forms, which only clinical staff may see."]
         : []),
     ],
   };

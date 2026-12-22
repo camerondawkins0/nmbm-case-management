@@ -10,7 +10,7 @@ import {
 } from "@nmbm/shared";
 import { api } from "../lib/api.js";
 import { QuestionField } from "./question-field.js";
-import { IntakeText } from "./intake-form-fields.js";
+import { IntakeText } from "./info-text.js";
 
 const inputClass = "nmbm-control";
 

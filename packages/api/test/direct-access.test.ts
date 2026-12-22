@@ -320,6 +320,12 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
     "open a form": { as: asOutsider, method: "get", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}` },
     "answer a form": { as: asOutsider, method: "patch", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/answers`, body: () => ({ answers: {} }) },
     "complete a form": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/complete` },
+    "put a file on a form": {
+      as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/files`,
+      body: () => ({ itemId: randomUUID(), filename: "x.pdf", contentType: "application/pdf", sizeBytes: 10 }),
+    },
+    "confirm a form's file": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/files/${x.documentId}/confirm` },
+    "take a file off a form": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/files/${x.documentId}/remove` },
     "void a form": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/void`, body: () => ({ reason: "x" }) },
     "replace a form's link": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/link` },
     "withdraw a form's link": { as: asOutsider, method: "post", id: () => x.assessmentId, url: (id) => `/api/assessments/${id}/link/revoke` },

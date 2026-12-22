@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Db } from "@nmbm/db";
 import {
   assessmentForms,
@@ -13,15 +14,18 @@ import {
   answerProblem,
   isAnswered,
   isGridType,
+  isQuestionItem,
   requiredAnswered,
   publishProblems,
   visibleQuestionIds,
+  withSectionHeadings,
   type Answers,
   type AssessmentMode,
   type FormQuestionInput,
 } from "@nmbm/shared";
 import { conflict, forbidden, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { itemsWithFiles, lockAssessment } from "./files.js";
 import { checkPublishRevision, claimDraft, markPublished, notADraft } from "../../lib/draft-saves.js";
 
 /* ------------------------------------------------------------------ *
@@ -202,21 +206,28 @@ export async function saveDraftQuestions(
     await tx.delete(assessmentQuestions).where(eq(assessmentQuestions.versionId, versionId));
     if (questions.length === 0) return;
     await tx.insert(assessmentQuestions).values(
-      questions.map((q, i) => ({
-        versionId,
-        stableId: q.stableId,
-        sortOrder: i,
-        type: q.type,
-        prompt: q.prompt,
-        helpText: q.helpText ?? null,
-        section: q.section ?? null,
-        required: q.required,
-        // Yes/no carries its two options implicitly; storing a list
-        // there would be a second, editable answer to what they are.
-        options: CHOICE_TYPES.has(q.type) || isGridType(q.type) ? q.options : [],
-        subquestions: isGridType(q.type) ? (q.subquestions ?? []) : [],
-        showIf: q.showIf ?? null,
-      })),
+      questions.map((q, i) => {
+        const kind = q.kind ?? "question";
+        const type = kind === "question" ? q.type! : null;
+        return {
+          versionId,
+          stableId: q.stableId,
+          sortOrder: i,
+          kind,
+          type,
+          prompt: q.prompt,
+          // A heading is only its words.
+          helpText: kind === "section" ? null : (q.helpText ?? null),
+          section: kind === "question" ? (q.section ?? null) : null,
+          // Only something to give can be required.
+          required: (kind === "question" || kind === "document") && q.required,
+          // Yes/no carries its two options implicitly; storing a list
+          // there would be a second, editable answer to what they are.
+          options: type && (CHOICE_TYPES.has(type) || isGridType(type)) ? q.options : [],
+          subquestions: isGridType(type) ? (q.subquestions ?? []) : [],
+          showIf: q.showIf ?? null,
+        };
+      }),
     );
   });
   return getVersion(db, versionId);
@@ -226,6 +237,7 @@ function asInput(row: typeof assessmentQuestions.$inferSelect): FormQuestionInpu
   return {
     stableId: row.stableId,
     sortOrder: row.sortOrder,
+    kind: row.kind,
     type: row.type,
     prompt: row.prompt,
     helpText: row.helpText,
@@ -248,14 +260,19 @@ export async function publish(db: Db, versionId: string, actorId: string, revisi
   // two kinds of answer under one key; a new kind of question needs to
   // be a new question.
   const earlier = await db
-    .select({ stableId: assessmentQuestions.stableId, type: assessmentQuestions.type })
+    .select({ stableId: assessmentQuestions.stableId, kind: assessmentQuestions.kind, type: assessmentQuestions.type })
     .from(assessmentQuestions)
     .innerJoin(assessmentFormVersions, eq(assessmentFormVersions.id, assessmentQuestions.versionId))
     .where(and(eq(assessmentFormVersions.formId, version.formId), ne(assessmentFormVersions.id, versionId)));
-  const earlierType = new Map(earlier.map((q) => [q.stableId, q.type]));
+  const earlierKind = new Map(earlier.map((q) => [q.stableId, q]));
   for (const q of questions) {
-    const was = earlierType.get(q.stableId);
-    if (was && was !== q.type) {
+    const was = earlierKind.get(q.stableId);
+    if (was && was.kind !== q.kind) {
+      problems.push({
+        stableId: q.stableId,
+        message: `"${q.prompt.slice(0, 60)}" was something else in an earlier version — add it as a new item instead`,
+      });
+    } else if (was && was.type !== q.type) {
       problems.push({
         stableId: q.stableId,
         message: `"${q.prompt.slice(0, 60)}" changed kind of answer since an earlier version — add it as a new question instead`,
@@ -272,7 +289,7 @@ export async function publish(db: Db, versionId: string, actorId: string, revisi
     action: "assessment_form.published",
     entityType: "assessment_form",
     entityId: version.formId,
-    detail: `version ${version.versionNumber}, ${questions.length} questions`,
+    detail: `version ${version.versionNumber}, ${questions.filter(isQuestionItem).length} questions`,
   });
   return published;
 }
@@ -300,10 +317,20 @@ export async function newDraft(db: Db, formId: string, actorId: string) {
       .returning();
     if (source) {
       const rows = await questionsFor(tx as unknown as Db, source.id);
-      if (rows.length > 0) {
-        await tx
-          .insert(assessmentQuestions)
-          .values(rows.map(({ id: _id, versionId: _v, ...q }) => ({ ...q, versionId: draft.id })));
+      const copied: Omit<typeof assessmentQuestions.$inferInsert, "versionId">[] = rows.map(
+        ({ id: _id, versionId: _v, ...q }) => q,
+      );
+      // A version from before headings were items of their own names each
+      // question's section on the question (migration 0050). The draft
+      // gets headings instead, which the builder can edit.
+      const items = withSectionHeadings(copied, (title) => ({
+        stableId: randomUUID(),
+        sortOrder: 0,
+        kind: "section" as const,
+        prompt: title,
+      }));
+      if (items.length > 0) {
+        await tx.insert(assessmentQuestions).values(items.map((q, i) => ({ ...q, sortOrder: i, versionId: draft.id })));
       }
     }
     return draft;
@@ -474,7 +501,7 @@ export async function get(db: Db, id: string) {
 // their own link. Each side keeps to its own kind of assessment: staff
 // editing a form the participant is filling in would put words in their
 // mouth, and the record would still say they wrote it.
-async function requireOpen(db: Db, id: string, actorId: string | null) {
+export async function requireOpen(db: Db, id: string, actorId: string | null) {
   const row = await find(db, id);
   if (actorId !== null && row.mode === "self") {
     throw conflict(
@@ -497,7 +524,7 @@ async function requireOpen(db: Db, id: string, actorId: string | null) {
 export async function saveAnswers(db: Db, id: string, patch: Record<string, unknown>, actorId: string | null) {
   const row = await requireOpen(db, id, actorId);
   const questions = await questionsFor(db, row.versionId);
-  const byId = new Map(questions.map((q) => [q.stableId, q]));
+  const byId = new Map(questions.filter(isQuestionItem).map((q) => [q.stableId, q]));
 
   const set: Answers = {};
   const cleared: string[] = [];
@@ -534,13 +561,29 @@ export async function saveAnswers(db: Db, id: string, patch: Record<string, unkn
 }
 
 export async function complete(db: Db, id: string, actorId: string | null) {
+  // Locked against a file being taken off meanwhile (files.ts): the
+  // check that a required one is there has to still hold when it's done.
+  return db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    await lockAssessment(tx, id);
+    return completeLocked(tx, id, actorId);
+  });
+}
+
+async function completeLocked(db: Db, id: string, actorId: string | null) {
   const row = await requireOpen(db, id, actorId);
   const questions = await questionsFor(db, row.versionId);
   const visible = visibleQuestionIds(questions, row.answers);
 
   // Required means required when asked. A follow-up hidden by an earlier
   // answer was never asked, so it can't hold the form open.
-  const missing = questions.filter((q) => visible.has(q.stableId) && q.required && !requiredAnswered(q, row.answers[q.stableId]));
+  const withFiles = await itemsWithFiles(db, id);
+  const missing = questions.filter(
+    (q) =>
+      visible.has(q.stableId) &&
+      q.required &&
+      (q.kind === "document" ? !withFiles.has(q.stableId) : !requiredAnswered(q, row.answers[q.stableId])),
+  );
   if (missing.length > 0) {
     const named = missing.slice(0, 5).map((q) => `"${q.prompt.slice(0, 60)}"`);
     throw unprocessable(

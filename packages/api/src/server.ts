@@ -85,7 +85,7 @@ export async function buildServer(options: { logger?: boolean; mailer?: Mailer |
   await fastify.register(intakeFormRoutes, { db, storage });
   await fastify.register(incomingReferralRoutes, { db });
   await fastify.register(recordExportRoutes, { db });
-  await fastify.register(assessmentRoutes, { db });
+  await fastify.register(assessmentRoutes, { db, storage });
   await fastify.register(housingRoutes, { db });
   await fastify.register(clientAssistanceRoutes, { db });
   await fastify.register(interimHousingRoutes, { db });

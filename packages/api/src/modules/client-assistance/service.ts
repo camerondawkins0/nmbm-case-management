@@ -21,6 +21,7 @@ import {
 } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { fromClinicalForm } from "../documents/service.js";
 
 type In<T extends z.ZodTypeAny> = z.infer<T>;
 
@@ -344,10 +345,14 @@ function givenByNow(day: string | undefined) {
 async function assertOwnReceipt(db: Db, participantId: string, documentId: string | null | undefined) {
   if (!documentId) return;
   const [doc] = await db
-    .select({ status: documents.status })
+    .select({ status: documents.status, assessmentId: documents.assessmentId })
     .from(documents)
     .where(and(eq(documents.id, documentId), eq(documents.participantId, participantId)));
-  if (!doc || doc.status !== "uploaded") throw unprocessable("Choose a receipt from this client's documents");
+  // A receipt's description is shown to everyone who sees the entry, so a
+  // file from a clinical form can't be one.
+  if (!doc || doc.status !== "uploaded" || (doc.assessmentId && (await fromClinicalForm(db, doc.assessmentId)))) {
+    throw unprocessable("Choose a receipt from this client's documents");
+  }
 }
 
 export async function addAssistance(db: Db, participantId: string, input: In<typeof financialAssistanceCreateSchema>, actorId: string) {
