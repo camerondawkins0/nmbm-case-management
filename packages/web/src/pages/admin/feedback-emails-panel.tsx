@@ -78,8 +78,8 @@ export function FeedbackEmailsPanel() {
           ) : (
             <ul className="mt-3 flex flex-col gap-2">
               {data.recipients.map((r) => (
-                <li key={r.id} className="ds-row flex flex-wrap items-center gap-3">
-                  <span className="min-w-0 flex-1 break-words">
+                <li key={r.id} className="ds-row ds-cols ds-cols--middle ds-cols--wide">
+                  <span className="break-words">
                     <span className="block text-sm font-medium text-ds-ink">{r.email}</span>
                     <span className="block text-xs text-ds-muted">
                       Added by {r.addedByName}, <Timestamp at={r.addedAt} />

@@ -9,6 +9,8 @@ import type { CohortDetail, Me } from "../lib/types.js";
 import { Pill } from "../components/flags.js";
 import { AddClassDate, CohortDetailsForm, CohortStatusActions, EnrollPanel, WithdrawButton } from "../components/cohort-setup.js";
 import { DateText } from "../components/dates.js";
+import { COL, DataTable } from "../components/data-table.js";
+import { PageHeader } from "../components/page-header.js";
 
 const MARKS: { value: AttendanceStatus; label: string; short: string }[] = [
   { value: "present", label: "Present", short: "P" },
@@ -116,33 +118,33 @@ export default function CohortPage({ me }: { me: Me }) {
   return (
     <div>
       <Breadcrumbs trail={[{ label: "Programs", to: "/programs" }, { label: data.cohort.name }]} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">{data.cohort.name}</h1>
-          <p className="mt-1 text-sm text-ds-muted">
+      <PageHeader
+        title={data.cohort.name}
+        intro={
+          <>
             {data.cohort.programName} · {data.cohort.status === "planned" ? "starts" : "started"}{" "}
             <DateText value={data.cohort.startDate} /> · {data.sessions.length} class date(s)
             {data.cohort.requiredSessions && ` · ${data.cohort.requiredSessions} needed to complete`}
-          </p>
-          <p className="text-xs text-ds-muted">
-            Counted as attending: {data.countedStatuses.join(", ")} (set on the program)
-          </p>
-          {manage && !editingDetails && (
-            <button
-              onClick={() => setEditingDetails(true)}
-              className="mt-1 text-xs text-ds-muted underline underline-offset-2 hover:text-ds-ink"
-            >
-              Edit details
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill tone={data.cohort.status === "running" ? "ok" : data.cohort.status === "planned" ? "warn" : "muted"}>
-            {data.cohort.status}
-          </Pill>
-          {manage && <CohortStatusActions cohort={data.cohort} act={act} />}
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            <Pill tone={data.cohort.status === "running" ? "ok" : data.cohort.status === "planned" ? "warn" : "muted"}>
+              {data.cohort.status}
+            </Pill>
+            {manage && <CohortStatusActions cohort={data.cohort} act={act} />}
+          </>
+        }
+      >
+        <p className="text-xs text-ds-muted">
+          Counted as attending: {data.countedStatuses.join(", ")} (set on the program)
+        </p>
+        {manage && !editingDetails && (
+          <button onClick={() => setEditingDetails(true)} className="ds-text-btn mt-1">
+            Edit details
+          </button>
+        )}
+      </PageHeader>
 
       {editingDetails && (
         <CohortDetailsForm cohort={data.cohort} act={act} onDone={() => setEditingDetails(false)} />
@@ -159,78 +161,71 @@ export default function CohortPage({ me }: { me: Me }) {
         </p>
       )}
 
-      <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[640px] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-ds-border text-xs uppercase tracking-wide text-ds-muted">
-              <th className="py-2 pr-4 text-left font-semibold">Name</th>
-              {data.sessions.map((session) => (
-                <th key={session.id} className="px-2 py-2 text-center font-semibold" title={session.topic ?? ""}>
-                  {session.sessionDate.slice(5)}
-                </th>
-              ))}
-              <th className="py-2 pl-4 text-right font-semibold">Attended</th>
+      <div className="mt-6">
+        <DataTable
+          columns={[
+            { label: "Name", width: COL.person },
+            { label: "Attended", width: "6rem" },
+            ...data.sessions.map((session) => ({
+              label: session.sessionDate.slice(5),
+              width: "3.75rem",
+              title: session.topic ?? "",
+            })),
+            { label: "On the roster", width: COL.id },
+          ]}
+          stack={false}
+          tight
+          footer={data.roster.length === 0 && <p className="ds-panel__empty">Nobody is on the roster yet.</p>}
+        >
+          {data.roster.map((person) => (
+            <tr key={person.enrollmentId}>
+              <td>
+                <Link to={`/participants/${person.participantId}`} className="ds-person hover:underline">
+                  {person.firstName} {person.lastName}
+                </Link>
+              </td>
+              <td>
+                <Link to={`/enrollments/${person.enrollmentId}/participation`} className="ds-link">
+                  {person.attended}
+                  {data.cohort.requiredSessions ? `/${data.cohort.requiredSessions}` : ""}
+                </Link>
+              </td>
+              {data.sessions.map((session) => {
+                const mark = markFor(session.id, person.enrollmentId);
+                return (
+                  <td key={session.id}>
+                    {mark ? (
+                      <span
+                        className={`font-semibold ${toneFor(mark.status)}`}
+                        title={`${mark.status} — marked by ${mark.recordedByName}`}
+                      >
+                        {shortFor(mark.status)}
+                      </span>
+                    ) : (
+                      <span className="text-ds-muted">·</span>
+                    )}
+                  </td>
+                );
+              })}
+              <td>
+                {person.status === "withdrawn" && (
+                  <span title={person.withdrawnReason ? `Withdrawn: ${person.withdrawnReason}` : "Withdrawn"}>
+                    <Pill tone="muted">Withdrawn</Pill>
+                  </span>
+                )}
+                {manage && person.status !== "withdrawn" && (
+                  <WithdrawButton
+                    enrollmentId={person.enrollmentId}
+                    name={`${person.firstName} ${person.lastName}`}
+                    act={act}
+                  />
+                )}
+                <ServicesEndedFlag on={person.servicesEndedOn} />
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {data.roster.map((person) => (
-              <tr key={person.enrollmentId} className="border-b border-ds-border">
-                <td className="py-2 pr-4">
-                  <Link
-                    to={`/participants/${person.participantId}`}
-                    className="ds-person hover:underline"
-                  >
-                    {person.firstName} {person.lastName}
-                  </Link>
-                  {person.status === "withdrawn" && (
-                    <span className="ml-2 align-middle" title={person.withdrawnReason ? `Withdrawn: ${person.withdrawnReason}` : "Withdrawn"}>
-                      <Pill tone="muted">withdrawn</Pill>
-                    </span>
-                  )}
-                  {manage && person.status !== "withdrawn" && (
-                    <WithdrawButton
-                      enrollmentId={person.enrollmentId}
-                      name={`${person.firstName} ${person.lastName}`}
-                      act={act}
-                    />
-                  )}
-                  <ServicesEndedFlag on={person.servicesEndedOn} />
-                </td>
-                {data.sessions.map((session) => {
-                  const mark = markFor(session.id, person.enrollmentId);
-                  return (
-                    <td key={session.id} className="px-2 py-2 text-center">
-                      {mark ? (
-                        <span
-                          className={`font-semibold ${toneFor(mark.status)}`}
-                          title={`${mark.status} — marked by ${mark.recordedByName}`}
-                        >
-                          {shortFor(mark.status)}
-                        </span>
-                      ) : (
-                        <span className="text-ds-muted">·</span>
-                      )}
-                    </td>
-                  );
-                })}
-                <td className="py-2 pl-4 text-right">
-                  <Link
-                    to={`/enrollments/${person.enrollmentId}/participation`}
-                    className="text-ds-accent hover:underline"
-                  >
-                    {person.attended}
-                    {data.cohort.requiredSessions ? `/${data.cohort.requiredSessions}` : ""}
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          ))}
+        </DataTable>
       </div>
-
-      {data.roster.length === 0 && (
-        <p className="mt-3 text-sm text-ds-muted">Nobody is on the roster yet.</p>
-      )}
 
       {manage && open && (
         <section className="nmbm-card nmbm-card--dense mt-8 grid gap-6 sm:grid-cols-2">
@@ -282,7 +277,7 @@ export default function CohortPage({ me }: { me: Me }) {
                 {activeRoster.map((person) => (
                   <li
                     key={person.enrollmentId}
-                    className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                    className="ds-attend text-sm"
                   >
                     <span className="text-ds-ink">
                       {person.firstName} {person.lastName}

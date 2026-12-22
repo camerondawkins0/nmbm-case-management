@@ -31,9 +31,9 @@ export function StaffExtras({
   return (
     <div className="mt-3 border-t border-ds-border pt-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-medium text-ds-ink">
+        <h3 className="ds-section-heading">
           Extra permissions
-          <span className="font-normal text-ds-muted"> · on top of their roles, for this person only</span>
+          <span className="text-xs font-normal text-ds-muted"> · on top of their roles, for this person only</span>
         </h3>
         {user.active && !isSelf && !editing && (
           <button type="button" onClick={() => setEditing(true)} className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm">
@@ -58,7 +58,7 @@ export function StaffExtras({
 
       {removed.length > 0 && (
         <div className="mt-2">
-          <button type="button" onClick={() => setShowPast((s) => !s)} className="text-xs text-ds-muted underline">
+          <button type="button" onClick={() => setShowPast((s) => !s)} className="ds-text-btn">
             {showPast ? "Hide" : "Show"} removed ({removed.length})
           </button>
           {showPast && (
@@ -127,7 +127,7 @@ function ExtraRow({
           <p className="font-medium">
             Take "{extra.label}" from {userName}? It stops on their next click unless one of their roles gives it.
           </p>
-          <label className="flex flex-col text-xs text-ds-muted">
+          <label className="ds-field">
             Why (optional, kept in the audit log)
             <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} className="nmbm-control mt-1" />
           </label>
@@ -216,7 +216,7 @@ function GiveExtra({
       {step === "form" ? (
         <>
           <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col text-xs text-ds-muted">
+            <label className="ds-field">
               Permission
               <select
                 value={permission}
@@ -236,7 +236,7 @@ function GiveExtra({
                 ))}
               </select>
             </label>
-            <label className="flex min-w-[16rem] flex-1 flex-col text-xs text-ds-muted">
+            <label className="ds-field min-w-[16rem] flex-1">
               Why this person needs it
               <input
                 value={reason}
@@ -246,7 +246,7 @@ function GiveExtra({
                 className="nmbm-control mt-1"
               />
             </label>
-            <label className="flex flex-col text-xs text-ds-muted">
+            <label className="ds-field">
               Last day (optional)
               <input type="date" min={today} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} className="nmbm-control mt-1" />
             </label>

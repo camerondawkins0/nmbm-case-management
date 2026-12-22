@@ -32,6 +32,7 @@ import { IntakeText } from "../../components/intake-form-fields.js";
 import { NoteTemplateFields } from "../../components/note-template-fields.js";
 import { ChoiceEditor, choicesSummary, startingChoices } from "../../components/choice-editor.js";
 import { QUESTION_TYPE_ORDER } from "../../lib/labels.js";
+import { PageHeader } from "../../components/page-header.js";
 
 // The forms' kinds of answer in the forms' order, and a time of day.
 const NOTE_FIELD_ORDER: NoteFieldType[] = [...QUESTION_TYPE_ORDER, "time"];
@@ -225,7 +226,7 @@ export default function NoteTemplateBuilderPage() {
         </p>
         <div className="flex flex-wrap gap-4 text-sm">
           {(["contacted", "no_contact"] as const).map((value) => (
-            <label key={value} className="flex items-center gap-2">
+            <label key={value} className="ds-check">
               <input type="radio" checked={previewOutcome === value} onChange={() => setPreviewOutcome(value)} />
               {value === "contacted" ? "Reached them" : "Could not reach"}
             </label>
@@ -253,28 +254,35 @@ export default function NoteTemplateBuilderPage() {
   return (
     <div>
       <Breadcrumbs trail={[{ label: "Note templates", to: "/admin/settings?tab=note-templates" }, { label: template.name }]} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">{template.name}</h1>
-          <p className="mt-1 text-sm text-ds-muted">
+      <PageHeader
+        title={template.name}
+        intro={
+          <>
             Version {version.versionNumber} · {isDraft ? "draft, not yet offered" : "published"}
             {template.description && ` · ${template.description}`}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {template.retiredAt && <Pill tone="alert">retired</Pill>}
-          <select aria-label="Version" value={version.id} onChange={(e) => void switchTo(e.target.value)} className={inputClass}>
-            {template.versions.map((v) => (
-              <option key={v.id} value={v.id}>
-                v{v.versionNumber} {v.status === "draft" ? "(draft)" : ""}
-              </option>
-            ))}
-          </select>
-          <button onClick={() => setPreviewOnly((p) => !p)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
-            {previewOnly ? "Back to editing" : "Preview"}
-          </button>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            {template.retiredAt && <Pill tone="alert">retired</Pill>}
+            <select
+              aria-label="Version"
+              value={version.id}
+              onChange={(e) => void switchTo(e.target.value)}
+              className={inputClass}
+            >
+              {template.versions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  v{v.versionNumber} {v.status === "draft" ? "(draft)" : ""}
+                </option>
+              ))}
+            </select>
+            <button onClick={() => setPreviewOnly((p) => !p)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
+              {previewOnly ? "Back to editing" : "Preview"}
+            </button>
+          </>
+        }
+      />
       <p className="mt-2 text-sm text-ds-muted">
         Its name, service, outcome and who it's offered to are under{" "}
         <Link to="/admin/settings?tab=note-templates" className="ds-link">
@@ -466,13 +474,13 @@ function ItemEditor({
         </div>
       </div>
 
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="ds-field">
         {TITLE_LABELS[item.kind]}
         <input value={item.title} onChange={(e) => onChange({ title: e.target.value })} className={inputClass} />
       </label>
 
       {item.kind === "question" && (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="ds-field">
           Answer
           <select
             value={type}
@@ -498,7 +506,7 @@ function ItemEditor({
       )}
 
       {item.kind !== "section" && (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="ds-field">
           {item.kind === "info" ? "Text" : "Help text (optional)"}
           {item.kind === "info" ? (
             <textarea rows={3} value={item.body ?? ""} onChange={(e) => onChange({ body: e.target.value || null })} className={inputClass} />
@@ -510,7 +518,7 @@ function ItemEditor({
       )}
 
       {item.kind === "question" && textual && (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="ds-field">
           Example inside the box (optional)
           <input
             value={item.placeholder ?? ""}
@@ -532,7 +540,7 @@ function ItemEditor({
       )}
 
       {item.kind === "question" && (
-        <label className="flex items-center gap-2 text-sm">
+        <label className="ds-check flex">
           <input type="checkbox" checked={item.required} onChange={(e) => onChange({ required: e.target.checked })} />
           {isGridType(item.questionType)
             ? "Required (when shown): the note won't save until every question in the grid is answered"
@@ -567,7 +575,7 @@ function DefaultEditor({ item, onChange }: { item: NoteTemplateItem; onChange: (
     control = (
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {options.map((o) => (
-          <label key={o.value} className="flex items-center gap-2 text-sm">
+          <label key={o.value} className="ds-check flex">
             <input
               type="checkbox"
               checked={chosen.includes(o.value)}
@@ -620,7 +628,7 @@ function RuleEditor({ item, targets, onChange }: { item: NoteTemplateItem; targe
     return (
       <p className="text-xs text-ds-muted">
         {describeRule(rule, targets, item.kind)}.{" "}
-        <button onClick={() => onChange(null)} className="underline">
+        <button onClick={() => onChange(null)} className="ds-text-btn">
           Remove the rule
         </button>
       </p>

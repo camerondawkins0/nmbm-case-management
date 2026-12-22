@@ -37,7 +37,7 @@ splits out `audit.ts` for the same reason.
 
 ## API routes
 
-231 routes across 26 modules, plus five on the auth plugin and two on the
+272 routes across 28 modules, plus five on the auth plugin and two on the
 local storage stand-in. Every route outside `PUBLIC_BY_DESIGN` carries
 an `authorize()` or `authorizeAny()` preHandler, and the permission it
 requires is named in the file. `test/routes-authorized.test.ts` reads
@@ -60,6 +60,7 @@ the source and fails on any route that has neither — see testing.md.
 | `partner-links` | Links partner agencies use to send referrals in, signed out (`partner_links.manage`): `GET /api/partner-links`, `POST /api/partner-links` (returns the secret once), `POST /api/partner-links/:id/replace`, `POST /api/partner-links/:id/revoke`. And, public by design in `public-routes.ts`, `GET /api/partner-referrals/:token` (the partner's name and the `partner_referral_needs` list only) and `POST /api/partner-referrals/:token` (a receipt and reference only; capped per link per hour in the database and per address in memory; a honeypot field; refusals name fields, never values). What arrives is an ordinary row in `incoming_referrals` with `partner_link_id` and no `recorded_by_id` |
 | `record-export` | `POST /api/participants/:id/record-export` — the whole record, with a purpose; audited |
 | `documents` | `GET /api/participants/:id/documents`, `POST /api/participants/:id/documents` (returns a signed upload link), `POST /api/documents/:id/confirm`, `GET /api/documents/:id/download-url`, `POST /api/documents/:id/void` |
+| `client-assistance` | Appointments, transportation and financial assistance, a log each. Read by anyone who can see the client: `GET /api/participants/:id/appointments`, `…/rides` (with `spent`, rides that are over only), `…/financial-assistance` (with its totals, and what the Housing tab's paid deposits come to). Write, each with its own permission (`appointments.write`, `transportation.write`, `financial_assistance.write`) and the caseload rule: `POST` on the same three paths, `PATCH /api/appointments/:id`, `/api/rides/:id`, `/api/financial-assistance/:id`; `POST /api/appointments/:id/outcome`, `POST /api/rides/:id/outcome` (with the final price); `POST …/:id/void` on all three |
 | `follow-ups` | `GET /api/follow-ups` (QA's queue), `POST /api/follow-ups` (record a call), `GET /api/follow-ups/re-enrollment-requests` |
 | `dashboard` | `GET /api/dashboard` |
 | `compliance` | `GET /api/compliance` (`compliance.view`): every finding on the clients the caller can see, per client and per case manager, derived at read time from the same rules as the dashboard plus consents on file (run out, or running out within 30 days, each kind on its own; none on file isn't a finding) and notes waiting 7 days or more for review |
@@ -125,7 +126,7 @@ first is behind the session check.
 | `/` | `dashboard-page.tsx` | What needs attention: care plan clocks, the no-contact ladder, notes awaiting review, referrals with no outcome. Cards in a row-aligned grid (`.ds-today`), most urgent first, five rows each until "View all", an empty card kept in place; "Need attention" jumps to the first card with work in it |
 | `/participants` | `participants-page.tsx` | Caseload list, scoped server-side, with each client's current tags and a tag filter (`?tag=`, offered from the tags on the clients shown); a Closed tab (everything, for intake and supervisors) or Recently closed (a worker's own former clients, with the date access ends) |
 | `/participants/new` | `intake-page.tsx` | Admission — record, episode and assignment (and an optional secondary case manager) in one act, with optional contact, address, insurance and emergency contact; below them the intake form in use (`components/intake-form-fields.tsx`), its files uploaded after the admission is accepted |
-| `/participants/:id` | `participant-detail-page.tsx` | The record, in tabs (`?tab=` care-plan, housing, forms, referrals, case; Overview by default): flags, details (edit with `participants.update`), notes with their date of service, care plan, housing, consents, forms and assessments, documents, referrals, episode history and the client's tags (Case tab, `components/client-tags.tsx`; current ones as chips under the name); on a closed record, readmission |
+| `/participants/:id` | `participant-detail-page.tsx` | The record, in tabs (`?tab=` care-plan, housing, appointments, transportation, financial, forms, referrals, case; Overview by default): flags, details (edit with `participants.update`), notes with their date of service, care plan, housing, consents, forms and assessments, documents, referrals, episode history and the client's tags (Case tab, `components/client-tags.tsx`; current ones as chips under the name); on a closed record, readmission |
 | `/assessments/:id` | `assessment-page.tsx` | Filling in a form (saves as you go, follow-ups appear as earlier answers are given), or reading and printing a completed one |
 | `/participants/:id/intake` | `record-intake-page.tsx` | Finishing the open stay's intake: one opened at readmission, one the participant didn't finish (their answers and version come with it), or a stay without one |
 | `/intakes/:id` | `intake-view-page.tsx` | One filled-in intake against its own version: answers, consents with the words agreed to, files and whether they arrived; print |
@@ -168,7 +169,9 @@ Shared components in `packages/web/src/components/`: `app-shell.tsx`
 (the side navigation, which hides what the signed-in user cannot reach,
 collapses to icons and is a drawer on a phone; `nav-icons.tsx` draws its
 icons), `tabs.tsx` (the record's tabs), `show-more.tsx` (latest ten of a
-long list, and a button for the rest), `dates.tsx`
+long list, and a button for the rest), `page-header.tsx` (every staff
+page's title, buttons and intro), `data-table.tsx` (every table of data,
+its column widths declared; the rule is in `docs/BRANDING.md`), `dates.tsx`
 (every date on screen: `DateText`, `Timestamp`, `formatDay`), `sign-out-button.tsx`, `brand-mark.tsx`, `flags.tsx` (the attention badges derived in
 `lib/rules.ts`), and the five sections the participant record composes
 — `care-plan-section.tsx` (with `care-plan-goals.tsx`: the goals, their category tags, close, reopen and void), `consents-section.tsx`,
@@ -184,7 +187,12 @@ keeps the nav lit for pages outside their area's address (a note under
 Clients, a cohort under Programs).
 `housing-section.tsx` is the record's Housing section (situation,
 authorizations, work log, home, deposits) and `money()`, the one place a
-money string is formatted for display. `client-details.tsx` is the details boxes, shared by intake and the
+money string is formatted for display. `appointments-section.tsx`,
+`transportation-section.tsx` and `financial-assistance-section.tsx` are
+a tab each, built from `record-log.tsx` (the panel, row forms, void form
+and day-and-time the three share); a receipt goes through
+`lib/documents.ts`, the upload and open the Documents section uses too.
+`client-details.tsx` is the details boxes, shared by intake and the
 record's Details section. `question-field.tsx` renders one question, the same way for the
 staff page, the builder's preview and the participant's link.
 `participant-link.tsx` shows a new link and passcode once, and a
@@ -223,7 +231,7 @@ module layout. `enums.ts` wraps `as const` arrays from `@nmbm/shared` in
 `pgEnum`, so an enum is declared once and used in both places — same
 convention as the WSL system this was adapted from.
 
-53 tables and one view:
+75 tables and one view:
 
 | File | Tables |
 |---|---|
@@ -244,6 +252,7 @@ convention as the WSL system this was adapted from.
 | `assessments.ts` | `assessment_forms` (`clinical` since 0045), `assessment_form_versions`, `assessment_questions`, `assessments`, `assessment_links` (hashes only), `assessment_kiosk_sessions` (hashes only; state derived from its timestamps), `kiosk_code_misses` (wrong codes by address, for the guessing limit) — answers are a jsonb map keyed by each question's stable id |
 | `incoming-referrals.ts` | `incoming_referrals`, `incoming_referral_notes`, `partner_referral_links` (hashes only; a link's state is derived from `revoked_at` and `expires_on`) |
 | `documents.ts` | `documents` — uploaded files; the bytes are in Cloud Storage under an opaque key |
+| `client-assistance.ts` | `appointments`, `rides` (optionally for one of the client's appointments), `financial_assistance` (optionally with a receipt from `documents`) — each on a stay; outcome and void all-or-nothing; voided, never deleted |
 | `housing.ts` | `cs_authorizations`, `housing_statuses`, `housing_services`, `tenancies`, `housing_deposits` — every one voided, never deleted |
 | `interim-housing.ts` | `housing_sites`, `housing_rooms`, `housing_beds`, `housing_bed_outages`, `housing_stays` (placements), `housing_stay_reviews`, `housing_stay_follow_ups`, `housing_month_notes` — occupancy and due dates are derived, never stored |
 | `reports.ts` | `saved_reports` — the question (subject, columns, filters), never the answer; retired, never deleted |
@@ -294,7 +303,8 @@ in order in `meta/_journal.json`:
 | `0043_community_supports_billing` | `cs_authorizations.contract_id`; `ecm_invoices.program` (default `ecm`); `cs_rates`; `cs_billing_lines` (exactly one of a housing service or deposit, charge checked, voided never deleted); triggers holding a line to its work's client and authorization, a paid deposit, a Community Supports code, and each program's lines to its own invoices. Its journal `when` follows 0042 (builder autosave, PR #47) |
 | `0044_sign_in_lookup` | A partial index on `audit_log (actor_user_id, created_at)` for `auth.signed_in` lines, so the staff page's last sign-in stays quick as the log grows. Index only, no data change |
 | `0045_clinical_forms` | `assessment_forms.clinical` (default false): only clinical staff read or work on what's filled in on a clinical form. Additive; every existing form starts unmarked |
-| `0048_notifications` | `notifications`, `feedback_recipients`; `feedback_items.emailed_at` and `email_error`. Additive. Its journal `when` follows 0047's, which is on its own branch |
+| `0047_client_assistance` | `appointments`, `rides`, `financial_assistance` and their enums; checks that an outcome or a void is whole, a time is a time of day, a price isn't negative and assistance is more than zero. New tables only. Its journal `when` follows 0046 |
+| `0048_notifications` | `notifications`, `feedback_recipients`; `feedback_items.emailed_at` and `email_error`. Additive. Its journal `when` follows 0047 |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds

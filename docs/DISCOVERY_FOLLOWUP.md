@@ -271,6 +271,16 @@ the same thing when M23 work starts.
     housing assessment, in the form builder, so it's NMBM's wording.
   - *Renewals.* Flagged 30 days before an authorization ends (a setting,
     0–90).
+- **Appointments, transportation and financial assistance — built from a
+  feedback request, to confirm.**
+  - *The type lists.* Appointment, ride and assistance types are fixed
+    in code (`packages/shared/src/client-assistance.ts`). Are they the
+    right ones?
+  - *Who records money.* Case managers, Program Managers, the Clinical
+    Director and the Billing Coordinator can by default. The Permissions
+    page changes it.
+  - *Approval.* Financial assistance is a log of money already given.
+    Nothing asks for sign-off first.
 - **Interim housing (the bed board) — built from the WSL system, to
   confirm with NMBM.**
   - *The house.* Does NMBM run a house of its own, and what are its

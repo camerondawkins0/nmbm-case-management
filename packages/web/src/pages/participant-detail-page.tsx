@@ -30,6 +30,9 @@ import type { FollowUpSchedule } from "../lib/types.js";
 import { FollowUpCallForm } from "../components/follow-up-call-form.js";
 import { ClientDetailsSection, hiddenDetailsFor } from "../components/client-details.js";
 import { HousingSection } from "../components/housing-section.js";
+import { AppointmentsSection } from "../components/appointments-section.js";
+import { TransportationSection } from "../components/transportation-section.js";
+import { FinancialAssistanceSection } from "../components/financial-assistance-section.js";
 import { PlacementsPanel } from "../components/interim-housing/placements-panel.js";
 import { PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
@@ -40,6 +43,7 @@ import { newNoteHref } from "../components/note-form.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { ClientTagsSection, TagChips } from "../components/client-tags.js";
 import { BillingSection } from "../components/billing/billing-section.js";
+import { PageHeader } from "../components/page-header.js";
 
 // The record was one page of a dozen sections, several screens long. It is
 // now in tabs, by the kind of work: what a worker does on most visits is on
@@ -48,6 +52,9 @@ const RECORD_TABS = [
   { id: "overview", label: "Overview" },
   { id: "care-plan", label: "Care plan" },
   { id: "housing", label: "Housing" },
+  { id: "appointments", label: "Appointments" },
+  { id: "transportation", label: "Transportation" },
+  { id: "financial", label: "Financial assistance" },
   { id: "forms", label: "Forms & documents" },
   { id: "referrals", label: "Referrals & programs" },
   { id: "case", label: "Case" },
@@ -75,6 +82,9 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   // with it, so the two are tracked separately.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Moved on when a receipt goes up from another tab, so Documents reads its
+  // list again.
+  const [documentsVersion, setDocumentsVersion] = useState(0);
   // Arriving back from writing a note: what was saved (with the no-contact
   // count, which is the point of saying it), and which note it was, so the
   // row can show where it landed.
@@ -134,20 +144,23 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   return (
     <div className="ds-record">
       <Breadcrumbs trail={[{ label: PARTICIPANT_LABEL_PLURAL, to: "/participants" }, { label: `${record.firstName} ${record.lastName}` }]} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">
+      <PageHeader
+        title={
+          <>
             {record.firstName} {record.lastName}
-          </h1>
-          <p className="mt-1 text-sm text-ds-muted">
-            <span className="font-mono text-ds-ink" title="Client ID">{record.clientId}</span>
+          </>
+        }
+        intro={
+          <>
+            <span className="font-mono text-ds-ink" title="Client ID">
+              {record.clientId}
+            </span>
             {record.externalId && (
               <>
                 {" "}
                 · External ID <span className="font-mono">{record.externalId}</span>
               </>
-            )}
-            {" "}
+            )}{" "}
             · born <DateText value={record.dateOfBirth} />
             {record.workerName && ` · ${record.workerName}`}
             {record.secondaryWorkerName && `, ${record.secondaryWorkerName} (secondary)`}
@@ -157,23 +170,10 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 · enrolled <DateText value={record.startDate} />
               </>
             )}
-          </p>
-          {/* What they're served under today; the dates are on the Case tab. */}
-          <TagChips
-            className="mt-2"
-            tags={record.tags.filter((t) => t.state === "current").map((t) => ({ id: t.tagId, label: t.label }))}
-          />
-          {can(me, "records.export") && (
-            <Link
-              to={`/participants/${record.id}/export`}
-              className="mt-1 inline-block text-xs text-ds-muted underline underline-offset-2 hover:text-ds-ink"
-            >
-              Export the full record
-            </Link>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {isOpen ? (
+          </>
+        }
+        actions={
+          isOpen ? (
             <>
               <MolinaLetterPill flags={noContact} />
               <NoContactPill flags={noContact} />
@@ -181,9 +181,20 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
             </>
           ) : (
             <Pill tone="muted">Closed</Pill>
-          )}
-        </div>
-      </div>
+          )
+        }
+      >
+        {/* What they're served under today; the dates are on the Case tab. */}
+        <TagChips
+          className="mt-2"
+          tags={record.tags.filter((t) => t.state === "current").map((t) => ({ id: t.tagId, label: t.label }))}
+        />
+        {can(me, "records.export") && (
+          <Link to={`/participants/${record.id}/export`} className="ds-text-btn mt-1 inline-block">
+            Export the full record
+          </Link>
+        )}
+      </PageHeader>
 
       {/* R10: retrievable, but plainly not active — nothing on this page
           is due, and it is on nobody's caseload. */}
@@ -307,7 +318,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 {contacts.shown.map((note) => (
                   <li key={note.id} id={`note-${note.id}`} className={note.id === justAdded ? "ds-contact-new scroll-mt-6" : "scroll-mt-6"}>
                     <Link to={`/notes/${note.id}`} className="ds-contact-row">
-                      <span className="ds-contact-row__top">
+                      <span className="ds-cols">
                         {note.clinicalForm && note.clinicalContent ? (
                           <ClinicalNoteSummary form={note.clinicalForm} content={note.clinicalContent} />
                         ) : (
@@ -413,6 +424,23 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
         </div>
       </TabPanel>
 
+      <TabPanel id="appointments" active={tab} idPrefix="record">
+        <AppointmentsSection record={record} me={me} onChanged={setNotice} />
+      </TabPanel>
+
+      <TabPanel id="transportation" active={tab} idPrefix="record">
+        <TransportationSection record={record} me={me} onChanged={setNotice} />
+      </TabPanel>
+
+      <TabPanel id="financial" active={tab} idPrefix="record">
+        <FinancialAssistanceSection
+          record={record}
+          me={me}
+          onChanged={setNotice}
+          onDocumentAdded={() => setDocumentsVersion((v) => v + 1)}
+        />
+      </TabPanel>
+
       <TabPanel id="forms" active={tab} idPrefix="record">
         <div className="ds-record-grid ds-record-grid--even">
           <div className="ds-col">
@@ -429,6 +457,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
           </div>
           <div className="ds-col">
             <DocumentsSection
+              key={documentsVersion}
               record={record}
               me={me}
               onChanged={(message) => {
@@ -481,7 +510,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                   {record.programs.map((enrollment) => (
                     <li
                       key={enrollment.enrollmentId}
-                      className="ds-row flex flex-wrap items-center justify-between gap-2"
+                      className="ds-row ds-cols"
                     >
                       <span>
                         <Link to={`/cohorts/${enrollment.cohortId}`} className="font-medium text-ds-ink hover:underline">
@@ -495,7 +524,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                           probation officer, reachable from the case. */}
                       <Link
                         to={`/enrollments/${enrollment.enrollmentId}/participation`}
-                        className="text-xs text-ds-accent hover:underline"
+                        className="ds-link text-xs"
                       >
                         Proof of participation
                       </Link>
@@ -831,7 +860,7 @@ function EpisodeHistory({ episodes }: { episodes: EpisodeSummary[] }) {
         {episodes.map((episode) => (
           <li
             key={episode.id}
-            className="ds-row flex flex-wrap items-center justify-between gap-2"
+            className="ds-row ds-cols ds-cols--wide"
           >
             <span className="text-ds-ink">
               <DateText value={episode.startDate} /> – {episode.endDate ? <DateText value={episode.endDate} /> : "present"}
@@ -942,7 +971,7 @@ function ReadmitForm({
 
   return (
     <form onSubmit={submit} className="mt-3 flex flex-wrap items-end gap-3">
-      <label className="flex flex-col gap-1 text-xs text-ds-muted">
+      <label className="ds-field">
         Start date
         <input
           type="date"
@@ -953,7 +982,7 @@ function ReadmitForm({
           className="nmbm-control"
         />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-ds-muted">
+      <label className="ds-field">
         Assign to
         <select
           value={workerId}
@@ -972,7 +1001,7 @@ function ReadmitForm({
       {forms.length > 0 && (
         <>
           {forms.length > 1 && (
-            <label className="flex flex-col gap-1 text-xs text-ds-muted">
+            <label className="ds-field">
               Intake form
               <select value={formId} onChange={(e) => setFormId(e.target.value)} className="nmbm-control nmbm-select">
                 {forms.map((f) => (
@@ -984,7 +1013,7 @@ function ReadmitForm({
               </select>
             </label>
           )}
-          <label className="flex flex-col gap-1 text-xs text-ds-muted">
+          <label className="ds-field">
             Intake form filled in by
             <select
               value={filler}
@@ -1045,10 +1074,10 @@ function FollowUpSection({
       <ol className="mt-3 flex flex-col gap-2">
         {schedule.milestones.map((m) => (
           <li key={m.months} className="ds-row">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="ds-cols ds-cols--wide">
               <span className="text-ds-ink">
                 <span className="font-medium">{m.months}-month call</span>
-                <span className="ml-2 text-xs text-ds-muted">due <DateText value={m.dueDate} /></span>
+                <span className="block text-xs text-ds-muted">due <DateText value={m.dueDate} /></span>
               </span>
               <span className="flex items-center gap-2">
                 <Pill tone={MILESTONE_TONE[m.state]}>{MILESTONE_LABEL[m.state]}</Pill>

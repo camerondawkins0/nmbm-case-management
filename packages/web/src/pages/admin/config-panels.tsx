@@ -620,7 +620,7 @@ function ClinicalForms({
   }
   return (
     <div className="ds-inset mt-3">
-      <h3 className="text-sm font-medium text-ds-ink">Clinical note forms</h3>
+      <h3 className="ds-section-heading">Clinical note forms</h3>
       <p className="mt-0.5 text-xs text-ds-muted">
         Structured session notes from the clinicians' templates. Each opens with the client, session times, risk assessment, progress and mental
         status, then its own sections. Offered to clinical staff only, unless you change that in its Settings.
@@ -631,8 +631,8 @@ function ClinicalForms({
           const offered = templates.filter((t) => t.form === form && !t.retiredAt);
           const retired = templates.find((t) => t.form === form && t.retiredAt);
           return (
-            <li key={form} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <span className="w-14 font-medium text-ds-ink">{def.label}</span>
+            <li key={form} className="ds-offer text-sm">
+              <span className="font-medium text-ds-ink">{def.label}</span>
               <span className="min-w-0 flex-1 text-xs text-ds-secondary">{def.sections.map((s) => s.label).join(" · ")}</span>
               {offered.length > 0 ? (
                 <>
@@ -793,12 +793,12 @@ export function TemplateForm({
       )}
 
       <fieldset className="ds-inset flex flex-col gap-2 sm:col-span-2">
-        <legend className="text-sm font-medium text-ds-ink">Who it's offered to</legend>
+        <legend className="nmbm-label">Who it's offered to</legend>
         <p className="text-xs text-ds-muted">
           Leave everything unticked to offer it to everyone who writes notes, on every client. Ticking narrows it; the server refuses a note
           from it to anyone else.
         </p>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="ds-check flex">
           <input type="checkbox" checked={clinicalStaffOnly} onChange={(e) => setClinicalStaffOnly(e.target.checked)} />
           Clinical staff only (people with the Clinical staff permission)
         </label>
@@ -807,7 +807,7 @@ export function TemplateForm({
             <p className="text-xs font-medium text-ds-secondary">Only these roles</p>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
               {roleChoices.map((r) => (
-                <label key={r.id} className="flex items-center gap-2 text-sm">
+                <label key={r.id} className="ds-check flex">
                   <input type="checkbox" checked={roleIds.includes(r.id)} onChange={(e) => setRoleIds(toggle(roleIds, r.id, e.target.checked))} />
                   {r.label}
                   {!r.active && " (retired)"}
@@ -821,7 +821,7 @@ export function TemplateForm({
             <p className="text-xs font-medium text-ds-secondary">Only clients with one of these client tags today</p>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
               {tagChoices.map((t) => (
-                <label key={t.id} className="flex items-center gap-2 text-sm">
+                <label key={t.id} className="ds-check flex">
                   <input type="checkbox" checked={tagIds.includes(t.id)} onChange={(e) => setTagIds(toggle(tagIds, t.id, e.target.checked))} />
                   {t.label}
                   {t.retiredAt && " (retired)"}
@@ -830,7 +830,7 @@ export function TemplateForm({
             </div>
           </div>
         )}
-        <label className="flex items-center gap-2 text-sm">
+        <label className="ds-check flex">
           <input type="checkbox" checked={goalRequired} onChange={(e) => setGoalRequired(e.target.checked)} />
           A note from it has to name the care plan goal it was for
         </label>

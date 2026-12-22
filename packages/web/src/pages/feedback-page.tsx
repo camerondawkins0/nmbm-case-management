@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FEEDBACK_CATEGORY_LABELS, FEEDBACK_STATUS_LABELS, type FeedbackCategory, type FeedbackStatus } from "@nmbm/shared";
 import { Timestamp } from "../components/dates.js";
+import { PageHeader } from "../components/page-header.js";
 
 type FeedbackItem = {
   id: string;
@@ -55,11 +56,11 @@ export default function FeedbackPage() {
 
   return (
     <div>
-      <h1 className="ds-display">Report an issue or leave feedback</h1>
+      <PageHeader title="Report an issue or leave feedback" />
       {/* The form and what you've sent before, side by side. */}
       <div className="ds-split ds-split--even mt-6">
-        <form onSubmit={handleSubmit} className="nmbm-card flex flex-col gap-4">
-          <label className="flex flex-col gap-1 text-sm text-ds-ink">
+        <form onSubmit={handleSubmit} className="nmbm-card nmbm-card--dense flex flex-col gap-4">
+          <label className="ds-field">
             Category
             <select
               value={category}
@@ -74,7 +75,7 @@ export default function FeedbackPage() {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-sm text-ds-ink">
+          <label className="ds-field">
             Subject
             <input
               value={subject}
@@ -86,7 +87,7 @@ export default function FeedbackPage() {
             />
           </label>
 
-          <label className="flex flex-col gap-1 text-sm text-ds-ink">
+          <label className="ds-field">
             Details
             <textarea
               value={description}
@@ -127,7 +128,7 @@ export default function FeedbackPage() {
                   key={item.id}
                   className="ds-row"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="ds-cols">
                     <span className="font-medium text-ds-ink">{item.subject}</span>
                     <span className="nmbm-label">
                       {FEEDBACK_STATUS_LABELS[item.status]}

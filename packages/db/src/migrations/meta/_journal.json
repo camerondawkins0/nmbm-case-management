@@ -325,6 +325,13 @@
       "breakpoints": true
     },
     {
+      "idx": 47,
+      "version": "7",
+      "when": 1766966400000,
+      "tag": "0047_client_assistance",
+      "breakpoints": true
+    },
+    {
       "idx": 48,
       "version": "7",
       "when": 1767052800000,

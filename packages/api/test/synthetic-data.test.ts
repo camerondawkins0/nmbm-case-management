@@ -90,10 +90,10 @@ describe("never production", () => {
 
 describe("applied like migrations", () => {
   it("applies each step once, and records it", async () => {
-    expect(first.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing"]);
+    expect(first.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance"]);
     expect(second).toEqual([]);
     expect(await count(sql`SELECT count(*)::int AS n FROM participants`)).toBe(12 + 24);
-    expect(await count(sql`SELECT count(*)::int AS n FROM synthetic_data.applied`)).toBe(2);
+    expect(await count(sql`SELECT count(*)::int AS n FROM synthetic_data.applied`)).toBe(3);
   });
 
   it("leaves nothing behind from a step that fails partway", async () => {
@@ -146,7 +146,7 @@ describe("0001 on a database an older demo seed built", () => {
     const applied = await applySyntheticData(sparseDb);
     // 0002 bills housing work, and this database has none: it still
     // applies, with only the contract and its rates.
-    expect(applied.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing"]);
+    expect(applied.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance"]);
     const n = async (q: string) => ((await sparseDb.execute(sql.raw(`SELECT count(*)::int AS n FROM ${q}`))) as unknown as { n: number }[])[0]!.n;
     expect(await n(`participants`)).toBe(1 + 24);
     expect(await n(`users WHERE email = 'b.ward@nmbm.example.org'`)).toBe(1);
@@ -165,6 +165,18 @@ describe("0002: Community Supports billing", () => {
     expect(await count(sql`SELECT count(*)::int AS n FROM cs_billing_lines WHERE housing_service_id IS NOT NULL`)).toBeGreaterThan(0);
     expect(await count(sql`SELECT count(*)::int AS n FROM cs_billing_lines WHERE deposit_id IS NOT NULL`)).toBeGreaterThan(0);
     expect(await count(sql`SELECT count(*)::int AS n FROM ecm_invoices WHERE program = 'community_supports' AND file_csv LIKE '%Authorization number%'`)).toBe(1);
+  });
+});
+
+describe("0003: appointments, transportation and financial assistance", () => {
+  it("gives the open clients some of each, in every state, recorded by their own case manager", async () => {
+    const n = async (q: string) => count(sql.raw(`SELECT count(*)::int AS n FROM ${q}`));
+    expect(await n(`appointments WHERE outcome = 'kept'`)).toBeGreaterThan(0);
+    expect(await n(`appointments WHERE outcome IS NULL AND appointment_date < CURRENT_DATE - 1`)).toBeGreaterThan(0);
+    expect(await n(`appointments WHERE appointment_date > CURRENT_DATE`)).toBeGreaterThan(0);
+    expect(await n(`rides WHERE appointment_id IS NOT NULL AND price IS NOT NULL`)).toBeGreaterThan(0);
+    expect(await n(`financial_assistance`)).toBeGreaterThan(0);
+    expect(await n(`appointments a WHERE NOT EXISTS (SELECT 1 FROM assignments s WHERE s.participant_id = a.participant_id AND s.worker_id = a.recorded_by_id AND s.ended_at IS NULL)`)).toBe(0);
   });
 });
 

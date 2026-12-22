@@ -43,6 +43,12 @@ import {
   HOUSING_STAY_STATES,
   HOUSING_BED_TYPES,
   GOAL_OUTCOMES,
+  APPOINTMENT_KINDS,
+  APPOINTMENT_OUTCOMES,
+  RIDE_KINDS,
+  RIDE_OUTCOMES,
+  FINANCIAL_ASSISTANCE_KINDS,
+  PAYMENT_METHODS,
 } from "@nmbm/shared";
 
 // Each enum is declared once in @nmbm/shared and wrapped here — never a
@@ -106,3 +112,11 @@ export const ecmEventTypeEnum = pgEnum("ecm_event_type", ECM_EVENT_TYPES);
 export const hcpcsProgramEnum = pgEnum("hcpcs_program", HCPCS_PROGRAMS);
 export const ecmOutreachOutcomeEnum = pgEnum("ecm_outreach_outcome", ECM_OUTREACH_OUTCOMES);
 export const ecmInvoiceStatusEnum = pgEnum("ecm_invoice_status", ECM_INVOICE_STATUSES);
+
+// Appointments, transportation and financial assistance (migration 0047).
+export const appointmentKindEnum = pgEnum("appointment_kind", APPOINTMENT_KINDS);
+export const appointmentOutcomeEnum = pgEnum("appointment_outcome", APPOINTMENT_OUTCOMES);
+export const rideKindEnum = pgEnum("ride_kind", RIDE_KINDS);
+export const rideOutcomeEnum = pgEnum("ride_outcome", RIDE_OUTCOMES);
+export const financialAssistanceKindEnum = pgEnum("financial_assistance_kind", FINANCIAL_ASSISTANCE_KINDS);
+export const paymentMethodEnum = pgEnum("payment_method", PAYMENT_METHODS);

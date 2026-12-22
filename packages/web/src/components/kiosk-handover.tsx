@@ -40,7 +40,7 @@ export function KioskHandover({
   return (
     <div className="mt-3 nmbm-alert nmbm-alert--warn">
       <div className="min-w-0 flex-1">
-        <h3 className="text-sm font-semibold text-ds-ink">Kiosk code</h3>
+        <h3 className="ds-section-heading">Kiosk code</h3>
         <p
           className="mt-2 whitespace-nowrap font-mono text-3xl font-semibold tracking-[0.25em] text-ds-ink"
           aria-label={issued.code.split("").join(" ")}
@@ -155,7 +155,7 @@ export function KioskStatusLine({
               );
             })
           }
-          className="underline underline-offset-2 hover:text-ds-ink"
+          className="ds-text-btn"
         >
           {kiosk ? "New kiosk code" : "Continue on the kiosk"}
         </button>
@@ -172,7 +172,7 @@ export function KioskStatusLine({
               );
             })
           }
-          className="underline underline-offset-2 hover:text-ds-ink"
+          className="ds-text-btn"
         >
           Send a link to finish elsewhere
         </button>

@@ -8,6 +8,7 @@ import { Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
 import { NavIcon } from "../components/nav-icons.js";
 import { ClinicalNoteSummary, ClinicalNoteView, staffKind } from "../components/clinical-note.js";
+import { PageHeader } from "../components/page-header.js";
 
 // U6: "CHW supervisor/Program Manager can either approve CHW notes or
 // return them for revision." The permission was granted from the start;
@@ -67,12 +68,14 @@ export default function NoteReviewPage() {
 
   return (
     <div>
-      <h1 className="ds-display">Notes awaiting review</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        {notes.length === 0
-          ? "Nothing waiting."
-          : `${plural(notes.length, "note", "notes")} waiting. Choose a case manager to review theirs.`}
-      </p>
+      <PageHeader
+        title="Notes awaiting review"
+        intro={
+          notes.length === 0
+            ? "Nothing waiting."
+            : `${plural(notes.length, "note", "notes")} waiting. Choose a case manager to review theirs.`
+        }
+      />
 
       {groups.length > 0 && (
         <ul className="ds-tiles mt-6" aria-label="Case managers with notes waiting">
@@ -153,14 +156,16 @@ export function CaseManagerNotesPage() {
   return (
     <div>
       <Breadcrumbs trail={[{ label: "Notes awaiting review", to: "/notes/review" }, { label: heading }]} />
-      <h1 className="ds-display">{heading}</h1>
-      <p className="mt-1 text-sm text-ds-muted">
-        {theirs.length === 0
-          ? "Nothing waiting for review here."
-          : `${plural(theirs.length, "note", "notes")} awaiting approval${
-              caseManagerId === NO_CASE_MANAGER ? ", on clients whose case has closed" : ` on ${heading}'s caseload`
-            }. Open one to approve it or send it back.`}
-      </p>
+      <PageHeader
+        title={heading}
+        intro={
+          theirs.length === 0
+            ? "Nothing waiting for review here."
+            : `${plural(theirs.length, "note", "notes")} awaiting approval${
+                caseManagerId === NO_CASE_MANAGER ? ", on clients whose case has closed" : ` on ${heading}'s caseload`
+              }. Open one to approve it or send it back.`
+        }
+      />
 
       {notice && !open && (
         <p className="nmbm-alert nmbm-alert--ok mt-4" role="status">

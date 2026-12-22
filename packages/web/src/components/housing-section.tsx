@@ -48,7 +48,7 @@ const STATE_PILL: Record<CsAuthorizationRow["state"], { tone: "ok" | "warn" | "a
 
 const field = "nmbm-control";
 const label = "ds-field";
-const h3 = "text-xs font-semibold uppercase tracking-wide text-ds-muted";
+const h3 = "nmbm-label";
 const small = "nmbm-btn nmbm-btn--secondary nmbm-btn--sm";
 const primary = "nmbm-btn nmbm-btn--dark nmbm-btn--sm";
 
@@ -162,7 +162,7 @@ export function HousingSection({
                   {s.note && ` — ${s.note}`} <span className="text-ds-muted">({s.recordedByName})</span>
                   {s.voidedAt && <span className="no-underline"> · void: {s.voidReason}</span>}
                   {writes && !s.voidedAt && (
-                    <button className="ml-2 underline" onClick={() => voidRow(`/api/housing-statuses/${s.id}/void`, "housing situation")}>
+                    <button className="ds-text-btn ml-2" onClick={() => voidRow(`/api/housing-statuses/${s.id}/void`, "housing situation")}>
                       void
                     </button>
                   )}
@@ -200,7 +200,7 @@ export function HousingSection({
           <ul className="ds-list mt-2">
             {data.authorizations.map((a) => (
               <li key={a.id} className="px-3 py-2 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="ds-cols">
                   <span className={a.state === "void" ? "text-ds-muted line-through" : "font-medium text-ds-ink"}>
                     {CS_SERVICE_LABELS[a.service]}
                     {a.authorizationNumber && <span className="font-normal text-ds-muted"> · {a.authorizationNumber}</span>}
@@ -296,7 +296,7 @@ export function HousingSection({
           <ul className="ds-list mt-2">
             {services.shown.map((s) => (
               <li key={s.id} className={`px-3 py-2 text-sm ${s.voidedAt ? "text-ds-muted" : ""}`}>
-                <div className="flex flex-wrap justify-between gap-2">
+                <div className="ds-cols">
                   <span className={s.voidedAt ? "line-through" : ""}>
                     {HOUSING_ACTIVITY_LABELS[s.activity]} · {s.minutes} min · {SERVICE_CONTACT_METHOD_LABELS[s.contactMethod]}
                   </span>
@@ -307,7 +307,7 @@ export function HousingSection({
                   {nameOf(s.authorizationId)} · {s.authorName}
                   {s.voidedAt && ` · void: ${s.voidReason}`}
                   {writes && !s.voidedAt && (
-                    <button className="ml-2 underline" onClick={() => voidRow(`/api/housing-services/${s.id}/void`, "entry")}>
+                    <button className="ds-text-btn ml-2" onClick={() => voidRow(`/api/housing-services/${s.id}/void`, "entry")}>
                       void
                     </button>
                   )}
@@ -482,7 +482,7 @@ function DepositItem({
   const mine = d.requestedById === me.id;
   return (
     <li className={`px-3 py-2 text-sm ${d.voidedAt ? "text-ds-muted" : ""}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ds-cols">
         <span className={d.voidedAt ? "line-through" : "text-ds-ink"}>
           {money(d.amount)} to {d.payee} · {DEPOSIT_PURPOSE_LABELS[d.purpose]}
         </span>

@@ -142,8 +142,8 @@ export default function PartnerReferralPage() {
   }
 
   const input = (key: keyof typeof EMPTY, label: string, opts: { required?: boolean; type?: string; autoComplete?: string; className?: string; inputMode?: "numeric" | "tel" } = {}) => (
-    <label className={`flex flex-col gap-1 text-sm ${opts.className ?? ""}`}>
-      <span>
+    <label className={`ds-field ${opts.className ?? ""}`}>
+      <span className="ds-field__label">
         {label}
         {opts.required && <span className="text-state-alert"> *</span>}
       </span>
@@ -248,7 +248,7 @@ export default function PartnerReferralPage() {
                   </p>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
                     {needOptions.map((n) => (
-                      <label key={n.id} className="flex items-start gap-2 text-sm">
+                      <label key={n.id} className="ds-check flex items-start">
                         <input
                           type="checkbox"
                           checked={needIds.includes(n.id)}
@@ -264,7 +264,7 @@ export default function PartnerReferralPage() {
                   </div>
                 </div>
               )}
-              <label className={`flex flex-col gap-1 text-sm ${needOptions.length > 0 ? "mt-4" : ""}`}>
+              <label className={`ds-field ${needOptions.length > 0 ? "mt-4" : ""}`}>
                 <span>
                   {needOptions.length > 0 ? (
                     "Additional needs"
@@ -286,7 +286,7 @@ export default function PartnerReferralPage() {
               </label>
               {fieldErrors.needs && <p className="mt-1 text-xs text-state-alert">{fieldErrors.needs}</p>}
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1 text-sm">
+                <label className="ds-field">
                   Health insurance provider
                   <select value={form.insurancePlan} onChange={set("insurancePlan")} className="nmbm-control">
                     <option value="">Not sure, or none</option>
@@ -316,7 +316,7 @@ export default function PartnerReferralPage() {
 
             <fieldset className="nmbm-card nmbm-card--dense mt-4">
               <legend className="ds-section-heading px-1">Consent</legend>
-              <label className="flex items-start gap-2 text-sm">
+              <label className="ds-check flex items-start">
                 <input
                   type="checkbox"
                   checked={consent}

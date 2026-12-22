@@ -40,7 +40,14 @@ const x = {} as {
   depositId: string;
   tagItemId: string;
   participantTagId: string;
+  appointmentId: string;
+  rideId: string;
+  assistanceId: string;
 };
+
+const anAppointment = { kind: "medical", appointmentDate: isoDaysAgo(1), withWhom: "Clinic" };
+const aRide = { kind: "shared_ride", rideDate: isoDaysAgo(1), fromAddress: "1 A St", toAddress: "2 B St", roundTrip: false, price: "10" };
+const somePayment = { kind: "food", givenDate: isoDaysAgo(1), amount: "20", paidTo: "Grocer", method: "card" };
 
 beforeAll(async () => {
   ({ app, db } = await startApp());
@@ -105,6 +112,9 @@ beforeAll(async () => {
     .values({ listKey: "client_tags", label: unique("Contract "), createdById: directorId })
     .returning({ id: configListItems.id });
   x.participantTagId = (await owner.post(`/api/participants/${x.participantId}/tags`, { tagId: x.tagItemId })).body.id;
+  x.appointmentId = (await owner.post(`/api/participants/${x.participantId}/appointments`, anAppointment)).body.id;
+  x.rideId = (await owner.post(`/api/participants/${x.participantId}/rides`, aRide)).body.id;
+  x.assistanceId = (await owner.post(`/api/participants/${x.participantId}/financial-assistance`, somePayment)).body.id;
   for (const id of Object.values(x)) expect(id).toBeTruthy();
 });
 afterAll(async () => app?.close());
@@ -395,6 +405,20 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
       as: narrow(["housing.deposits.approve"]), method: "post", id: () => x.depositId, url: (id) => `/api/housing-deposits/${id}/paid`,
       body: () => ({ paidDate: isoDaysAgo(0), paymentReference: "x" }),
     },
+    "read appointments": { as: asOutsider, method: "get", id: () => x.participantId, url: (id) => `/api/participants/${id}/appointments` },
+    "add an appointment": { as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/appointments`, body: () => anAppointment },
+    "change an appointment": { as: asOutsider, method: "patch", id: () => x.appointmentId, url: (id) => `/api/appointments/${id}`, body: () => ({ note: "x" }) },
+    "record what came of an appointment": { as: asOutsider, method: "post", id: () => x.appointmentId, url: (id) => `/api/appointments/${id}/outcome`, body: () => ({ outcome: "canceled" }) },
+    "void an appointment": { as: asOutsider, method: "post", id: () => x.appointmentId, url: (id) => `/api/appointments/${id}/void`, body: () => ({ reason: "x" }) },
+    "read rides": { as: asOutsider, method: "get", id: () => x.participantId, url: (id) => `/api/participants/${id}/rides` },
+    "add a ride": { as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/rides`, body: () => aRide },
+    "change a ride": { as: asOutsider, method: "patch", id: () => x.rideId, url: (id) => `/api/rides/${id}`, body: () => ({ note: "x" }) },
+    "record what came of a ride": { as: asOutsider, method: "post", id: () => x.rideId, url: (id) => `/api/rides/${id}/outcome`, body: () => ({ outcome: "canceled" }) },
+    "void a ride": { as: asOutsider, method: "post", id: () => x.rideId, url: (id) => `/api/rides/${id}/void`, body: () => ({ reason: "x" }) },
+    "read financial assistance": { as: asOutsider, method: "get", id: () => x.participantId, url: (id) => `/api/participants/${id}/financial-assistance` },
+    "add financial assistance": { as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/financial-assistance`, body: () => somePayment },
+    "change financial assistance": { as: asOutsider, method: "patch", id: () => x.assistanceId, url: (id) => `/api/financial-assistance/${id}`, body: () => ({ note: "x" }) },
+    "void financial assistance": { as: asOutsider, method: "post", id: () => x.assistanceId, url: (id) => `/api/financial-assistance/${id}/void`, body: () => ({ reason: "x" }) },
     "link a referral in": {
       as: narrow(["incoming_referrals.manage"]), method: "post", id: () => x.participantId, url: () => `/api/incoming-referrals/${randomUUID()}/link`,
       body: (id) => ({ participantId: id }),
@@ -426,6 +450,10 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
     expect(h.services.every((r: { voidedAt: string | null }) => r.voidedAt === null)).toBe(true);
     expect(h.tenancies[0]).toMatchObject({ moveOutDate: null, voidedAt: null });
     expect(h.deposits[0]).toMatchObject({ status: "requested", voidedAt: null });
+    const untouched = { note: null, outcome: null, voidedAt: null };
+    expect((await owner.get(`/api/participants/${x.participantId}/appointments`)).body).toMatchObject([untouched]);
+    expect((await owner.get(`/api/participants/${x.participantId}/rides`)).body.rides).toMatchObject([untouched]);
+    expect((await owner.get(`/api/participants/${x.participantId}/financial-assistance`)).body.entries).toMatchObject([{ note: null, voidedAt: null }]);
     expect(h.authorizations.every((a: { endedDate: string | null; voidedAt: string | null }) => !a.endedDate && !a.voidedAt)).toBe(true);
   });
 

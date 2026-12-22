@@ -88,6 +88,13 @@ export const PERMISSIONS = [
   "housing.authorizations",
   "housing.deposits.approve",
   "housing.export",
+  // The record's Appointments, Transportation and Financial assistance
+  // tabs. Three codes rather than one: keeping a calendar, spending on
+  // rides and giving out money are decisions NMBM may put with different
+  // people. Reading any of them needs only sight of the client.
+  "appointments.write",
+  "transportation.write",
+  "financial_assistance.write",
   // Interim housing: the bed board. Seeing it, placing and moving people
   // and recording their exit, writing up the reviews and the calls after
   // they leave, and setting the house up are four different jobs, as in
@@ -152,6 +159,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "attendance.record",
     "consents.write",
     "referrals.write",
+    "appointments.write",
+    "transportation.write",
+    "financial_assistance.write",
     "participants.read.all",
     "participants.external_id.view",
     "participants.prior_auth.view",
@@ -191,6 +201,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "housing.authorizations",
     "housing.deposits.approve",
     "housing.export",
+    "financial_assistance.write",
     "housing.beds.view",
     "reports.run",
     "reports.export",
@@ -231,6 +242,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "attendance.record",
     "consents.write",
     "referrals.write",
+    "appointments.write",
+    "transportation.write",
+    "financial_assistance.write",
     "participants.read.own",
     "participants.external_id.view",
     "participants.prior_auth.view",
@@ -253,6 +267,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "programs.manage",
     "attendance.record",
     "referrals.write",
+    "appointments.write",
+    "transportation.write",
+    "financial_assistance.write",
     "participants.read.all",
     "participants.external_id.view",
     "participants.prior_auth.view",
@@ -283,6 +300,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "notes.reviewed_clinically",
     "notes.clinical_staff",
     "referrals.write",
+    "appointments.write",
+    "transportation.write",
     "billing.view",
     "billing.encounters.record",
     "feedback.submit",
@@ -347,6 +366,9 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "programs.manage": { group: "Programs", label: "Set up programs", description: "Create programs and cohorts, set what completing one takes, add class dates, enroll and withdraw." },
   "attendance.record": { group: "Programs", label: "Take attendance", description: "Mark attendance for a class." },
   "follow_ups.record": { group: "Programs", label: "Make follow-up calls", description: "See the 3/5/9/12-month call queue and record calls." },
+  "appointments.write": { group: "Appointments, rides and assistance", label: "Record appointments", description: "Add a client's medical, housing and other appointments, and record whether they were kept." },
+  "transportation.write": { group: "Appointments, rides and assistance", label: "Record transportation", description: "Log rides for a client: shared ride or NMBM vehicle, from where to where, and what it cost." },
+  "financial_assistance.write": { group: "Appointments, rides and assistance", label: "Record financial assistance", description: "Log money spent for a client: what for, how much, who was paid and how, with the receipt. It records the payment; it doesn't approve or make one." },
   "housing.write": { group: "Housing", label: "Record housing work", description: "Record housing situation, log housing services, record tenancies and request deposits." },
   "housing.authorizations": { group: "Housing", label: "Record authorizations", description: "Record Community Supports authorizations asked for, and what the plan decided." },
   "housing.deposits.approve": { group: "Housing", label: "Approve deposits", description: "Approve or decline housing deposit requests, and record them paid." },

@@ -6,6 +6,8 @@ import { api, ApiError } from "../../lib/api.js";
 import type { GridRole, PermissionGrid } from "../../lib/types.js";
 import { Pill } from "../../components/flags.js";
 import { formatDay } from "../../components/dates.js";
+import { COL, DataTable } from "../../components/data-table.js";
+import { PageHeader } from "../../components/page-header.js";
 
 type GridPermission = PermissionGrid["permissions"][number];
 
@@ -176,22 +178,21 @@ export default function PermissionsPage() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="ds-display">Permissions</h1>
-          <p className="mt-1 max-w-3xl text-sm text-ds-muted">
+      <PageHeader
+        title="Permissions"
+        intro={
+          <>
             What each role can do. Press Edit to change it; nothing is saved until you've checked your changes and
-            confirmed them. Saved changes apply straight away to everyone with that role, stay in place through updates to
-            the system, and are recorded in the audit log.
-          </p>
-        </div>
-        <button
-          onClick={() => setCreating((c) => !c)}
-          className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
-        >
-          New role
-        </button>
-      </div>
+            confirmed them. Saved changes apply straight away to everyone with that role, stay in place through updates
+            to the system, and are recorded in the audit log.
+          </>
+        }
+        actions={
+          <button onClick={() => setCreating((c) => !c)} className="nmbm-btn nmbm-btn--primary nmbm-btn--md">
+            New role
+          </button>
+        }
+      />
 
       <EditBar
         mode={mode}
@@ -253,7 +254,7 @@ export default function PermissionsPage() {
             </button>
           ))}
         </div>
-        <label className="flex flex-col text-xs text-ds-muted">
+        <label className="ds-field">
           Search
           <input
             type="search"
@@ -263,7 +264,7 @@ export default function PermissionsPage() {
             className="nmbm-control mt-1 w-52"
           />
         </label>
-        <label className="flex flex-col text-xs text-ds-muted">
+        <label className="ds-field">
           Area
           <select
             value={area}
@@ -303,7 +304,7 @@ export default function PermissionsPage() {
               setOnlyChanged(false);
               setOnlyDiffer(false);
             }}
-            className="pb-1 text-sm text-ds-muted underline"
+            className="ds-text-btn pb-1"
           >
             Clear filters
           </button>
@@ -388,7 +389,7 @@ function Check({
   children: React.ReactNode;
 }) {
   return (
-    <label className="inline-flex cursor-pointer items-center gap-1.5">
+    <label className="ds-check">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4" />
       {children}
     </label>
@@ -447,7 +448,7 @@ function RoleList({
   return (
     <>
       {/* On a phone the full list would push the permissions off screen. */}
-      <label className="flex flex-col text-xs text-ds-muted md:hidden">
+      <label className="ds-field md:hidden">
         Role
         <select
           value={selected}
@@ -543,7 +544,7 @@ function RoleDetail({
     <section aria-label={role.label} className="min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-ds-ink">
+          <h2 className="ds-section-heading flex items-center gap-2">
             {role.label}
             <Pill tone="muted">{role.builtin ? "Built-in" : "Custom"}</Pill>
           </h2>
@@ -721,14 +722,14 @@ function CompareView({
           </button>
         ))}
         {hidden.size > 0 && (
-          <button onClick={() => setHidden(new Set())} className="ml-1 text-xs text-ds-muted underline">
+          <button onClick={() => setHidden(new Set())} className="ds-text-btn ml-1">
             Show all
           </button>
         )}
         {hidden.size === 0 && grid.roles.length > 2 && (
           <button
             onClick={() => setHidden(new Set(grid.roles.map((r) => r.code)))}
-            className="ml-1 text-xs text-ds-muted underline"
+            className="ds-text-btn ml-1"
           >
             Hide all
           </button>
@@ -752,7 +753,7 @@ function CompareView({
                     key={role.code}
                     className="w-24 px-1 py-2 text-center text-xs font-medium leading-tight text-ds-secondary"
                   >
-                    <button onClick={() => onOpen(role.code)} className="hover:underline" title={`Open ${role.label}`}>
+                    <button onClick={() => onOpen(role.code)} className="ds-text-btn" title={`Open ${role.label}`}>
                       {role.label}
                     </button>
                   </th>
@@ -830,7 +831,7 @@ function NewRoleForm({
       submitLabel="Create role"
       onCancel={onCancel}
       extra={
-        <label className="flex flex-col text-xs text-ds-muted">
+        <label className="ds-field">
           Start from
           <select
             value={copyFrom}
@@ -897,9 +898,9 @@ function RoleNameForm({
 
   return (
     <form onSubmit={submit} className="ds-inset mt-4">
-      {title && <h2 className="text-sm font-semibold text-ds-ink">{title}</h2>}
+      {title && <h2 className="ds-section-heading">{title}</h2>}
       <div className="mt-2 flex flex-wrap items-end gap-3">
-        <label className="flex flex-col text-xs text-ds-muted">
+        <label className="ds-field">
           Name
           <input
             value={label}
@@ -911,7 +912,7 @@ function RoleNameForm({
             className="nmbm-control mt-1 w-56"
           />
         </label>
-        <label className="flex min-w-[16rem] flex-1 flex-col text-xs text-ds-muted">
+        <label className="ds-field min-w-[16rem] flex-1">
           What it's for (optional)
           <input
             value={description}
@@ -1141,33 +1142,30 @@ function ExtrasList({ grid }: { grid: PermissionGrid }) {
       {grid.extras.length === 0 ? (
         <p className="mt-3 text-sm text-ds-muted">None. Everyone can do exactly what their roles say.</p>
       ) : (
-        <div className="mt-3 overflow-x-auto">
-          <table className="ds-table w-full text-sm">
-            <thead>
-              <tr>
-                <th className="text-left">Person</th>
-                <th className="text-left">Their roles</th>
-                <th className="text-left">Extra</th>
-                <th className="text-left">Through</th>
-                <th className="text-left">Why</th>
-                <th className="text-left">Given by</th>
+        <div className="mt-3">
+          <DataTable
+            columns={[
+              { label: "Person", width: COL.person },
+              { label: "Their roles", width: COL.person },
+              { label: "Extra", width: COL.person },
+              { label: "Through", width: COL.short },
+              { label: "Why" },
+              { label: "Given by", width: COL.dateTime },
+            ]}
+          >
+            {grid.extras.map((e) => (
+              <tr key={e.id}>
+                <td>{e.displayName}</td>
+                <td>{e.roles.length === 0 ? "None" : e.roles.map(roleLabel).join(", ")}</td>
+                <td>{PERMISSION_INFO[e.permission].label}</td>
+                <td className="ds-num">{e.expiresOn ?? "No end date"}</td>
+                <td>{e.reason}</td>
+                <td>
+                  {e.grantedByName}, {formatDay(e.grantedAt)}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {grid.extras.map((e) => (
-                <tr key={e.id}>
-                  <td>{e.displayName}</td>
-                  <td>{e.roles.length === 0 ? "None" : e.roles.map(roleLabel).join(", ")}</td>
-                  <td>{PERMISSION_INFO[e.permission].label}</td>
-                  <td className="ds-num whitespace-nowrap">{e.expiresOn ?? "No end date"}</td>
-                  <td>{e.reason}</td>
-                  <td>
-                    {e.grantedByName}, {formatDay(e.grantedAt)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </DataTable>
         </div>
       )}
       <p className="mt-2 text-sm">

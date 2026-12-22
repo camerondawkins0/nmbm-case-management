@@ -129,7 +129,7 @@ function RentControl({ p, canEdit, busy, send }: { p: Placement; canEdit: boolea
       }}
     >
       <label className="ds-field">
-        <span>Rent a month</span>
+        Rent a month
         <input className="nmbm-control is-mono w-32" inputMode="decimal" value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
       </label>
       <button className="nmbm-btn nmbm-btn--dark nmbm-btn--sm" disabled={busy}>
@@ -189,7 +189,7 @@ function Reviews({ p, canRecord, busy, send }: { p: Placement; canRecord: boolea
                 }}
               >
                 <label className="ds-field">
-                  <span>What came out of the review</span>
+                  What came out of the review
                   <textarea className="nmbm-control" rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="How the placement is going, what was agreed, anything outstanding" required />
                 </label>
                 <div className="flex gap-2">
@@ -300,12 +300,12 @@ function ManageActions({ p, beds, busy, send }: { p: Placement; beds: BedRow[]; 
           )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="ds-field">
-              <span>Moved out</span>
+              Moved out
               <input type="date" required className="nmbm-control" value={exit.exitDate} min={p.entryDate} max={todayInOrg()} onChange={(e) => setExit((x) => ({ ...x, exitDate: e.target.value }))} />
             </label>
             {/* Required: every quarterly rate is counted from it. */}
             <label className="ds-field">
-              <span>Where they went</span>
+              Where they went
               <select required className="nmbm-control" value={exit.exitOutcomeId} onChange={(e) => setExit((x) => ({ ...x, exitOutcomeId: e.target.value }))}>
                 <option value="">Choose…</option>
                 {outcomes.map((o) => (
@@ -317,7 +317,7 @@ function ManageActions({ p, beds, busy, send }: { p: Placement; beds: BedRow[]; 
             </label>
           </div>
           <label className="ds-field">
-            <span>Why the bed came free (optional)</span>
+            Why the bed came free (optional)
             <input className="nmbm-control" value={exit.vacancyReason} onChange={(e) => setExit((x) => ({ ...x, vacancyReason: e.target.value }))} />
           </label>
           <label className="ds-check">
