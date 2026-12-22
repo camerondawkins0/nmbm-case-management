@@ -180,7 +180,8 @@ its column widths declared; the rule is in `docs/BRANDING.md`), `dates.tsx`
 kiosk and the builder's preview alike (`useFormFiles` holds its uploads);
 `upload-field.tsx` and `info-text.tsx` are one upload item and one
 information item, on forms and intakes. `item-editor.tsx` is the card the
-form and intake builders share for editing an item, with the "Add" bar.
+form and intake builders share for editing an item, and `builder-bar.tsx` is the bar at the foot of all
+three builders (add, publish, saved or not).
 `clinical-note.tsx` is the SOAP, DAP and GIRP form and the note read
 back in section order (note page, review dialog, export). `note-form.tsx`
 is the new-note page's form.
