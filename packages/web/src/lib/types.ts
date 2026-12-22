@@ -414,6 +414,9 @@ export type ClosedParticipantRow = {
   startDate: string;
   endDate: string | null;
   closureReason: EpisodeClosureReason | null;
+  // The last case manager: closing the case ended the assignment.
+  workerId: string | null;
+  workerName: string | null;
   // Set only for a former worker's view: the last day they can open it.
   accessUntil: string | null;
   tags: TagChip[];

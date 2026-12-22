@@ -292,6 +292,9 @@ table means "the case manager" and expects one open row.
   queue's "case manager", the report's "Assigned to" and the
   former-worker window (R10) stay the case manager's. Closing ends the
   secondary row too, and gives them no window afterward.
+- **Found under either name on the Clients page.** Its case manager filter
+  matches the secondary too, so choosing somebody shows what their own
+  list shows them.
 - Ended, never deleted, with who ended it. Deactivation (U9) is refused
   while somebody is anyone's secondary, naming the clients.
 
