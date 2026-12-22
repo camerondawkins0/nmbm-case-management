@@ -15,6 +15,13 @@ import {
   GOAL_OUTCOME_LABELS,
   PARTICIPANT_LABEL_PLURAL,
   CLIENT_TAG_STATE_LABELS,
+  APPOINTMENT_KIND_LABELS,
+  APPOINTMENT_OUTCOME_LABELS,
+  FINANCIAL_ASSISTANCE_KIND_LABELS,
+  formatClockTime,
+  PAYMENT_METHOD_LABELS,
+  RIDE_KIND_LABELS,
+  RIDE_OUTCOME_LABELS,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
@@ -413,6 +420,54 @@ export default function RecordExportPage() {
             </ul>
           </div>
         </div>
+      </Section>
+
+      <Section title="Appointments" empty={doc.appointments.length === 0}>
+        <ul className="text-sm">
+          {doc.appointments.map((a) => (
+            <li key={a.id} className="break-inside-avoid">
+              <DateText value={a.appointmentDate} />
+              {a.startTime && ` ${formatClockTime(a.startTime)}`} · {APPOINTMENT_KIND_LABELS[a.kind]} · {a.withWhom}
+              {a.location && `, ${a.location}`}
+              {a.outcome && ` · ${APPOINTMENT_OUTCOME_LABELS[a.outcome].toLowerCase()}`}
+              {a.voidedAt && ` [void: ${a.voidReason}]`}
+              {a.note && <span className="block whitespace-pre-wrap text-ds-secondary">{a.note}</span>}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Transportation" empty={doc.transportation.rides.length === 0}>
+        <ul className="text-sm">
+          {doc.transportation.rides.map((r) => (
+            <li key={r.id} className="break-inside-avoid">
+              <DateText value={r.rideDate} />
+              {r.pickupTime && ` ${formatClockTime(r.pickupTime)}`} · {RIDE_KIND_LABELS[r.kind]}: {r.fromAddress} to {r.toAddress}
+              {r.roundTrip && " and back"}
+              {r.price && ` · ${money(r.price)}`}
+              {r.outcome && ` · ${RIDE_OUTCOME_LABELS[r.outcome].toLowerCase()}`}
+              {r.driverOrConfirmation && ` · ${r.driverOrConfirmation}`}
+              {r.voidedAt && ` [void: ${r.voidReason}]`}
+              {r.note && <span className="block whitespace-pre-wrap text-ds-secondary">{r.note}</span>}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Financial assistance" empty={doc.financialAssistance.entries.length === 0}>
+        <ul className="text-sm">
+          {doc.financialAssistance.entries.map((f) => (
+            <li key={f.id} className="break-inside-avoid">
+              <DateText value={f.givenDate} /> · {FINANCIAL_ASSISTANCE_KIND_LABELS[f.kind]}: {money(f.amount)} to {f.paidTo} ·{" "}
+              {PAYMENT_METHOD_LABELS[f.method].toLowerCase()}
+              {f.reference && ` ${f.reference}`}
+              {f.fundingSource && ` · funding: ${f.fundingSource}`}
+              {f.voidedAt && ` [void: ${f.voidReason}]`}
+              {f.note && <span className="block whitespace-pre-wrap text-ds-secondary">{f.note}</span>}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1 text-sm">Total: {money(doc.financialAssistance.total)}, not counting voided entries.</p>
       </Section>
 
       <Section title="Consent forms" empty={doc.consents.length === 0}>

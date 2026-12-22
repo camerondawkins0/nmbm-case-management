@@ -1,6 +1,12 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "@nmbm/db";
 import {
+  APPOINTMENT_KIND_LABELS,
+  APPOINTMENT_OUTCOME_LABELS,
+  FINANCIAL_ASSISTANCE_KIND_LABELS,
+  PAYMENT_METHOD_LABELS,
+  RIDE_KIND_LABELS,
+  RIDE_OUTCOME_LABELS,
   CLIENT_TAG_STATE_LABELS,
   CLINICAL_NOTE_FORMS,
   CLINICAL_NOTE_FORM_DEFS,
@@ -127,6 +133,17 @@ function sentenceCase(values: readonly string[], overrides: Record<string, strin
   return Object.fromEntries(
     values.map((v) => [v, overrides[v] ?? v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, " ")]),
   );
+}
+
+// An appointment or ride as the record shows it: what was said about it,
+// or, with nothing said, whether its day is still to come.
+function arrangement(day: string, outcome: string, labels: Record<string, string>): Pick<Column, "sql" | "options" | "type"> {
+  const said = labelled(outcome, labels);
+  return {
+    sql: `(CASE WHEN ${outcome} IS NOT NULL THEN ${said.sql} WHEN ${day} >= :today THEN 'Coming up' ELSE 'Not recorded' END)`,
+    type: "choice",
+    options: ["Coming up", ...said.options!, "Not recorded"],
+  };
 }
 
 const yes = (expr: string): Column["sql"] => `(${expr})`;
@@ -961,6 +978,77 @@ const SUBJECTS: Record<string, Subject> = {
       call_note: { label: "Call note", sql: "fu.note", type: "text", identified: true },
     },
     defaultColumns: ["client_id", "left_on", "call", "due_on", "status", "still_housed"],
+  },
+
+  appointments: {
+    label: "Appointments",
+    group: "Appointments, rides and assistance",
+    description: "One row per appointment: the kind, the day, and whether it was kept.",
+    from: "appointments ap JOIN participants p ON p.id = ap.participant_id",
+    where: "ap.voided_at IS NULL",
+    date: { sql: "ap.appointment_date", label: "Date" },
+    scopedToClients: true,
+    columns: {
+      ...CLIENT,
+      date: { label: "Date", sql: "ap.appointment_date", type: "date" },
+      kind: { label: "Type", ...labelled("ap.kind", APPOINTMENT_KIND_LABELS) },
+      state: { label: "Outcome", ...arrangement("ap.appointment_date", "ap.outcome", APPOINTMENT_OUTCOME_LABELS) },
+      recorded_by: { label: "Recorded by", sql: staffName("ap.recorded_by_id"), type: "text" },
+      // Which clinic somebody attends says something about them.
+      with_whom: { label: "Who with", sql: "ap.with_whom", type: "text", identified: true },
+    },
+    defaultColumns: ["date", "client_id", "kind", "state", "recorded_by"],
+  },
+
+  rides: {
+    label: "Transportation",
+    group: "Appointments, rides and assistance",
+    description: "One row per ride: how, the day, what it cost, and whether it happened.",
+    from: "rides r JOIN participants p ON p.id = r.participant_id LEFT JOIN appointments ap ON ap.id = r.appointment_id AND ap.voided_at IS NULL",
+    where: "r.voided_at IS NULL",
+    date: { sql: "r.ride_date", label: "Date" },
+    scopedToClients: true,
+    columns: {
+      ...CLIENT,
+      date: { label: "Date", sql: "r.ride_date", type: "date" },
+      kind: { label: "Type", ...labelled("r.kind", RIDE_KIND_LABELS) },
+      state: { label: "Outcome", ...arrangement("r.ride_date", "r.outcome", RIDE_OUTCOME_LABELS) },
+      round_trip: { label: "Round trip", sql: "r.round_trip", type: "boolean" },
+      price: { label: "Price", sql: "r.price", type: "number" },
+      appointment: { label: "For appointment", ...labelled("ap.kind", APPOINTMENT_KIND_LABELS) },
+      recorded_by: { label: "Recorded by", sql: staffName("r.recorded_by_id"), type: "text" },
+      from_address: { label: "Starting address", sql: "r.from_address", type: "text", identified: true },
+      to_address: { label: "Destination", sql: "r.to_address", type: "text", identified: true },
+      driver: { label: "Driver or confirmation", sql: "r.driver_or_confirmation", type: "text", identified: true },
+    },
+    defaultColumns: ["date", "client_id", "kind", "price", "state", "recorded_by"],
+  },
+
+  financial_assistance: {
+    label: "Financial assistance",
+    group: "Appointments, rides and assistance",
+    description: "One row per payment made for a client: what for, how much, how, and from which funding. Community Supports deposits are under Housing deposits.",
+    from: "financial_assistance fa JOIN participants p ON p.id = fa.participant_id",
+    where: "fa.voided_at IS NULL",
+    date: { sql: "fa.given_date", label: "Given" },
+    scopedToClients: true,
+    columns: {
+      ...CLIENT,
+      date: { label: "Given", sql: "fa.given_date", type: "date" },
+      kind: { label: "For", ...labelled("fa.kind", FINANCIAL_ASSISTANCE_KIND_LABELS) },
+      amount: { label: "Amount", sql: "fa.amount", type: "number" },
+      method: { label: "How it was paid", ...labelled("fa.method", PAYMENT_METHOD_LABELS) },
+      funding_source: { label: "Funding source", sql: "fa.funding_source", type: "text" },
+      has_receipt: {
+        label: "Receipt on file",
+        sql: "EXISTS (SELECT 1 FROM documents d WHERE d.id = fa.document_id AND d.status = 'uploaded')",
+        type: "boolean",
+      },
+      recorded_by: { label: "Recorded by", sql: staffName("fa.recorded_by_id"), type: "text" },
+      paid_to: { label: "Paid to", sql: "fa.paid_to", type: "text", identified: true },
+      reference: { label: "Check or receipt number", sql: "fa.reference", type: "text", identified: true },
+    },
+    defaultColumns: ["date", "client_id", "kind", "amount", "method", "funding_source"],
   },
 };
 

@@ -15,7 +15,7 @@ import {
 import type { FormQuestion, IntakeItem, IntakeUpload } from "../lib/types.js";
 import { api, ApiError } from "../lib/api.js";
 import { QuestionField } from "./question-field.js";
-import { contentTypeOf } from "./documents-section.js";
+import { contentTypeOf } from "../lib/documents.js";
 import { Pill } from "./flags.js";
 import { SignatureField } from "./signature-pad.js";
 

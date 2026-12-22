@@ -30,6 +30,9 @@ import type { FollowUpSchedule } from "../lib/types.js";
 import { FollowUpCallForm } from "../components/follow-up-call-form.js";
 import { ClientDetailsSection, hiddenDetailsFor } from "../components/client-details.js";
 import { HousingSection } from "../components/housing-section.js";
+import { AppointmentsSection } from "../components/appointments-section.js";
+import { TransportationSection } from "../components/transportation-section.js";
+import { FinancialAssistanceSection } from "../components/financial-assistance-section.js";
 import { PlacementsPanel } from "../components/interim-housing/placements-panel.js";
 import { PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
@@ -49,6 +52,9 @@ const RECORD_TABS = [
   { id: "overview", label: "Overview" },
   { id: "care-plan", label: "Care plan" },
   { id: "housing", label: "Housing" },
+  { id: "appointments", label: "Appointments" },
+  { id: "transportation", label: "Transportation" },
+  { id: "financial", label: "Financial assistance" },
   { id: "forms", label: "Forms & documents" },
   { id: "referrals", label: "Referrals & programs" },
   { id: "case", label: "Case" },
@@ -76,6 +82,9 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   // with it, so the two are tracked separately.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Moved on when a receipt goes up from another tab, so Documents reads its
+  // list again.
+  const [documentsVersion, setDocumentsVersion] = useState(0);
   // Arriving back from writing a note: what was saved (with the no-contact
   // count, which is the point of saying it), and which note it was, so the
   // row can show where it landed.
@@ -415,6 +424,23 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
         </div>
       </TabPanel>
 
+      <TabPanel id="appointments" active={tab} idPrefix="record">
+        <AppointmentsSection record={record} me={me} onChanged={setNotice} />
+      </TabPanel>
+
+      <TabPanel id="transportation" active={tab} idPrefix="record">
+        <TransportationSection record={record} me={me} onChanged={setNotice} />
+      </TabPanel>
+
+      <TabPanel id="financial" active={tab} idPrefix="record">
+        <FinancialAssistanceSection
+          record={record}
+          me={me}
+          onChanged={setNotice}
+          onDocumentAdded={() => setDocumentsVersion((v) => v + 1)}
+        />
+      </TabPanel>
+
       <TabPanel id="forms" active={tab} idPrefix="record">
         <div className="ds-record-grid ds-record-grid--even">
           <div className="ds-col">
@@ -431,6 +457,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
           </div>
           <div className="ds-col">
             <DocumentsSection
+              key={documentsVersion}
               record={record}
               me={me}
               onChanged={(message) => {
