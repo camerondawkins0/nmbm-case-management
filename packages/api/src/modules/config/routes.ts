@@ -3,6 +3,7 @@ import type { Db } from "@nmbm/db";
 import {
   configItemCreateSchema,
   configItemUpdateSchema,
+  configItemReorderSchema,
   configReorderSchema,
   duplicateNoteTemplateSchema,
   noteTemplateSchema,
@@ -94,8 +95,8 @@ export default async function configRoutes(fastify: FastifyInstance, opts: { db:
     { preHandler: authorize("admin.settings.manage") },
     async (request) => {
       const key = service.assertListKey(request.params.list);
-      const { ids } = configReorderSchema.parse(request.body);
-      return service.reorder(db, key, ids, request.currentUser!.id);
+      const { ids, parentId } = configItemReorderSchema.parse(request.body);
+      return service.reorder(db, key, ids, parentId ?? null, request.currentUser!.id);
     },
   );
 

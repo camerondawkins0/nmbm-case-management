@@ -4,7 +4,7 @@ import { noteAnswerProblems, noteTemplateDefaults, todayInOrg } from "@nmbm/shar
 import { api, ApiError } from "../lib/api.js";
 import { DateText } from "./dates.js";
 import type { CarePlanGoal } from "../lib/types.js";
-import { useConfigLists, useNoteTemplates, type NoteTemplate } from "../lib/config.js";
+import { groupServices, useConfigLists, useNoteTemplates, type NoteTemplate } from "../lib/config.js";
 import {
   ClinicalNoteFields,
   clinicalPayload,
@@ -75,6 +75,10 @@ export function NoteForm({
   // NMBM's note services and templates (Settings). Neither shows until the
   // administrator has made some.
   const services = useConfigLists()?.note_services ?? [];
+  const serviceGroups = groupServices(services);
+  // One choice is kept, the subcategory once there is one: its service is
+  // read back through it, so the two boxes can't disagree.
+  const serviceGroup = serviceGroups.find((g) => g.service.id === serviceId || g.subcategories.some((s) => s.id === serviceId)) ?? null;
   const templates = useNoteTemplates(participantId) ?? [];
   const [templateId, setTemplateId] = useState(initial.templateId ?? "");
   // A template chosen over text already typed waits for a yes: a visit
@@ -281,19 +285,41 @@ export function NoteForm({
         </p>
       )}
       {services.length > 0 && (
-        <label className="ds-field mt-3">
-          Service
-          {/* Required on the form once NMBM lists its services; the API takes
-              a note without one, for notes written elsewhere. */}
-          <select required value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="nmbm-control">
-            <option value="">Choose a service…</option>
-            {services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <label className="ds-field">
+            Service
+            {/* Required on the form once NMBM lists its services; the API takes
+                a note without one, for notes written elsewhere. */}
+            <select required value={serviceGroup?.service.id ?? ""} onChange={(e) => setServiceId(e.target.value)} className="nmbm-control">
+              <option value="">Choose a service…</option>
+              {serviceGroups.map(({ service }) => (
+                <option key={service.id} value={service.id}>
+                  {service.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {/* Only for a service that has them, and required then: a note left
+              at the service would be missing from the breakdown. */}
+          {serviceGroup && serviceGroup.subcategories.length > 0 && (
+            <label className="ds-field">
+              Subcategory
+              <select
+                required
+                value={serviceId === serviceGroup.service.id ? "" : serviceId}
+                onChange={(e) => setServiceId(e.target.value || serviceGroup.service.id)}
+                className="nmbm-control"
+              >
+                <option value="">Choose a subcategory…</option>
+                {serviceGroup.subcategories.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
       )}
       {/* Optional, unless the template asks for one: plenty of contacts
           aren't about any one goal. */}

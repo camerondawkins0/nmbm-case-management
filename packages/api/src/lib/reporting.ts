@@ -283,9 +283,10 @@ const SUBJECTS: Record<string, Subject> = {
   contacts: {
     label: "Contacts (notes)",
     group: "Case work",
-    description: "One row per note: the date, whether contact was made, the service, and its review. Never the note's text.",
+    description: "One row per note: the date, whether contact was made, the service and its subcategory, and its review. Never the note's text.",
     from: `notes n JOIN participants p ON p.id = n.participant_id
            LEFT JOIN config_list_items svc ON svc.id = n.service_id
+           LEFT JOIN config_list_items svc_parent ON svc_parent.id = svc.parent_id
            LEFT JOIN care_plan_goals g ON g.id = n.goal_id`,
     date: { sql: "n.service_date", label: "Date of service" },
     scopedToClients: true,
@@ -296,7 +297,12 @@ const SUBJECTS: Record<string, Subject> = {
         label: "Contact",
         ...labelled("n.contact_result", sentenceCase(CONTACT_RESULTS, { contacted: "Contact made", no_contact: "No contact" })),
       },
-      service: { label: "Service", sql: "svc.label", type: "text" },
+      // A note names the subcategory when it has one: the service is then
+      // the one it's under, so counting by service takes in all of them.
+      // No subcategory reads as blank, which is every note from before a
+      // service was broken down.
+      service: { label: "Service", sql: "COALESCE(svc_parent.label, svc.label)", type: "text" },
+      service_subcategory: { label: "Service subcategory", sql: "(CASE WHEN svc.parent_id IS NOT NULL THEN svc.label END)", type: "text" },
       // Which clinical form, if any (SOAP, DAP, GIRP); the template's name
       // otherwise says what kind of note it was started as.
       note_form: {
@@ -318,7 +324,7 @@ const SUBJECTS: Record<string, Subject> = {
       approved_by: { label: "Approved by", sql: staffName("n.approved_by_id"), type: "text" },
       approved_on: { label: "Approved", sql: localDate("n.approved_at"), type: "date" },
     },
-    defaultColumns: ["service_date", "client_id", "contact_result", "service", "author", "review_status"],
+    defaultColumns: ["service_date", "client_id", "contact_result", "service", "service_subcategory", "author", "review_status"],
   },
 
   care_plans: {

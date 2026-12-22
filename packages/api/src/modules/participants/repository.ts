@@ -1,6 +1,5 @@
 import type { Db } from "@nmbm/db";
 import {
-  configListItems,
   participants,
   assignments,
   secondaryAssignments,
@@ -14,6 +13,7 @@ import {
 import { eq, and, or, isNull, isNotNull, inArray, desc, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { clientNumberFromSearch, type ParticipantCreate, type ParticipantDetails, type ParticipantSearch } from "@nmbm/shared";
+import { serviceNameSql } from "../config/service.js";
 
 const secondaryWorkers = alias(users, "secondary_workers");
 
@@ -155,9 +155,10 @@ const noteSelection = {
   contactResult: notes.contactResult,
   serviceDate: notes.serviceDate,
   // Named through the item, so a renamed service reads with its new
-  // name; a retired one still names what it named.
+  // name; a retired one still names what it named. A subcategory reads
+  // with its service in front.
   serviceId: notes.serviceId,
-  serviceName: configListItems.label,
+  serviceName: serviceNameSql(sql`"notes"."service_id"`),
   // The goal it was for, by name, with its category's name: a goal on
   // an earlier stay's plan still reads on that stay's notes.
   goalId: notes.goalId,
@@ -189,7 +190,6 @@ function noteQuery(db: Db) {
     .select(noteSelection)
     .from(notes)
     .innerJoin(users, eq(users.id, notes.authorId))
-    .leftJoin(configListItems, eq(configListItems.id, notes.serviceId))
     .leftJoin(carePlanGoals, eq(carePlanGoals.id, notes.goalId));
 }
 
