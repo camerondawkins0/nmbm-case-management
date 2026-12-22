@@ -8,12 +8,14 @@ import {
   KIOSK_LOCKOUT_MINUTES,
   KIOSK_MAX_MISSES_OVERALL,
   KIOSK_MAX_MISSES_PER_ADDRESS,
+  type FormFileInput,
   type KioskState,
 } from "@nmbm/shared";
 import { AppError, conflict } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { getSetting } from "../../lib/settings.js";
 import * as service from "./service.js";
+import * as files from "./files.js";
 import { formForParticipant } from "./links.js";
 import * as intakeForms from "../intake-forms/service.js";
 import type { StorageProvider } from "../../lib/storage.js";
@@ -388,6 +390,26 @@ export async function save(db: Db, access: string | undefined, patch: Record<str
   if (intake) return intakeForms.participantSave(db, intake, patch);
   const saved = await service.saveAnswers(db, assessment!.id, patch, null);
   return { answers: saved.answers };
+}
+
+// Files on a form, as on the link (links.ts).
+export async function requestFile(db: Db, storage: StorageProvider, access: string | undefined, input: FormFileInput) {
+  const { assessment } = await withAccess(db, access);
+  if (!assessment) throw notThisKind();
+  return files.requestUpload(db, storage, assessment.id, input, null);
+}
+
+export async function confirmFile(db: Db, storage: StorageProvider, access: string | undefined, documentId: string) {
+  const { assessment } = await withAccess(db, access);
+  if (!assessment) throw notThisKind();
+  const { status: _s, ...file } = await files.confirmUpload(db, storage, assessment.id, documentId, null);
+  return file;
+}
+
+export async function removeFile(db: Db, access: string | undefined, documentId: string) {
+  const { assessment } = await withAccess(db, access);
+  if (!assessment) throw notThisKind();
+  return files.remove(db, assessment.id, documentId, null);
 }
 
 const notThisKind = () => conflict("This kiosk session isn't for that. Ask a staff member for help.");

@@ -21,14 +21,18 @@ import {
   type ConfigListKey,
   type ConsentType,
   type ContactResult,
+  listHasSubcategories,
+  subcategoryName,
 } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
-import { forgetConfig } from "../../lib/config.js";
+import { forgetConfig, serviceChoices } from "../../lib/config.js";
 import { CLOSURE_REASON_LABELS, REFERRAL_SOURCE_LABELS } from "../../lib/labels.js";
 
 // The administrator's view of a list (GET /api/admin/config).
 export type AdminItem = {
   id: string;
+  // Note services only: the service this is a subcategory of.
+  parentId: string | null;
   label: string;
   description: string | null;
   consentType: ConsentType | null;
@@ -111,12 +115,26 @@ function moved<T>(list: T[], from: number, to: number) {
 // One of NMBM's lists: in order, each item renamed, moved or retired in
 // place, a new one added at the bottom, and the retired ones kept below
 // to bring back. Nothing is deleted: a retired item still names what it
-// named on the records that used it.
+// named on the records that used it. A note service's subcategories are
+// kept under it, the same way.
 export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKey; list: AdminList; onChanged: () => Promise<void> }) {
   const { busy, message, change } = useChange(onChanged);
-  const active = list.items.filter((i) => !i.retiredAt);
-  const retired = list.items.filter((i) => i.retiredAt);
+  const nested = listHasSubcategories(listKey);
+  const active = list.items.filter((i) => !i.retiredAt && !i.parentId);
+  const subcategories = (item: AdminItem) => list.items.filter((i) => i.parentId === item.id && !i.retiredAt);
+  const parentOf = (item: AdminItem) => list.items.find((i) => i.id === item.parentId) ?? null;
+  const fullName = (item: AdminItem) => (item.parentId ? subcategoryName(parentOf(item)?.label ?? "", item.label) : item.label);
+  // A retired service brings its subcategories back with it, so they
+  // aren't listed to bring back on their own.
+  const retired = list.items.filter((i) => i.retiredAt && !parentOf(i)?.retiredAt);
   const [editing, setEditing] = useState<string | null>(null);
+  const [addingTo, setAddingTo] = useState<string | null>(null);
+  // Which services show their subcategories. None to start with: a page
+  // of every subcategory is a long one to find a service in.
+  const [opened, setOpened] = useState<string[]>([]);
+  const show = (id: string) => setOpened((now) => (now.includes(id) ? now : [...now, id]));
+  const withSubcategories = active.filter((i) => subcategories(i).length > 0);
+  const allOpen = withSubcategories.every((i) => opened.includes(i.id));
   const [retiring, setRetiring] = useState<string | null>(null);
   const isForms = listKey === "consent_forms";
   const isOutcomes = listKey === "housing_exit_outcomes";
@@ -132,14 +150,196 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
       item.clientsUsing > 0 && `on ${item.clientsUsing} client${item.clientsUsing === 1 ? "" : "s"}`,
     ].filter(Boolean);
 
-  const reorder = (from: number, to: number) =>
-    change(`/api/admin/config/lists/${listKey}/order`, "PUT", { ids: moved(active, from, to).map((i) => i.id) }, `Moved "${active[from].label}".`);
+  const reorder = (group: AdminItem[], from: number, to: number) =>
+    change(
+      `/api/admin/config/lists/${listKey}/order`,
+      "PUT",
+      { ids: moved(group, from, to).map((i) => i.id), ...(nested ? { parentId: group[from].parentId } : {}) },
+      `Moved "${group[from].label}".`,
+    );
+
+  // An item's name, and what there is to say about it.
+  const words = (item: AdminItem) => {
+    const n = subcategories(item).length;
+    const about = [
+      n > 0 && `${n} subcategor${n === 1 ? "y" : "ies"}`,
+      item.consentType && CONSENT_TYPE_LABELS[item.consentType],
+      isOutcomes && countsWords(item.exitCounts),
+      item.description,
+      ...usedOn(item),
+    ].filter(Boolean);
+    return (
+      <>
+        <span className="block text-sm font-medium text-ds-ink">{item.label}</span>
+        {about.length > 0 && <span className="block text-xs text-ds-muted">{about.join(" · ")}</span>}
+      </>
+    );
+  };
+
+  // One item, with its subcategories under it when it's a service that
+  // has some. `group` is the items it's ordered among.
+  const row = (item: AdminItem, i: number, group: AdminItem[]) =>
+    editing === item.id ? (
+      <li key={item.id} className="p-3">
+        <ItemForm
+          isForms={isForms}
+          isOutcomes={isOutcomes}
+          noun={item.parentId ? "subcategory" : noun}
+          initial={item}
+          // One level deep: a service with subcategories stays where it is.
+          parents={nested && !list.items.some((x) => x.parentId === item.id) ? active.filter((x) => x.id !== item.id) : undefined}
+          busy={busy}
+          submitLabel="Save"
+          onCancel={() => setEditing(null)}
+          onSubmit={async (v) => {
+            if (await change(`/api/admin/config/items/${item.id}`, "PATCH", v, `Saved "${v.label}".`)) {
+              setEditing(null);
+              // Moved under a service: opened, so it isn't seen to vanish.
+              if (v.parentId && v.parentId !== item.parentId) show(v.parentId);
+            }
+          }}
+        />
+        {under(item)}
+      </li>
+    ) : (
+      <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+        <span className="ds-num w-6 text-right text-xs text-ds-muted">{i + 1}</span>
+        {subcategories(item).length > 0 ? (
+          <button
+            type="button"
+            aria-expanded={opened.includes(item.id)}
+            onClick={() => setOpened(opened.includes(item.id) ? opened.filter((x) => x !== item.id) : [...opened, item.id])}
+            className="flex min-w-40 flex-1 items-center gap-2 text-left"
+          >
+            <Chevron open={opened.includes(item.id)} />
+            <span className="min-w-0">{words(item)}</span>
+          </button>
+        ) : (
+          // Its name lines up with those that have the arrow.
+          <span className={`min-w-40 flex-1 ${!item.parentId && withSubcategories.length > 0 ? "pl-6" : ""}`}>{words(item)}</span>
+        )}
+        <span className="flex flex-wrap gap-1">
+          <button
+            type="button"
+            disabled={busy || i === 0}
+            onClick={() => reorder(group, i, i - 1)}
+            className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+            aria-label={`Move "${item.label}" up`}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            disabled={busy || i === group.length - 1}
+            onClick={() => reorder(group, i, i + 1)}
+            className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+            aria-label={`Move "${item.label}" down`}
+          >
+            ↓
+          </button>
+          {nested && !item.parentId && (
+            <button
+              type="button"
+              disabled={busy}
+              aria-expanded={addingTo === item.id}
+              onClick={() => {
+                setAddingTo(addingTo === item.id ? null : item.id);
+                // What's there already, beside the form for one more.
+                show(item.id);
+              }}
+              className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
+            >
+              Add subcategory<span className="nmbm-sr"> under {item.label}</span>
+            </button>
+          )}
+          <button type="button" disabled={busy} onClick={() => setEditing(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+            Edit<span className="nmbm-sr"> {item.label}</span>
+          </button>
+          <button type="button" disabled={busy} onClick={() => setRetiring(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+            Retire<span className="nmbm-sr"> {item.label}</span>
+          </button>
+        </span>
+        {retiring === item.id && (
+          <div className="nmbm-alert nmbm-alert--warn mt-2 w-full flex-wrap items-center" role="alertdialog" aria-label={`Retire ${item.label}`}>
+            <p className="flex-1">
+              Retire “{item.label}”? It comes off the form{subcategories(item).length > 0 && ", and its subcategories with it"}.
+              {item.notesUsing > 0 && ` The ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"} that name it keep it.`}
+              {item.staysUsing > 0 && ` The ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"} that name it keep it.`}
+              {item.goalsUsing > 0 && ` The ${item.goalsUsing} goal${item.goalsUsing === 1 ? "" : "s"} tagged with it keep it.`}
+              {item.clientsUsing > 0 &&
+                ` The ${item.clientsUsing} client${item.clientsUsing === 1 ? "" : "s"} tagged with it keep it, and it can't be put on anyone new.`}
+              {item.templatesUsing > 0 && ` ${item.templatesUsing} template${item.templatesUsing === 1 ? " uses" : "s use"} it and will leave the service for the worker to choose.`}
+              {" "}You can bring it back later.
+            </p>
+            <span className="flex gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  if (await change(`/api/admin/config/items/${item.id}/retire`, "POST", undefined, `Retired "${item.label}".`)) setRetiring(null);
+                }}
+                className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
+              >
+                Yes, retire it
+              </button>
+              <button type="button" onClick={() => setRetiring(null)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+                Keep it
+              </button>
+            </span>
+          </div>
+        )}
+        {under(item)}
+      </li>
+    );
+
+  // A service's subcategories, in their own order, and the form for one more.
+  const under = (item: AdminItem) => {
+    const subs = subcategories(item);
+    const open = subs.length > 0 && opened.includes(item.id);
+    if (item.parentId || (!open && addingTo !== item.id)) return null;
+    return (
+      <div className="mt-1 w-full pl-3 sm:pl-9">
+        {open && (
+          <ol className="ds-list" aria-label={`Subcategories of ${item.label}`}>
+            {subs.map((sub, i) => row(sub, i, subs))}
+          </ol>
+        )}
+        {addingTo === item.id && (
+          <div className="ds-inset mt-2">
+            {/* Stays open after each one: a service is usually broken down in one go. */}
+            <ItemForm
+              key={list.items.length}
+              isForms={false}
+              noun="subcategory"
+              busy={busy}
+              submitLabel="Add subcategory"
+              onCancel={() => setAddingTo(null)}
+              onSubmit={(v) =>
+                change(`/api/admin/config/lists/${listKey}/items`, "POST", { ...v, parentId: item.id }, `Added "${v.label}" under "${item.label}".`)
+              }
+            />
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <section className="nmbm-card nmbm-card--dense" aria-labelledby={`list-${listKey}`}>
-      <h2 id={`list-${listKey}`} className="ds-section-heading">
-        {list.label}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={`list-${listKey}`} className="ds-section-heading">
+          {list.label}
+        </h2>
+        {withSubcategories.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setOpened(allOpen ? [] : withSubcategories.map((i) => i.id))}
+            className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
+          >
+            {allOpen ? "Close all" : "Open all"}
+          </button>
+        )}
+      </div>
       <p className="mt-1 text-sm text-ds-muted">
         {list.description} Offered on: {list.usedOn}.
       </p>
@@ -155,98 +355,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
         </p>
       ) : (
         <ol className="ds-list mt-3">
-          {active.map((item, i) =>
-            editing === item.id ? (
-              <li key={item.id} className="p-3">
-                <ItemForm
-                  isForms={isForms}
-                  isOutcomes={isOutcomes}
-                  noun={noun}
-                  initial={item}
-                  busy={busy}
-                  submitLabel="Save"
-                  onCancel={() => setEditing(null)}
-                  onSubmit={async (v) => {
-                    if (await change(`/api/admin/config/items/${item.id}`, "PATCH", v, `Saved "${v.label}".`)) setEditing(null);
-                  }}
-                />
-              </li>
-            ) : (
-              <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                <span className="ds-num w-6 text-right text-xs text-ds-muted">{i + 1}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-ds-ink">{item.label}</span>
-                  {(item.description || item.consentType || isOutcomes || usedOn(item).length > 0) && (
-                    <span className="block text-xs text-ds-muted">
-                      {[
-                        item.consentType && CONSENT_TYPE_LABELS[item.consentType],
-                        isOutcomes && countsWords(item.exitCounts),
-                        item.description,
-                        ...usedOn(item),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  )}
-                </span>
-                <span className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    disabled={busy || i === 0}
-                    onClick={() => reorder(i, i - 1)}
-                    className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
-                    aria-label={`Move "${item.label}" up`}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || i === active.length - 1}
-                    onClick={() => reorder(i, i + 1)}
-                    className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm"
-                    aria-label={`Move "${item.label}" down`}
-                  >
-                    ↓
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => setEditing(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-                    Edit<span className="nmbm-sr"> {item.label}</span>
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => setRetiring(item.id)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-                    Retire<span className="nmbm-sr"> {item.label}</span>
-                  </button>
-                </span>
-                {retiring === item.id && (
-                  <div className="nmbm-alert nmbm-alert--warn mt-2 w-full flex-wrap items-center" role="alertdialog" aria-label={`Retire ${item.label}`}>
-                    <p className="flex-1">
-                      Retire “{item.label}”? It comes off the form.
-                      {item.notesUsing > 0 && ` The ${item.notesUsing} note${item.notesUsing === 1 ? "" : "s"} that name it keep it.`}
-                      {item.staysUsing > 0 && ` The ${item.staysUsing} placement${item.staysUsing === 1 ? "" : "s"} that name it keep it.`}
-                      {item.goalsUsing > 0 && ` The ${item.goalsUsing} goal${item.goalsUsing === 1 ? "" : "s"} tagged with it keep it.`}
-                      {item.clientsUsing > 0 &&
-                        ` The ${item.clientsUsing} client${item.clientsUsing === 1 ? "" : "s"} tagged with it keep it, and it can't be put on anyone new.`}
-                      {item.templatesUsing > 0 && ` ${item.templatesUsing} template${item.templatesUsing === 1 ? " uses" : "s use"} it and will leave the service for the worker to choose.`}
-                      {" "}You can bring it back later.
-                    </p>
-                    <span className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          if (await change(`/api/admin/config/items/${item.id}/retire`, "POST", undefined, `Retired "${item.label}".`)) setRetiring(null);
-                        }}
-                        className="nmbm-btn nmbm-btn--dark nmbm-btn--sm"
-                      >
-                        Yes, retire it
-                      </button>
-                      <button type="button" onClick={() => setRetiring(null)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
-                        Keep it
-                      </button>
-                    </span>
-                  </div>
-                )}
-              </li>
-            ),
-          )}
+          {active.map((item, i) => row(item, i, active))}
         </ol>
       )}
 
@@ -272,7 +381,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
             {retired.map((item) => (
               <li key={item.id} className="flex items-center justify-between gap-2 text-sm text-ds-muted">
                 <span>
-                  {[item.label, ...usedOn(item)].join(" · ")}
+                  {[fullName(item), ...usedOn(item)].join(" · ")}
                 </span>
                 <button
                   type="button"
@@ -291,6 +400,23 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
   );
 }
 
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      className={`h-4 w-4 shrink-0 text-ds-muted transition-transform ${open ? "rotate-90" : ""}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 3.5 10.5 8 6 12.5" />
+    </svg>
+  );
+}
+
 const article = (w: string) => (/^[aeiou]/i.test(w) ? "an" : "a");
 
 function ItemForm({
@@ -298,6 +424,7 @@ function ItemForm({
   isOutcomes = false,
   noun,
   initial,
+  parents,
   busy,
   submitLabel,
   onSubmit,
@@ -307,15 +434,24 @@ function ItemForm({
   isOutcomes?: boolean;
   noun: string;
   initial?: AdminItem;
+  // The services an existing one can go under, where that's possible.
+  parents?: AdminItem[];
   busy: boolean;
   submitLabel: string;
-  onSubmit: (v: { label: string; description: string | null; consentType?: ConsentType; exitCounts?: ExitOutcomeCount[] }) => Promise<unknown>;
+  onSubmit: (v: {
+    label: string;
+    description: string | null;
+    consentType?: ConsentType;
+    exitCounts?: ExitOutcomeCount[];
+    parentId?: string | null;
+  }) => Promise<unknown>;
   onCancel?: () => void;
 }) {
   const [label, setLabel] = useState(initial?.label ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [consentType, setConsentType] = useState<ConsentType>(initial?.consentType ?? "release_of_information");
   const [exitCounts, setExitCounts] = useState<ExitOutcomeCount[]>(initial?.exitCounts ?? []);
+  const [parentId, setParentId] = useState(initial?.parentId ?? "");
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
@@ -326,6 +462,7 @@ function ItemForm({
           description: description.trim() || null,
           ...(isForms ? { consentType } : {}),
           ...(isOutcomes ? { exitCounts } : {}),
+          ...(parents ? { parentId: parentId || null } : {}),
         });
       }}
     >
@@ -333,6 +470,24 @@ function ItemForm({
         Name
         <input required maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} className="nmbm-control" placeholder={`The ${noun}'s name`} />
       </label>
+      {parents && parents.length > 0 && (
+        <label className="ds-field">
+          Goes under
+          <select value={parentId} onChange={(e) => setParentId(e.target.value)} className="nmbm-control">
+            <option value="">Nothing, it's a service of its own</option>
+            {parents.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          {parentId !== (initial?.parentId ?? "") && (initial?.notesUsing ?? 0) > 0 && (
+            <span className="text-xs text-ds-muted">
+              The {initial!.notesUsing} note{initial!.notesUsing === 1 ? "" : "s"} that name it move with it in reports.
+            </span>
+          )}
+        </label>
+      )}
       {isForms && (
         <label className="ds-field">
           Kind of consent
@@ -754,9 +909,9 @@ export function TemplateForm({
         <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="nmbm-control">
           <option value="">No — the worker chooses</option>
           {keptRetired && <option value={keptRetired.serviceId!}>{keptRetired.serviceName} (retired)</option>}
-          {choices.services.map((s) => (
+          {serviceChoices(choices.services).map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {s.name}
             </option>
           ))}
         </select>

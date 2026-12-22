@@ -7,13 +7,13 @@ import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
 import {
   IntakeFormFields,
-  fileProblem,
   intakeDocuments,
   intakeSignatureList,
   uploadIntakeFiles,
   type IntakeFiles,
   type IntakeSignatures,
 } from "../components/intake-form-fields.js";
+import { fileProblem } from "../lib/documents.js";
 import { PageHeader } from "../components/page-header.js";
 
 // The intake form for somebody already on the caseload whose stay's

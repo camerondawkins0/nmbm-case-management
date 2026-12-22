@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DOCUMENT_CONTENT_TYPES, DOCUMENT_MAX_BYTES } from "./documents.js";
 
 // M11: NMBM use no licensed instruments ("we will use paper copies"), so
 // this is a form engine for their own forms — the registration form and
@@ -51,6 +52,19 @@ export const GRID_TYPES: ReadonlySet<string> = new Set<QuestionType>(["rating_gr
 export function isGridType(type: string | null | undefined): boolean {
   return !!type && GRID_TYPES.has(type);
 }
+
+// What a form is made of (migration 0050; Cameron, 2026-12-22: "there
+// are no section, doc upload, or info/guidance selections"). The intake
+// form's kinds less consents, which record a consent on the stay the
+// intake opens and so belong to it. A section heading starts a section
+// and, with a rule on it, skips the whole section; a document asks for
+// an upload; information is text to read, with nothing to answer.
+export const FORM_ITEM_KINDS = ["question", "section", "document", "info"] as const;
+export type FormItemKind = (typeof FORM_ITEM_KINDS)[number];
+
+// More than one file for one item: the front and back of a card, or a
+// few pages of a letter. The same for intake forms.
+export const MAX_FILES_PER_ITEM = 5;
 
 export const FORM_VERSION_STATUSES = ["draft", "published"] as const;
 export type FormVersionStatus = (typeof FORM_VERSION_STATUSES)[number];
@@ -146,7 +160,12 @@ function gridEntryAnswered(v: string | string[] | undefined) {
   return typeof v === "string" ? v !== "" : Array.isArray(v) && v.length > 0;
 }
 
-export type BranchQuestion = { stableId: string; sortOrder: number; showIf?: unknown };
+// `kind` is left out by lists that hold only questions.
+export type BranchQuestion = { stableId: string; sortOrder: number; showIf?: unknown; kind?: string };
+
+// What takes an answer, and so what a rule can follow: never a heading,
+// a piece of text or an upload (a file isn't an answer).
+const ANSWERED_KINDS: ReadonlySet<string> = new Set(["question", "consent"]);
 
 export function parseShowIf(raw: unknown): ShowIf | null {
   if (raw === null || raw === undefined) return null;
@@ -220,20 +239,29 @@ export function ruleHolds(raw: unknown, live: Answers): boolean {
     : rule.conditions.every((c) => conditionHolds(c, live[c.questionId]));
 }
 
-// One pass in order is enough because a condition may only look back,
-// which publishing enforces. It also makes cascades fall out: a hidden
-// question's answer is ignored, so anything hanging off it hides too —
-// changing an earlier answer can't leave a follow-up showing on the
-// strength of an answer to a question nobody can now see.
-export function visibleQuestionIds(questions: BranchQuestion[], answers: Answers): Set<string> {
-  const ordered = [...questions].sort((a, b) => a.sortOrder - b.sortOrder);
+// Which items show, given the answers. One pass in order is enough
+// because a condition may only look back, which publishing enforces. It
+// also makes cascades fall out: a hidden question's answer is ignored, so
+// anything hanging off it hides too — changing an earlier answer can't
+// leave a follow-up showing on the strength of an answer to a question
+// nobody can now see.
+//
+// A section heading with a rule hides everything up to the next heading,
+// whatever their own rules say. `given` is what a rule can follow that
+// isn't on the form itself (the intake's admission fields).
+export function visibleQuestionIds(items: BranchQuestion[], answers: Answers, given: Answers = {}): Set<string> {
+  const ordered = [...items].sort((a, b) => a.sortOrder - b.sortOrder);
   const visible = new Set<string>();
-  const live: Answers = {};
-  for (const q of ordered) {
-    if (ruleHolds(q.showIf, live)) {
-      visible.add(q.stableId);
-      if (q.stableId in answers) live[q.stableId] = answers[q.stableId];
-    }
+  const live: Answers = { ...given };
+  let sectionShown = true;
+  for (const item of ordered) {
+    const kind = item.kind ?? "question";
+    if (kind === "section") sectionShown = true;
+    const shown: boolean = sectionShown && ruleHolds(item.showIf, live);
+    if (kind === "section") sectionShown = shown;
+    if (!shown) continue;
+    visible.add(item.stableId);
+    if (ANSWERED_KINDS.has(kind) && item.stableId in answers) live[item.stableId] = answers[item.stableId];
   }
   return visible;
 }
@@ -255,21 +283,102 @@ export const YES_NO_OPTIONS: QuestionOption[] = [
   { value: "no", label: "No" },
 ];
 
+const HELP_TEXT_MAX = 1000;
 export const formQuestionSchema = z.object({
   stableId: z.string().uuid(),
-  type: z.enum(QUESTION_TYPES),
+  // Left out by a builder page loaded before migration 0050, which
+  // only knows questions.
+  kind: z.enum(FORM_ITEM_KINDS).optional(),
+  // Questions only.
+  type: z.enum(QUESTION_TYPES).nullish(),
+  // The question, the section's heading, the document asked for, or the
+  // information's heading.
   prompt: z.string().trim().min(1).max(1000),
-  helpText: z.string().trim().max(1000).nullish(),
-  // A heading the question sits under. Consecutive questions with the
-  // same section print together.
+  // Help under a question or a document; the whole text of information.
+  helpText: z.string().trim().max(20000).nullish(),
+  // How a question named its section before section headings were items
+  // of their own (migration 0050). Published versions written that way
+  // still read this way; the builder turns it into headings
+  // (withSectionHeadings) and no longer writes it.
   section: z.string().trim().max(200).nullish(),
   required: z.boolean().default(false),
   options: z.array(questionOptionSchema).max(50).default([]),
   // A grid's own questions (migration 0046); empty for anything else.
   subquestions: z.array(questionOptionSchema).max(GRID_MAX_SUBQUESTIONS).optional(),
   showIf: showIfSchema.nullish(),
+}).superRefine((q, ctx) => {
+  const kind = q.kind ?? "question";
+  if (kind === "question" && !q.type) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["type"], message: "A question needs a kind of answer" });
+  }
+  if (kind !== "info" && (q.helpText?.length ?? 0) > HELP_TEXT_MAX) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["helpText"], message: `Help text can be up to ${HELP_TEXT_MAX} characters` });
+  }
 });
 export type FormQuestionInput = z.infer<typeof formQuestionSchema>;
+
+// Narrows a form's items to its questions, the only ones with a kind of
+// answer.
+export function isQuestionItem<T extends { kind?: string | null; type?: QuestionType | null }>(
+  item: T,
+): item is T & { type: QuestionType } {
+  return (item.kind ?? "question") === "question" && !!item.type;
+}
+
+type SectionedItem = { kind?: string | null; prompt: string; section?: string | null };
+
+// A form's items under their headings, whichever way it was written:
+// section items, or (before migration 0050) a section named on each
+// question. Every screen and the export group with this one.
+export function formSections<T extends SectionedItem>(items: T[]): { heading: string | null; items: T[] }[] {
+  const groups: { heading: string | null; items: T[] }[] = [];
+  let headed = false;
+  for (const item of items) {
+    if (item.kind === "section") {
+      groups.push({ heading: item.prompt, items: [] });
+      headed = true;
+      continue;
+    }
+    const last = groups[groups.length - 1];
+    const heading = headed ? last.heading : (item.section ?? null);
+    if (last && last.heading === heading) last.items.push(item);
+    else groups.push({ heading, items: [item] });
+  }
+  return groups.filter((g) => g.items.length > 0);
+}
+
+// What a question goes under when the one before it had a section and it
+// had none: a heading runs until the next one, so leaving it out would
+// file the question under somebody else's.
+const UNNAMED_SECTION = "More questions";
+
+// Sections named on questions, turned into headings the builder can
+// move, rename and put a rule on. Only for a draft: a published version
+// is left as it was written.
+export function withSectionHeadings<T extends SectionedItem>(items: T[], heading: (title: string) => T): T[] {
+  if (!items.some((i) => i.section)) return items;
+  const out: T[] = [];
+  // The heading the last item fell under, and whether it came from a
+  // question's own section rather than a heading already there.
+  let current: string | null = null;
+  let named = false;
+  for (const item of items) {
+    if (item.kind === "section") {
+      current = item.prompt;
+      named = false;
+    } else if (item.section && item.section !== current) {
+      current = item.section;
+      named = true;
+      out.push(heading(current));
+    } else if (!item.section && named) {
+      current = UNNAMED_SECTION;
+      named = false;
+      out.push(heading(current));
+    }
+    out.push({ ...item, section: null });
+  }
+  return out;
+}
 
 // The revision of a draft a builder last saw (migration 0042). Sent with
 // a save or a publish, it makes the server refuse rather than overwrite
@@ -304,6 +413,19 @@ export const saveAnswersSchema = z.object({
   // null clears an answer.
   answers: z.record(z.string().uuid(), answerValueSchema.nullable()),
 });
+
+// A file for one of the form's document items. It goes to storage as
+// soon as it's chosen, like an answer: a form can be left half done and
+// come back to, and a file held in the browser wouldn't survive that.
+export const formFileSchema = z.object({
+  itemId: z.string().uuid(),
+  filename: z.string().trim().min(1).max(200),
+  contentType: z.enum(DOCUMENT_CONTENT_TYPES, {
+    errorMap: () => ({ message: "Upload a PDF or a photo (JPEG, PNG, HEIC or WebP)" }),
+  }),
+  sizeBytes: z.number().int().positive().max(DOCUMENT_MAX_BYTES, { message: "Files can be up to 10 MB" }),
+});
+export type FormFileInput = z.infer<typeof formFileSchema>;
 
 export const voidAssessmentSchema = z.object({ reason: z.string().trim().min(1).max(500) });
 
@@ -346,13 +468,16 @@ export function gridRuleProblem(targetType: string | null | undefined, op: ShowI
 // builder unusable.
 export function publishProblems(questions: (FormQuestionInput & { sortOrder: number })[]): PublishProblem[] {
   const problems: PublishProblem[] = [];
-  if (questions.length === 0) problems.push({ stableId: null, message: "A form needs at least one question" });
+  if (!questions.some((q) => isQuestionItem(q) || q.kind === "document")) {
+    problems.push({ stableId: null, message: "A form needs at least one question or document" });
+  }
   const ordered = [...questions].sort((a, b) => a.sortOrder - b.sortOrder);
-  const earlier = new Map<string, FormQuestionInput>();
+  const earlier = new Map<string, FormQuestionInput & { type: QuestionType }>();
 
   for (const q of ordered) {
     const label = `"${q.prompt.slice(0, 60)}"`;
-    for (const message of choiceSetupProblems(q)) problems.push({ stableId: q.stableId, message: `${label} ${message}` });
+    if (q.kind === "info" && !q.helpText?.trim()) problems.push({ stableId: q.stableId, message: `${label} needs some text` });
+    for (const message of isQuestionItem(q) ? choiceSetupProblems(q) : []) problems.push({ stableId: q.stableId, message: `${label} ${message}` });
     for (const c of q.showIf?.conditions ?? []) {
       const target = earlier.get(c.questionId);
       if (c.questionId === q.stableId) {
@@ -367,6 +492,8 @@ export function publishProblems(questions: (FormQuestionInput & { sortOrder: num
           stableId: q.stableId,
           message: `${label} depends on a question that doesn't come before it`,
         });
+      } else if ((c.op === "gt" || c.op === "lt") && target.type !== "number") {
+        problems.push({ stableId: q.stableId, message: `${label} compares a number with an answer that isn't one` });
       } else if (c.value !== undefined && (CHOICE_TYPES.has(target.type) || target.type === "yes_no")) {
         // The usual way a rule breaks: an option it names was removed
         // from the earlier question, and the follow-up silently never
@@ -383,7 +510,7 @@ export function publishProblems(questions: (FormQuestionInput & { sortOrder: num
         }
       }
     }
-    earlier.set(q.stableId, q);
+    if (isQuestionItem(q)) earlier.set(q.stableId, q);
   }
   return problems;
 }

@@ -11,7 +11,9 @@ import {
   isAnswered,
   requiredAnswered,
   questionOptionSchema,
+  MAX_FILES_PER_ITEM,
   ruleHolds,
+  visibleQuestionIds,
   showIfSchema,
   draftRevisionSchema,
   type AnswerValue,
@@ -54,9 +56,7 @@ export const CONSENT_ANSWER_OPTIONS: QuestionOption[] = [
   { value: "declined", label: "Declines" },
 ];
 
-// More than one file for one item: the front and back of a card, or a
-// few pages of a letter.
-export const INTAKE_MAX_FILES_PER_ITEM = 5;
+export const INTAKE_MAX_FILES_PER_ITEM = MAX_FILES_PER_ITEM;
 
 // What a consent asks for beside agreeing (Cameron, 2026-12-09: "both
 // types of signatures"). "either" lets the participant choose: some
@@ -194,31 +194,14 @@ export function isAnswerable(item: Pick<IntakeItemInput, "kind">) {
   return item.kind === "question" || item.kind === "consent";
 }
 
-// Which items show, given the answers and the admission fields. One
-// pass in order, as for the forms: a rule only looks back, so a hidden
-// item's answer can't keep anything after it showing. A section heading
-// with a rule hides everything up to the next heading, whatever their
-// own rules say.
+// Which items show, given the answers and the admission fields. The
+// forms' own walk, so a section or a rule means the same thing in both.
 export function visibleIntakeItems(
   items: Pick<IntakeItem, "stableId" | "sortOrder" | "kind" | "showIf">[],
   answers: Answers,
   core: IntakeCoreValues,
 ): Set<string> {
-  const ordered = [...items].sort((a, b) => a.sortOrder - b.sortOrder);
-  const visible = new Set<string>();
-  const live = coreAnswers(core);
-  let sectionShown = true;
-  for (const item of ordered) {
-    if (item.kind === "section") {
-      sectionShown = ruleHolds(item.showIf, live);
-      if (sectionShown) visible.add(item.stableId);
-      continue;
-    }
-    if (!sectionShown || !ruleHolds(item.showIf, live)) continue;
-    visible.add(item.stableId);
-    if (isAnswerable(item) && item.stableId in answers) live[item.stableId] = answers[item.stableId];
-  }
-  return visible;
+  return visibleQuestionIds(items, answers, coreAnswers(core));
 }
 
 /* ------------------------------------------------------------------ *

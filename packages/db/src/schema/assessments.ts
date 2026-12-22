@@ -1,5 +1,5 @@
 import { pgTable, uuid, text, integer, boolean, timestamp, jsonb } from "drizzle-orm/pg-core";
-import type { Answers, QuestionOption } from "@nmbm/shared";
+import type { Answers, FormItemKind, QuestionOption } from "@nmbm/shared";
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
@@ -47,9 +47,14 @@ export const assessmentQuestions = pgTable("assessment_questions", {
   versionId: uuid("version_id").notNull().references(() => assessmentFormVersions.id),
   stableId: uuid("stable_id").notNull(),
   sortOrder: integer("sort_order").notNull(),
-  type: questionTypeEnum("type").notNull(),
+  // Migration 0050: a section heading, an upload or information beside
+  // the questions. A type only on a question, held by the database.
+  kind: text("kind").$type<FormItemKind>().notNull().default("question"),
+  type: questionTypeEnum("type"),
   prompt: text("prompt").notNull(),
   helpText: text("help_text"),
+  // Only on questions written before 0050, when a section was named on
+  // each question instead of being an item of its own.
   section: text("section"),
   required: boolean("required").notNull().default(false),
   options: jsonb("options").$type<QuestionOption[]>().notNull().default([]),

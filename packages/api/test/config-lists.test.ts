@@ -30,7 +30,9 @@ const service = async (label = unique("Service ")) => {
   expect(res.status).toBe(201);
   return res.body as Item;
 };
-const active = async (list: string, as: Client = chw) => ((await as.get("/api/config/lists")).body[list] as Item[]);
+// Subcategories left out: they have their own order (service-subcategories.test.ts).
+const active = async (list: string, as: Client = chw) =>
+  ((await as.get("/api/config/lists")).body[list] as (Item & { parentId: string | null })[]).filter((i) => !i.parentId);
 const note = async (serviceId?: string | null) => {
   const ids = await admit(db, { workerId: chwId, actorId: directorId });
   const res = await chw.post("/api/notes", { ...ids, contactResult: "contacted", body: "Home visit.", ...(serviceId !== undefined ? { serviceId } : {}) });

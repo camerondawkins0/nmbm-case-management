@@ -130,7 +130,9 @@ export function DocumentsSection({
         {visible.map((doc) => (
           <li key={doc.id} className="ds-row">
             <div className="ds-cols">
-              {doc.status === "uploaded" ? (
+              {doc.restricted ? (
+                <span className="font-medium text-ds-muted">{doc.description}</span>
+              ) : doc.status === "uploaded" ? (
                 <button
                   onClick={() => open(doc)}
                   className="text-left font-medium text-ds-ink underline-offset-2 hover:underline"
@@ -143,7 +145,8 @@ export function DocumentsSection({
               {doc.status === "voided" && <Pill tone="alert">voided</Pill>}
             </div>
             <p className="mt-0.5 text-xs text-ds-muted">
-              {doc.originalFilename} · {formatSize(doc.sizeBytes)}
+              {doc.originalFilename && `${doc.originalFilename} · `}
+              {formatSize(doc.sizeBytes)}
               {doc.uploadedAt && (
                 <>
                   {" "}
@@ -153,11 +156,13 @@ export function DocumentsSection({
               by{" "}
               {doc.uploadedByName ?? "the participant"}
               {doc.consentFormName && ` · scan of “${doc.consentFormName}”`}
+              {doc.formName && ` · on the form “${doc.formName}”`}
             </p>
+            {doc.restricted && <p className="mt-1 text-xs text-ds-muted">Only clinical staff can open it.</p>}
             {doc.voidReason && (
               <p className="mt-1 text-xs text-state-alert">Voided: {doc.voidReason}</p>
             )}
-            {writable && record.canWrite && doc.status === "uploaded" && (
+            {writable && record.canWrite && doc.status === "uploaded" && !doc.restricted && (
               <button
                 disabled={busy}
                 onClick={() => voidDoc(doc)}

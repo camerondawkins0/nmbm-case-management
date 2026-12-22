@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, integer, boolean, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { users } from "./users.js";
 import { consentTypeEnum, contactResultEnum } from "./enums.js";
 import type { ClinicalNoteForm } from "@nmbm/shared";
@@ -10,6 +10,9 @@ import type { ClinicalNoteForm } from "@nmbm/shared";
 export const configListItems = pgTable("config_list_items", {
   id: uuid("id").primaryKey().defaultRandom(),
   listKey: text("list_key").notNull(),
+  // Note services only: the service this is a subcategory of (migration
+  // 0049). One level deep, which the database checks.
+  parentId: uuid("parent_id").references((): AnyPgColumn => configListItems.id),
   label: text("label").notNull(),
   description: text("description"),
   // Consent forms only: which kind of consent the form is.

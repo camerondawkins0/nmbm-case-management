@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
 import {
   createFormSchema,
+  formFileSchema,
   saveAnswersSchema,
   saveQuestionsSchema,
   publishDraftSchema,
@@ -14,7 +15,9 @@ import { z } from "zod";
 import { authorize, authorizeAny, CAN_READ_PARTICIPANTS } from "../../plugins/authorize.js";
 import { resolveScope, canSeeParticipant, canWriteParticipant } from "../../lib/caseload.js";
 import { notFound } from "../../plugins/errors.js";
+import type { StorageProvider } from "../../lib/storage.js";
 import * as service from "./service.js";
+import * as files from "./files.js";
 import * as links from "./links.js";
 import * as kiosk from "./kiosk.js";
 
@@ -23,8 +26,8 @@ import * as kiosk from "./kiosk.js";
 const FORM_READERS = ["assessments.manage", "assessments.write"] as const;
 const RECORD_READERS = [...CAN_READ_PARTICIPANTS, "participants.read.closed"] as const;
 
-export default async function assessmentRoutes(fastify: FastifyInstance, opts: { db: Db }) {
-  const { db } = opts;
+export default async function assessmentRoutes(fastify: FastifyInstance, opts: { db: Db; storage: StorageProvider }) {
+  const { db, storage } = opts;
 
   // An assessment is part of the participant's record and is scoped
   // exactly as the record is; out of scope answers as not found.
@@ -175,7 +178,7 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
       const own = row.mode === "self" ? [row.id] : [];
       const states = await links.linkStates(db, own);
       const kiosks = await kiosk.kioskStates(db, own);
-      return { ...detail, link: states.get(row.id) ?? null, kiosk: kiosks.get(row.id) ?? null };
+      return { ...detail, files: await files.listFor(db, row), link: states.get(row.id) ?? null, kiosk: kiosks.get(row.id) ?? null };
     },
   );
 
@@ -186,6 +189,37 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
       const { answers } = saveAnswersSchema.parse(request.body);
       await writableAssessment(request.currentUser!.id, request.params.id);
       return service.saveAnswers(db, request.params.id, answers, request.currentUser!.id);
+    },
+  );
+
+  // Files on a form are part of filling it in, so they take the form's
+  // permission and not documents.write, as the intake's do.
+  fastify.post<{ Params: { id: string } }>(
+    "/api/assessments/:id/files",
+    { preHandler: authorize("assessments.write") },
+    async (request, reply) => {
+      const input = formFileSchema.parse(request.body);
+      await writableAssessment(request.currentUser!.id, request.params.id);
+      reply.code(201);
+      return files.requestUpload(db, storage, request.params.id, input, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string; documentId: string } }>(
+    "/api/assessments/:id/files/:documentId/confirm",
+    { preHandler: authorize("assessments.write") },
+    async (request) => {
+      await writableAssessment(request.currentUser!.id, request.params.id);
+      return files.confirmUpload(db, storage, request.params.id, request.params.documentId, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string; documentId: string } }>(
+    "/api/assessments/:id/files/:documentId/remove",
+    { preHandler: authorize("assessments.write") },
+    async (request) => {
+      await writableAssessment(request.currentUser!.id, request.params.id);
+      return files.remove(db, request.params.id, request.params.documentId, request.currentUser!.id);
     },
   );
 

@@ -28,7 +28,7 @@ import { PageLoading } from "../../components/page-loading.js";
 import { AutosaveStatus } from "../../components/autosave-status.js";
 import { saveProblem, useDraftAutosave } from "../../lib/draft-autosave.js";
 import { Pill } from "../../components/flags.js";
-import { IntakeText } from "../../components/intake-form-fields.js";
+import { IntakeText } from "../../components/info-text.js";
 import { NoteTemplateFields } from "../../components/note-template-fields.js";
 import { ChoiceEditor, choicesSummary, startingChoices } from "../../components/choice-editor.js";
 import { QUESTION_TYPE_ORDER } from "../../lib/labels.js";
