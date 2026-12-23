@@ -21,6 +21,7 @@ let ownerId: string;
 let outsider: Client;
 // Client X: on the owner's caseload, with something of everything.
 const x = {} as {
+  templateId: string;
   participantId: string;
   episodeId: string;
   noteId: string;
@@ -60,7 +61,7 @@ beforeAll(async () => {
   outsider = await signIn(app, (await staff(db, "community_health_worker")).email);
 
   Object.assign(x, await admit(db, { workerId: ownerId, actorId: directorId }));
-  const ids = { participantId: x.participantId, episodeId: x.episodeId };
+  const ids = { participantId: x.participantId, episodeId: x.episodeId, templateId: x.templateId };
   x.noteId = (await owner.post("/api/notes", { ...ids, contactResult: "contacted", body: "Visit." })).body.note.id;
   x.carePlanId = (await owner.post("/api/care-plans", { ...ids, goals: "Housing." })).body.id;
   await owner.post(`/api/care-plans/${x.carePlanId}/submit`);

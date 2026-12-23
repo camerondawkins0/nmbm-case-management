@@ -6,6 +6,7 @@ import {
   todayInOrg,
   type ClinicalNoteContent,
   type ClinicalNoteForm,
+  type ContactResult,
   type NoteCreate,
   type Permission,
 } from "@nmbm/shared";
@@ -28,9 +29,9 @@ export function assertServiceDate(serviceDate: string) {
   if (serviceDate > todayInOrg()) throw unprocessable("The date of service can't be in the future");
 }
 
-// What a note says, from what was sent: a plain note's text, or a clinical
+// What a note says, from what was sent: a text note's text, or a clinical
 // note's sections checked against its form and written out as its text.
-// One or the other — sections sent for a plain note would be dropped
+// One or the other — sections sent for a text note would be dropped
 // without a word, and so would text sent for a clinical one.
 export function noteContent(
   form: ClinicalNoteForm | null,
@@ -43,7 +44,7 @@ export function noteContent(
     return { body: sent.body, clinicalForm: null, clinicalContent: null };
   }
   if (sent.contactResult && sent.contactResult !== "contacted") {
-    throw unprocessable("A clinical note records a session that happened. Log a missed contact without a clinical form.");
+    throw unprocessable("A clinical note records a session that happened. Log a missed contact with another template.");
   }
   if (sent.clinical === undefined) throw unprocessable("Fill in the note's sections");
   let content: ClinicalNoteContent;
@@ -56,6 +57,22 @@ export function noteContent(
     throw e;
   }
   return { body: renderClinicalNote(form, content), clinicalForm: form, clinicalContent: content };
+}
+
+export const goalNeeded = (templateName: string) =>
+  unprocessable(`A note from "${templateName}" names the care plan goal it was for. Choose one.`);
+
+// What a note written from a template holds: a built template's answers, a
+// clinical form's sections, or text.
+export async function templateContent(
+  db: Db,
+  template: Awaited<ReturnType<typeof assertNoteTemplate>>,
+  sent: { body?: string; clinical?: unknown; answers?: unknown },
+  contactResult: ContactResult,
+) {
+  return template.version
+    ? { ...(await builtNoteContent(db, template.version, sent, contactResult)), clinicalForm: null, clinicalContent: null }
+    : { ...noteContent(template.form, { ...sent, contactResult }), templateVersionId: null, templateAnswers: null };
 }
 
 // A note waiting for sign-off, to whoever signs off its chain (U6).
@@ -103,19 +120,16 @@ export async function recordNote(
 
   const serviceId = await assertNoteService(db, input.serviceId);
   const goalId = await assertNoteGoal(db, input.goalId, episode.id);
-  // A clinical form or a built template comes only from a template the
-  // administrator offers, to this author, on this record.
+  // Every note is written from a template the administrator offers, to
+  // this author, on this record. The plain note with none was retired
+  // (Cameron, 2026-12-22), here as well as on the form.
   const template = await assertNoteTemplate(db, input.templateId, { userId: authorId, held, participantId: input.participantId });
-  if (template?.goalRequired && !goalId) {
-    throw unprocessable(`A note from "${template.name}" names the care plan goal it was for. Choose one.`);
-  }
-  const content = template?.version
-    ? { ...(await builtNoteContent(db, template.version, input, input.contactResult)), clinicalForm: null, clinicalContent: null }
-    : { ...noteContent(template?.form ?? null, input), templateVersionId: null, templateAnswers: null };
+  if (template.goalRequired && !goalId) throw goalNeeded(template.name);
+  const content = await templateContent(db, template, input, input.contactResult);
 
   const note = await repository.insert(
     db,
-    { ...input, ...content, templateId: template?.id ?? null, serviceDate, serviceId, goalId },
+    { ...input, ...content, templateId: template.id, serviceDate, serviceId, goalId },
     authorId,
     { clinicalReview, selfApproved, authorClinical },
   );

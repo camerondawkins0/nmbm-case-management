@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "@nmbm/db";
-import { users, roles, userRoles, notes, assignments, episodes, permissions, rolePermissions, intakeForms } from "@nmbm/db";
+import { users, roles, userRoles, notes, assignments, episodes, permissions, rolePermissions, intakeForms, noteTemplates } from "@nmbm/db";
 import { addDays, todayInOrg, type Payer, type Permission, type Role, type ContactResult } from "@nmbm/shared";
 import { admitParticipant } from "../../src/modules/participants/intake.js";
 
@@ -52,7 +52,19 @@ export async function admit(
     },
     opts.actorId,
   );
-  return { participantId: participant.id, episodeId: episode.id };
+  // The template comes with the ids because every note needs one: spread
+  // into a note's body, it writes a plain text note.
+  return { participantId: participant.id, episodeId: episode.id, templateId: await textTemplate(db, opts.actorId) };
+}
+
+// A text template offered to everyone who writes notes, made once: for
+// tests about something other than templates.
+export async function textTemplate(db: Db, createdById: string) {
+  const name = "Test contact note";
+  const [had] = await db.select().from(noteTemplates).where(and(eq(noteTemplates.name, name), isNull(noteTemplates.retiredAt)));
+  if (had) return had.id;
+  const [made] = await db.insert(noteTemplates).values({ name, body: "What happened:", createdById }).returning();
+  return made!.id;
 }
 
 // Contact attempts in order, a minute apart, so "consecutive" is

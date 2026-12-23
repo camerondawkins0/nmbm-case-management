@@ -1,27 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { CLINICAL_NOTE_FORM_DEFS, PARTICIPANT_LABEL_PLURAL, noteAnswerProblems, todayInOrg, type Answers } from "@nmbm/shared";
+import { CLINICAL_NOTE_FORM_DEFS, PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
-import type { Me, NoteDetail } from "../lib/types.js";
+import type { Me, NoteDetail, NoteRevision } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
 import { NoteBillingSection } from "../components/billing/billing-section.js";
 import { Pill } from "../components/flags.js";
 import { CategoryTag } from "../components/care-plan-goals.js";
 import { DateText, Timestamp } from "../components/dates.js";
-import { GoalSelect } from "../components/note-form.js";
-import {
-  ClinicalNoteFields,
-  ClinicalNoteView,
-  clinicalPayload,
-  clinicalProblems,
-  draftFromContent,
-  riskFlagged,
-  staffKind,
-  type ClinicalDraft,
-} from "../components/clinical-note.js";
-import { BuiltNoteView, NoteTemplateFields, useTemplateVersion } from "../components/note-template-fields.js";
+import { NoteForm } from "../components/note-form.js";
+import { ClinicalNoteView, riskFlagged, staffKind } from "../components/clinical-note.js";
+import { BuiltNoteView, useTemplateVersion } from "../components/note-template-fields.js";
 import { PageHeader } from "../components/page-header.js";
 
 // One note, on a page of its own (/notes/:id). A SOAP, DAP or GIRP note is
@@ -29,7 +20,7 @@ import { PageHeader } from "../components/page-header.js";
 // pushed the rest of the contact history off the screen, and in a dialog it
 // would be a scrolling box with no address. Here it has the width to be
 // read, an address to send a supervisor, a Back button that works, a
-// printout, and room for its author to revise it when it comes back.
+// printout, and room for its author to change it.
 
 // What the page calls a note: its form, or what kind of contact it was.
 export function noteTitle(note: Pick<NoteDetail, "clinicalForm" | "contactResult"> & { templateVersionId?: string | null; templateName?: string | null }) {
@@ -44,9 +35,9 @@ export default function NotePage({ me }: { me: Me }) {
   const navigate = useNavigate();
   const [note, setNote] = useState<NoteDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Arriving from writing the note, or from revising it here.
+  // Arriving from writing the note, or from changing it here.
   const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null);
-  const [revising, setRevising] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -75,9 +66,12 @@ export default function NotePage({ me }: { me: Me }) {
   const client = `${note.participant.firstName} ${note.participant.lastName}`;
   const recordHref = `/participants/${note.participant.id}`;
   const title = noteTitle(note);
-  // Only the author revises, only once it's been sent back, and only while
-  // the client is still theirs to write on. The server checks all three.
-  const canRevise = note.status === "needs_revision" && note.authorId === me.id && note.participant.canWrite;
+  // Only the author changes a note, whatever its review says, and only
+  // while the client is still theirs to write on. The server checks both.
+  const canEdit = note.authorId === me.id && note.participant.canWrite && can(me, "notes.write");
+  const returned = note.status === "needs_revision";
+  // Somebody who signs off this kind of note signs their own changes too.
+  const signsOwn = can(me, note.clinicalReview ? "notes.approve.clinical" : "notes.approve");
   const kind = staffKind(note.authorClinical);
 
   return (
@@ -102,9 +96,16 @@ export default function NotePage({ me }: { me: Me }) {
         }
         actions={
           <>
-            {canRevise && !revising && (
-              <button type="button" onClick={() => setRevising(true)} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">
-                Revise and resubmit
+            {canEdit && !editing && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null);
+                  setEditing(true);
+                }}
+                className={returned ? "nmbm-btn nmbm-btn--dark nmbm-btn--md" : "nmbm-btn nmbm-btn--secondary nmbm-btn--md"}
+              >
+                {returned ? "Revise and resubmit" : "Edit note"}
               </button>
             )}
             <button type="button" onClick={() => window.print()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
@@ -120,35 +121,54 @@ export default function NotePage({ me }: { me: Me }) {
         </p>
       )}
       {/* U6: the author has to be able to see why it bounced. */}
-      {note.status === "needs_revision" && (
+      {returned && (
         <div className="nmbm-alert nmbm-alert--warn mt-4" role="note">
           <p>
             <strong>Returned for revision.</strong> {note.reviewNote}
-            {!canRevise && note.authorId !== me.id && ` ${note.authorName} can revise and resubmit it.`}
+            {note.authorId !== me.id && ` ${note.authorName} can revise and resubmit it.`}
           </p>
         </div>
       )}
 
+      {editing && note.status === "approved" && !signsOwn && (
+        <p className="nmbm-alert nmbm-alert--info mt-4" role="note">
+          This note is approved. Changing it sends it back for review, and the approved version is kept with it.
+        </p>
+      )}
+
       <div className="ds-note-page">
-        <div className="nmbm-card nmbm-card--dense">
-          {revising ? (
-            <RevisionForm
-              note={note}
-              onCancel={() => setRevising(false)}
-              onSaved={() => {
-                setRevising(false);
-                setNotice("Note revised and sent back for review.");
-                load();
-              }}
-            />
-          ) : note.clinicalForm && note.clinicalContent ? (
-            <ClinicalNoteView form={note.clinicalForm} content={note.clinicalContent} />
-          ) : note.templateVersionId && note.templateAnswers ? (
-            <BuiltNote note={note} />
-          ) : (
-            <p className="whitespace-pre-wrap text-sm text-ds-ink">{note.body}</p>
-          )}
-        </div>
+        {editing ? (
+          <NoteForm
+            note={note}
+            participantId={note.participant.id}
+            episodeId={note.episodeId}
+            stayStarted={null}
+            goals={note.goals.filter((g) => !g.voidedAt && !g.outcome)}
+            client={{ name: client, dateOfBirth: note.participant.dateOfBirth }}
+            lastDiagnosis=""
+            heading={returned ? "Revise and resubmit" : "Edit note"}
+            onSaved={(message) => {
+              setEditing(false);
+              setNotice(message);
+              load();
+            }}
+            cancel={
+              <button type="button" onClick={() => setEditing(false)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
+                Cancel
+              </button>
+            }
+          />
+        ) : (
+          <div className="nmbm-card nmbm-card--dense">
+            {note.clinicalForm && note.clinicalContent ? (
+              <ClinicalNoteView form={note.clinicalForm} content={note.clinicalContent} />
+            ) : note.templateVersionId && note.templateAnswers ? (
+              <BuiltNote note={note} />
+            ) : (
+              <p className="whitespace-pre-wrap text-sm text-ds-ink">{note.body}</p>
+            )}
+          </div>
+        )}
 
         <aside className="nmbm-card nmbm-card--dense" aria-label="About this note">
           <dl className="ds-note-page__facts">
@@ -230,8 +250,12 @@ export default function NotePage({ me }: { me: Me }) {
           </p>
         </aside>
       </div>
+      <EarlierVersions versions={note.earlierVersions} />
       {can(me, "billing.view") && (
         <NoteBillingSection
+          // Read again after a change: the note's day and outcome are its
+          // billing's too.
+          key={`${note.serviceDate}-${note.contactResult}-${note.status}`}
           noteId={note.id}
           contactResult={note.contactResult}
           canWrite={note.participant.canWrite}
@@ -242,127 +266,35 @@ export default function NotePage({ me }: { me: Me }) {
   );
 }
 
-// The author's revision of a note a reviewer sent back: the same fields it
-// was written with, the date of service, and the goal if it's on the
-// current stay.
-function RevisionForm({ note, onCancel, onSaved }: { note: NoteDetail; onCancel: () => void; onSaved: () => void }) {
-  const [body, setBody] = useState(note.body);
-  const [serviceDate, setServiceDate] = useState(note.serviceDate);
-  const [goalId, setGoalId] = useState(note.goalId ?? "");
-  // A clinical note is revised section by section.
-  const [clinical, setClinical] = useState<ClinicalDraft | null>(note.clinicalContent ? draftFromContent(note.clinicalContent) : null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const openGoals = note.goals.filter((g) => !g.voidedAt && !g.outcome);
-  const sameStay = note.episodeId === note.participant.episodeId;
-  const clinicalForm = note.clinicalForm && clinical ? note.clinicalForm : null;
-  // A built note is revised answer by answer, on the version it was
-  // written on.
-  const builtItems = useTemplateVersion(note.templateVersionId);
-  const [answers, setAnswers] = useState<Answers>(note.templateAnswers ?? {});
-  const built = note.templateVersionId ? builtItems : null;
-
-  const unchanged = body === note.body && serviceDate === note.serviceDate && goalId === (note.goalId ?? "");
-  const disabled =
-    saving ||
-    (note.templateVersionId && !built) ||
-    (clinicalForm
-      ? clinicalProblems(clinicalForm, clinical!).length > 0
-      : built
-        ? noteAnswerProblems(built, answers, { contactResult: note.contactResult }).problems.length > 0
-        : !body.trim() || unchanged);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      await api(`/api/notes/${note.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          ...(clinicalForm ? { clinical: clinicalPayload(clinicalForm, clinical!) } : built ? { answers } : { body }),
-          serviceDate,
-          goalId: goalId || null,
-        }),
-      });
-      onSaved();
-    } catch (err) {
-      // Kept on screen with what was typed.
-      setError(err instanceof ApiError ? err.message : "Could not save the revision");
-      setSaving(false);
-    }
-  }
-
+// What the note said before each change, latest first, folded away until
+// somebody asks. As text: a clinical or built note's text says all of it.
+function EarlierVersions({ versions }: { versions: NoteRevision[] }) {
+  if (versions.length === 0) return null;
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3" aria-label="Revise the note">
-      <h2 className="ds-section-heading">Revise and resubmit</h2>
-      <div className="flex flex-wrap gap-4">
-        <label className="ds-check flex">
-          Date of service
-          <input
-            type="date"
-            required
-            value={serviceDate}
-            max={todayInOrg()}
-            onChange={(e) => setServiceDate(e.target.value)}
-            className="nmbm-control"
-          />
-        </label>
-        {sameStay && (openGoals.length > 0 || note.goalId) && (
-          <label className="ds-check flex">
-            Goal
-            <GoalSelect goals={openGoals} value={goalId} onChange={setGoalId} keep={note.goalId ? { id: note.goalId, title: note.goalTitle } : null} />
-          </label>
-        )}
-      </div>
-      {clinicalForm ? (
-        <ClinicalNoteFields
-          form={clinicalForm}
-          value={clinical!}
-          onChange={setClinical}
-          client={{ name: `${note.participant.firstName} ${note.participant.lastName}`, dateOfBirth: note.participant.dateOfBirth }}
-        />
-      ) : note.templateVersionId ? (
-        built ? (
-          <NoteTemplateFields
-            items={built}
-            answers={answers}
-            contactResult={note.contactResult}
-            onAnswer={(sid, v) =>
-              setAnswers((a) => {
-                const next = { ...a };
-                if (v === null) delete next[sid];
-                else next[sid] = v;
-                return next;
-              })
-            }
-          />
-        ) : (
-          <PageLoading />
-        )
-      ) : (
-        <textarea
-          aria-label="Revised note"
-          rows={8}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          className="nmbm-control nmbm-textarea"
-        />
-      )}
-      {error && (
-        <p className="text-sm text-state-alert" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <button disabled={disabled} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">
-          {saving ? "Sending…" : "Resubmit for review"}
-        </button>
-        <button type="button" onClick={onCancel} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
-          Cancel
-        </button>
-      </div>
-    </form>
+    <details className="nmbm-card nmbm-card--dense mt-6 print:hidden">
+      <summary className="ds-section-heading cursor-pointer">Earlier versions ({versions.length})</summary>
+      <ol className="mt-3 flex flex-col gap-4">
+        {versions.map((v) => (
+          <li key={v.id} className="border-t border-ds-border pt-3">
+            <p className="text-xs text-ds-muted">
+              Changed by {v.replacedByName} on <Timestamp at={v.replacedAt} withTime />
+              {v.approvedByName && ` · had been approved by ${v.approvedByName}`}
+              {v.status === "needs_revision" && " · had been returned for revision"}
+            </p>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ds-secondary">
+              <Pill tone={v.contactResult === "contacted" ? "ok" : "warn"}>{v.contactResult === "contacted" ? "Reached" : "No contact"}</Pill>
+              <span>
+                <DateText value={v.serviceDate} />
+                {v.serviceName && ` · ${v.serviceName}`}
+                {v.goalTitle && ` · Goal: ${v.goalTitle}`}
+                {v.templateName && ` · ${v.templateName}`}
+              </span>
+            </p>
+            <p className="mt-2 whitespace-pre-wrap text-sm text-ds-ink">{v.body}</p>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

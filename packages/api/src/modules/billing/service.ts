@@ -410,6 +410,57 @@ export async function voidEncounter(db: Db, id: string, reason: string, actorId:
   });
 }
 
+// Keeps a note's billing true to it when its author changes the day or
+// whether the client was reached: both are read or copied from the note.
+// Called inside the edit's own transaction, before the note is changed.
+//
+// - On an invoice, neither can change: the plan has been told both. The
+//   billing is voided first, by somebody who may.
+// - Not invoiced, outreach follows the note's new outcome, and a new day
+//   is read from the note, so nothing needs saving. Anything but outreach
+//   can't bill a contact that didn't happen, so it is voided, saying why:
+//   left alone it would be ready to invoice once the note is approved.
+//
+// Returns whether it voided the billing, for the author to be told.
+export async function followNoteEdit(
+  t: Db,
+  before: { id: string; serviceDate: string; contactResult: string },
+  after: { serviceDate: string; contactResult: string },
+  actorId: string,
+): Promise<{ voided: boolean }> {
+  // Waits for an invoice being raised, and makes the next one wait: its
+  // query reads the note as well as the billing, so locking the billing
+  // alone would let it go out with the day this edit is replacing.
+  await t.execute(sql`select pg_advisory_xact_lock(hashtext('ecm_invoice_number'))`);
+  const live = (await repo.encountersForNote(t, before.id)).find((e) => !e.voidedAt);
+  if (!live) return { voided: false };
+  const moved = before.serviceDate !== after.serviceDate;
+  const outcome = before.contactResult !== after.contactResult;
+  if (!moved && !outcome) return { voided: false };
+  if (live.invoiceId) {
+    throw conflict(
+      `This note is billed on invoice ${live.invoiceNumber}, with its date of service and outcome. Ask for that billing to be voided before changing either. The rest of the note can be changed.`,
+    );
+  }
+  if (!outcome) return { voided: false };
+  if (live.eventType === "outreach") {
+    await t
+      .update(ecmEncounters)
+      .set({
+        outreachOutcome: after.contactResult === "contacted" ? "successful" : "unsuccessful",
+        updatedById: actorId,
+        updatedAt: new Date(),
+      })
+      .where(eq(ecmEncounters.id, live.id));
+    return { voided: false };
+  }
+  if (after.contactResult === "no_contact") {
+    await voidEncounter(t, live.id, "The note was changed to a missed contact, which bills only as outreach", actorId);
+    return { voided: true };
+  }
+  return { voided: false };
+}
+
 // --- Invoices ----------------------------------------------------------------
 
 // What an invoice for this contract and period would take, and what it

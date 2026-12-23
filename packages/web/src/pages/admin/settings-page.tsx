@@ -109,6 +109,7 @@ export default function SettingsPage() {
           services={config.lists.note_services.items}
           roles={config.roles}
           tags={config.lists.client_tags.items}
+          gaps={config.templateGaps}
           onChanged={loadConfig}
           notice={notice}
         />

@@ -1,5 +1,5 @@
 import type { Db } from "@nmbm/db";
-import { configListItems, noteTemplates, roles } from "@nmbm/db";
+import { configListItems, noteTemplates, permissions, rolePermissions, roles } from "@nmbm/db";
 import { and, asc, count, eq, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
 import {
   CONFIG_LISTS,
@@ -98,7 +98,39 @@ export async function adminView(db: Db) {
     .select({ id: roles.id, label: roles.label, active: roles.active })
     .from(roles)
     .orderBy(asc(roles.label));
-  return { lists, templates: await adminTemplates(db), roles: roleList };
+  const templateList = await adminTemplates(db);
+  return { lists, templates: templateList, roles: roleList, templateGaps: await templateGaps(db, templateList) };
+}
+
+// Roles that write notes but have no template to write some of them with.
+// A note can't be written without one, so a template retired or kept to
+// other roles can leave a role unable to record a contact at all, and
+// nobody would hear of it until one of them tried. Counted on templates
+// open to every client: one kept to a client tag doesn't cover the rest.
+// A clinical form never records a missed contact, so a role offered only
+// those has nothing to log one with.
+async function templateGaps(db: Db, templateList: Awaited<ReturnType<typeof adminTemplates>>) {
+  const writers = await db
+    .select({
+      id: roles.id,
+      label: roles.label,
+      clinical: sql<boolean>`bool_or(${permissions.code} = 'notes.clinical_staff')`,
+    })
+    .from(roles)
+    .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+    .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+    .where(eq(roles.active, true))
+    .groupBy(roles.id, roles.label)
+    .having(sql`bool_or(${permissions.code} = 'notes.write')`)
+    .orderBy(asc(roles.label));
+  const usable = templateList.filter((t) => !t.retiredAt && t.tagIds.length === 0 && (!t.built || t.currentVersionNumber !== null));
+  return writers.flatMap((role) => {
+    const offered = usable.filter(
+      (t) => (!t.clinicalStaffOnly || role.clinical) && (t.roleIds.length === 0 || t.roleIds.includes(role.id)),
+    );
+    if (offered.some((t) => !t.form)) return [];
+    return [{ roleId: role.id, role: role.label, missing: offered.length === 0 ? ("any" as const) : ("missed_contact" as const) }];
+  });
 }
 
 async function findItem(db: Db, id: string) {
@@ -432,7 +464,7 @@ async function findTemplate(db: Db, id: string) {
 // administrator stopped offering. A built one comes with the version
 // the note is written on: the latest published.
 export async function assertNoteTemplate(db: Db, templateId: string | null | undefined, viewer: builder.TemplateViewer) {
-  if (!templateId) return null;
+  if (!templateId) throw unprocessable("Choose a template to write the note from");
   const [row] = await db
     .select({
       id: noteTemplates.id,

@@ -48,8 +48,14 @@ function useQueue() {
   const load = useCallback(
     () =>
       api<PendingNote[]>("/api/notes/awaiting-review")
-        .then(setNotes)
-        .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load the queue")),
+        .then((queue) => {
+          setNotes(queue);
+          return queue;
+        })
+        .catch((e) => {
+          setError(e instanceof ApiError ? e.message : "Could not load the queue");
+          return null;
+        }),
     [],
   );
   useEffect(() => {
@@ -140,6 +146,17 @@ export function CaseManagerNotesPage() {
     setNotice(message);
     const next = remaining[Math.min(position, remaining.length - 1)];
     setOpenId(next ? next.id : null);
+  }
+
+  // Refused because the note has moved on: changed by its author, or decided
+  // by somebody else. Changed, the dialog shows it as it is now; gone from
+  // the queue, the dialog closes and the list says why.
+  async function stale(note: PendingNote, message: string) {
+    const queue = await load();
+    if (queue && !queue.some((n) => n.id === note.id)) {
+      setOpenId(null);
+      setNotice(message);
+    }
   }
 
   // Moving by hand clears the last decision's message; it was about another note.
@@ -240,6 +257,7 @@ export function CaseManagerNotesPage() {
             });
           }}
           onDecided={decided}
+          onStale={stale}
         />
       )}
     </div>
@@ -257,6 +275,7 @@ function NoteDialog({
   onNext,
   onClose,
   onDecided,
+  onStale,
 }: {
   note: PendingNote;
   position: number;
@@ -266,6 +285,7 @@ function NoteDialog({
   onNext: (() => void) | null;
   onClose: () => void;
   onDecided: (note: PendingNote, message: string) => Promise<void>;
+  onStale: (note: PendingNote, message: string) => Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const reasonBox = useRef<HTMLTextAreaElement>(null);
@@ -299,7 +319,7 @@ function NoteDialog({
     try {
       await api(`/api/notes/${note.id}/${action}`, {
         method: "POST",
-        body: action === "return" ? JSON.stringify({ reviewNote: reason.trim() }) : undefined,
+        body: JSON.stringify({ revision: note.revision, ...(action === "return" ? { reviewNote: reason.trim() } : {}) }),
       });
       await onDecided(
         note,
@@ -308,8 +328,10 @@ function NoteDialog({
           : `Returned the note on ${client} to ${note.authorName}.`,
       );
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : "That didn't go through. Nothing was changed.");
+      const message = e instanceof ApiError ? e.message : "That didn't go through. Nothing was changed.";
+      setProblem(message);
       setBusy(false);
+      if (e instanceof ApiError && e.status === 409) await onStale(note, message);
     }
   }
 

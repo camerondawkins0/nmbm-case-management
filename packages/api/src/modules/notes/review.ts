@@ -1,10 +1,13 @@
 import type { Db } from "@nmbm/db";
-import { notes, participants, users } from "@nmbm/db";
+import { isDeepStrictEqual } from "node:util";
+import { carePlanGoals, noteRevisions, noteTemplates, notes, participants, users } from "@nmbm/db";
 import { eq, desc, and, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { ContactResult, NoteRevise, Permission } from "@nmbm/shared";
 import { builtNoteContent, versionForNote } from "../config/note-template-builder.js";
-import { serviceNameSql } from "../config/service.js";
-import { assertServiceDate, noteContent, notifyReviewers } from "./service.js";
+import { assertNoteService, assertNoteTemplate, serviceNameSql } from "../config/service.js";
+import { followNoteEdit } from "../billing/service.js";
+import { assertServiceDate, goalNeeded, noteContent, notifyReviewers, templateContent } from "./service.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 import { keepVisible } from "../../lib/caseload.js";
 import { conflict, badRequest, forbidden, notFound } from "../../plugins/errors.js";
@@ -35,6 +38,17 @@ function assertMayReview(note: { clinicalReview: boolean }, held: Set<Permission
   );
 }
 
+// Counted, not stored: one more than the last each time it's changed.
+const revisionSql = sql<number>`(select count(*)::int from "note_revisions" r where r.note_id = "notes"."id")`;
+
+// A note can be changed while it waits, so the decision says which
+// version was read, and one about an earlier version is refused.
+async function assertReadLatest(tx: Db, id: string, revision: number | undefined) {
+  if (revision === undefined) return;
+  const [now] = await tx.select({ n: sql<number>`count(*)::int` }).from(noteRevisions).where(eq(noteRevisions.noteId, id));
+  if (now!.n !== revision) throw conflict("The author changed this note after you opened it. Read it again before deciding.");
+}
+
 export async function listAwaitingReview(db: Db, held: Set<Permission>, visible: Set<string> | "all") {
   const kinds = reviewableKinds(held);
   if (kinds.length === 0) return [];
@@ -54,6 +68,8 @@ export async function listAwaitingReview(db: Db, held: Set<Permission>, visible:
       templateAnswers: notes.templateAnswers,
       contactResult: notes.contactResult,
       createdAt: notes.createdAt,
+      // How many times it has been changed, sent back with the decision.
+      revision: revisionSql,
       authorName: users.displayName,
       participantId: participants.id,
       firstName: participants.firstName,
@@ -97,35 +113,40 @@ export async function findNote(db: Db, id: string) {
   return load(db, id);
 }
 
-async function load(db: Db, id: string) {
-  const [note] = await db.select().from(notes).where(eq(notes.id, id));
+async function load(db: Db, id: string, { lock = false } = {}) {
+  const query = db.select().from(notes).where(eq(notes.id, id));
+  const [note] = await (lock ? query.for("no key update") : query);
   if (!note) throw notFound("Note not found");
   return note;
 }
 
-export async function approve(db: Db, id: string, reviewerId: string, held: Set<Permission>) {
-  const note = await load(db, id);
-  assertMayReview(note, held);
-  if (note.status === "approved") throw conflict("Already approved");
-  // A reviewer signing off their own note defeats the point of the
-  // chain — U6 describes a supervisor reviewing someone else's work.
-  if (note.authorId === reviewerId) {
-    throw conflict("A note can't be approved by the person who wrote it");
-  }
+export async function approve(db: Db, id: string, reviewerId: string, held: Set<Permission>, revision?: number) {
+  return db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    const note = await load(tx, id, { lock: true });
+    assertMayReview(note, held);
+    if (note.status === "approved") throw conflict("Already approved");
+    // A reviewer signing off their own note defeats the point of the
+    // chain — U6 describes a supervisor reviewing someone else's work.
+    if (note.authorId === reviewerId) {
+      throw conflict("A note can't be approved by the person who wrote it");
+    }
+    await assertReadLatest(tx, id, revision);
 
-  const [row] = await db
-    .update(notes)
-    .set({ status: "approved", approvedById: reviewerId, approvedAt: new Date(), reviewNote: null })
-    .where(eq(notes.id, id))
-    .returning();
+    const [row] = await tx
+      .update(notes)
+      .set({ status: "approved", approvedById: reviewerId, approvedAt: new Date(), reviewNote: null })
+      .where(eq(notes.id, id))
+      .returning();
 
-  await writeAudit(db, {
-    actorUserId: reviewerId,
-    action: "note.approved",
-    entityType: "note",
-    entityId: id,
+    await writeAudit(tx, {
+      actorUserId: reviewerId,
+      action: "note.approved",
+      entityType: "note",
+      entityId: id,
+    });
+    return row;
   });
-  return row;
 }
 
 export async function returnForRevision(
@@ -134,91 +155,227 @@ export async function returnForRevision(
   reviewerId: string,
   reviewNote: string | undefined,
   held: Set<Permission>,
+  revision?: number,
 ) {
-  const note = await load(db, id);
-  assertMayReview(note, held);
-  if (note.status === "needs_revision") throw conflict("Already returned");
-  if (!reviewNote) throw badRequest("Say why the note is being returned");
+  const row = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    const note = await load(tx, id, { lock: true });
+    assertMayReview(note, held);
+    if (note.status === "needs_revision") throw conflict("Already returned");
+    if (!reviewNote) throw badRequest("Say why the note is being returned");
+    await assertReadLatest(tx, id, revision);
 
-  const [row] = await db
-    .update(notes)
-    .set({ status: "needs_revision", reviewNote, approvedById: null, approvedAt: null })
-    .where(eq(notes.id, id))
-    .returning();
+    const [returned] = await tx
+      .update(notes)
+      .set({ status: "needs_revision", reviewNote, approvedById: null, approvedAt: null })
+      .where(eq(notes.id, id))
+      .returning();
 
-  await writeAudit(db, {
-    actorUserId: reviewerId,
-    action: "note.returned",
-    entityType: "note",
-    entityId: id,
-    detail: reviewNote,
+    await writeAudit(tx, {
+      actorUserId: reviewerId,
+      action: "note.returned",
+      entityType: "note",
+      entityId: id,
+      detail: reviewNote,
+    });
+    return returned!;
   });
   await notify(db, {
     kind: "note_returned",
     entityId: id,
-    participantId: note.participantId,
+    participantId: row.participantId,
     actorId: reviewerId,
-    to: { userIds: [note.authorId] },
+    to: { userIds: [row.authorId] },
   });
   return row;
 }
 
-// Editing a returned note resubmits it — the author shouldn't have to
-// find a separate "submit" button after fixing what was asked for.
-export async function reviseAndResubmit(db: Db, id: string, authorId: string, input: NoteRevise) {
-  const note = await load(db, id);
-  if (note.authorId !== authorId) throw conflict("Only the author can revise this note");
-  if (note.status === "approved") throw conflict("An approved note can't be edited");
-  if (input.serviceDate) assertServiceDate(input.serviceDate);
-  // Left out, the goal stays as it was.
-  const goalId = input.goalId === undefined ? undefined : await assertNoteGoal(db, input.goalId, note.episodeId, note.goalId);
-  // A clinical note stays the form it was written in, even once its
-  // template is retired: it is revised section by section, and its text
-  // written again from them.
-  // A built note likewise stays on the version it was written on, with
-  // its outcome, and is revised answer by answer.
-  const { body, clinicalContent, templateAnswers } = note.templateVersionId
-    ? await builtRevision(db, note, input)
-    : { ...noteContent(note.clinicalForm, input), templateAnswers: undefined };
+// Its author's changes to a note already submitted, whatever its review
+// says (Cameron, 2026-12-22): the outcome, the day, the service, the goal,
+// the template and what it says. Who wrote it, when, and about whom stay.
+//
+// - What it said before is kept whole in note_revisions, so nothing
+//   somebody read, signed or billed is lost.
+// - An approval was of what the note said then, so changing an approved
+//   note sends it back for review, unless its author signs their own (as
+//   on creation). Saving it unchanged leaves the approval alone.
+// - Editing a returned note resubmits it: the author shouldn't have to
+//   find a separate "submit" button after fixing what was asked for.
+export async function editNote(db: Db, id: string, authorId: string, held: Set<Permission>, input: NoteRevise) {
+  const result = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    // Locked, so a sign-off and an edit take turns: see approve.
+    const note = await load(tx, id, { lock: true });
+    if (note.authorId !== authorId) throw conflict("Only the author can edit this note");
 
-  const [row] = await db
-    .update(notes)
-    .set({
-      body,
-      clinicalContent,
-      ...(templateAnswers !== undefined ? { templateAnswers } : {}),
-      ...(input.serviceDate ? { serviceDate: input.serviceDate } : {}),
-      ...(goalId !== undefined ? { goalId } : {}),
-      status: "pending_review",
-      reviewNote: null,
-    })
-    .where(eq(notes.id, id))
-    .returning();
+    const contactResult = input.contactResult ?? note.contactResult;
+    const serviceDate = input.serviceDate ?? note.serviceDate;
+    if (serviceDate !== note.serviceDate) assertServiceDate(serviceDate);
+    // The service it already names is fine even once it's retired.
+    const serviceId =
+      input.serviceId === undefined || input.serviceId === note.serviceId ? note.serviceId : await assertNoteService(tx, input.serviceId);
+    const goalId = input.goalId === undefined ? note.goalId : await assertNoteGoal(tx, input.goalId, note.episodeId, note.goalId);
+    const content = await editedContent(tx, note, input, contactResult, goalId, held);
 
-  await writeAudit(db, {
-    actorUserId: authorId,
-    action: "note.revised",
-    entityType: "note",
-    entityId: id,
-    // A moved date is the one change a reader of the note can't see was
-    // made, so the trail says what it was before.
-    ...(input.serviceDate && input.serviceDate !== note.serviceDate
-      ? { detail: `Date of service ${note.serviceDate} → ${input.serviceDate}` }
-      : {}),
+    const next = { contactResult, serviceDate, serviceId, goalId, ...content };
+    // A built or clinical note's text is written from its answers or
+    // sections, so those say whether it changed: the text alone can differ
+    // because the template has been renamed.
+    const { body: _b, ...facts } = next;
+    const derived = next.templateVersionId !== null || next.clinicalForm !== null;
+    const changed =
+      Object.entries(facts).some(([k, v]) => !same(v, note[k as keyof typeof facts])) || (!derived && next.body !== note.body);
+    if (!changed && note.status !== "needs_revision") return { note, before: note, changed, billingVoided: false };
+
+    const { voided } = await followNoteEdit(tx, note, { serviceDate, contactResult }, authorId);
+    if (changed) await keepRevision(tx, note, authorId);
+    const signsOwn = note.status === "approved" && held.has(note.clinicalReview ? "notes.approve.clinical" : "notes.approve");
+    const [row] = await tx
+      .update(notes)
+      .set({
+        ...next,
+        reviewNote: null,
+        ...(signsOwn
+          ? { approvedById: authorId, approvedAt: new Date() }
+          : { status: "pending_review", approvedById: null, approvedAt: null }),
+      })
+      .where(eq(notes.id, id))
+      .returning();
+    await writeAudit(tx, {
+      actorUserId: authorId,
+      action: "note.revised",
+      entityType: "note",
+      entityId: id,
+      detail: whatChanged(note, next, derived),
+    });
+    return { note: row!, before: note, changed, billingVoided: voided };
   });
-  // Fixing a returned note puts it back in the queue. Touching up one
-  // that's still in it isn't news.
-  if (note.status === "needs_revision") await notifyReviewers(db, note, authorId);
-  return row;
+  // A returned note fixed, or an approved one changed, is newly waiting.
+  // Touching up one that's still in the queue isn't news.
+  if (result.before.status !== "pending_review" && result.note.status === "pending_review") {
+    await notifyReviewers(db, result.note, authorId);
+  }
+  return { ...result.note, changed: result.changed, billingVoided: result.billingVoided };
 }
 
-async function builtRevision(
-  db: Db,
-  note: { templateVersionId: string | null; contactResult: ContactResult },
+type NoteRow = typeof notes.$inferSelect;
+
+// What the note holds after the edit. On the template it's on already, a
+// clinical note stays its form and a built one its version, even once the
+// template is retired or has moved on. Moved to another, it is written as
+// a new note from that template would be.
+async function editedContent(
+  tx: Db,
+  note: NoteRow,
   input: NoteRevise,
+  contactResult: ContactResult,
+  goalId: string | null,
+  held: Set<Permission>,
 ) {
-  const version = await versionForNote(db, note.templateVersionId!);
-  if (!version) throw conflict("This note's template version is missing");
-  const built = await builtNoteContent(db, version, input, note.contactResult);
-  return { body: built.body, clinicalContent: null, templateAnswers: built.templateAnswers };
+  const sent = { body: input.body, clinical: input.clinical, answers: input.answers };
+  const nothingSent = Object.values(sent).every((v) => v === undefined);
+  if (input.templateId !== undefined && input.templateId !== note.templateId) {
+    const template = await assertNoteTemplate(tx, input.templateId, { userId: note.authorId, held, participantId: note.participantId });
+    if (template.goalRequired && !goalId) throw goalNeeded(template.name);
+    return { templateId: template.id, ...(await templateContent(tx, template, sent, contactResult)) };
+  }
+  if (note.goalId && !goalId && note.templateId) {
+    const [t] = await tx
+      .select({ name: noteTemplates.name, goalRequired: noteTemplates.goalRequired })
+      .from(noteTemplates)
+      .where(eq(noteTemplates.id, note.templateId));
+    if (t?.goalRequired) throw goalNeeded(t.name);
+  }
+  const { templateId, templateVersionId } = note;
+  if (templateVersionId) {
+    const version = await versionForNote(tx, templateVersionId);
+    if (!version) throw conflict("This note's template version is missing");
+    // Read again even when no answers were sent: which questions are
+    // asked can depend on the outcome.
+    const built = await builtNoteContent(tx, version, nothingSent ? { answers: note.templateAnswers ?? {} } : sent, contactResult);
+    return { templateId, ...built, clinicalForm: null, clinicalContent: null };
+  }
+  const kept = note.clinicalForm ? { clinical: note.clinicalContent } : { body: note.body };
+  return {
+    templateId,
+    ...noteContent(note.clinicalForm, { ...(nothingSent ? kept : sent), contactResult }),
+    templateVersionId: null,
+    templateAnswers: null,
+  };
+}
+
+// As the database would hold it: sections and answers are JSON, where a
+// field left undefined isn't there at all.
+const same = (a: unknown, b: unknown) => isDeepStrictEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
+
+async function keepRevision(tx: Db, note: NoteRow, replacedById: string) {
+  await tx.insert(noteRevisions).values({
+    noteId: note.id,
+    contactResult: note.contactResult,
+    serviceDate: note.serviceDate,
+    body: note.body,
+    serviceId: note.serviceId,
+    goalId: note.goalId,
+    templateId: note.templateId,
+    clinicalForm: note.clinicalForm,
+    clinicalContent: note.clinicalContent,
+    templateVersionId: note.templateVersionId,
+    templateAnswers: note.templateAnswers,
+    status: note.status,
+    reviewNote: note.reviewNote,
+    approvedById: note.approvedById,
+    approvedAt: note.approvedAt,
+    replacedById,
+  });
+}
+
+// For the audit log: which parts changed, and the old and new day and
+// outcome. Never what the note says, before or after: no PHI in the log.
+function whatChanged(
+  before: NoteRow,
+  after: Pick<NoteRow, "contactResult" | "serviceDate" | "serviceId" | "goalId" | "templateId" | "body" | "templateAnswers" | "clinicalContent">,
+  derived: boolean,
+) {
+  const outcome = (r: ContactResult) => (r === "contacted" ? "reached" : "not reached");
+  const parts: string[] = [];
+  if (before.serviceDate !== after.serviceDate) parts.push(`Date of service ${before.serviceDate} → ${after.serviceDate}`);
+  if (before.contactResult !== after.contactResult) parts.push(`Contact ${outcome(before.contactResult)} → ${outcome(after.contactResult)}`);
+  if (before.serviceId !== after.serviceId) parts.push("Service changed");
+  if (before.goalId !== after.goalId) parts.push("Care plan goal changed");
+  if (before.templateId !== after.templateId) parts.push("Template changed");
+  const text = derived
+    ? !same(before.templateAnswers, after.templateAnswers) || !same(before.clinicalContent, after.clinicalContent)
+    : before.body !== after.body;
+  if (text) parts.push("Text changed");
+  if (before.status === "approved") parts.push("Was approved");
+  return parts.length ? parts.join(". ") : "Resubmitted unchanged";
+}
+
+// What a note said before each change, latest first. Reading a note's
+// history is reading the note, so whoever may open one may open both.
+export async function listRevisions(db: Db, noteId: string) {
+  const replacer = alias(users, "replacer");
+  const approver = alias(users, "approver");
+  return db
+    .select({
+      id: noteRevisions.id,
+      replacedAt: noteRevisions.replacedAt,
+      replacedByName: replacer.displayName,
+      contactResult: noteRevisions.contactResult,
+      serviceDate: noteRevisions.serviceDate,
+      serviceName: serviceNameSql(sql`"note_revisions"."service_id"`),
+      goalTitle: carePlanGoals.title,
+      templateName: noteTemplates.name,
+      body: noteRevisions.body,
+      status: noteRevisions.status,
+      approvedByName: approver.displayName,
+      approvedAt: noteRevisions.approvedAt,
+    })
+    .from(noteRevisions)
+    .innerJoin(replacer, eq(replacer.id, noteRevisions.replacedById))
+    .leftJoin(approver, eq(approver.id, noteRevisions.approvedById))
+    .leftJoin(carePlanGoals, eq(carePlanGoals.id, noteRevisions.goalId))
+    .leftJoin(noteTemplates, eq(noteTemplates.id, noteRevisions.templateId))
+    .where(eq(noteRevisions.noteId, noteId))
+    .orderBy(desc(noteRevisions.replacedAt));
 }
