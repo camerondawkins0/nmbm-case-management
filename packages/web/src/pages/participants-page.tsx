@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api.js";
 import type { ClosedParticipantRow, ParticipantRow } from "../lib/types.js";
-import { PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
+import { caseManagersOn, PARTICIPANT_LABEL_PLURAL, worksCase } from "@nmbm/shared";
 import { ParticipantLink } from "../components/flags.js";
 import { StatusSummary } from "../components/status-summary.js";
 import { CLOSURE_REASON_LABELS, PAYER_LABELS } from "../lib/labels.js";
@@ -49,14 +49,15 @@ export default function ParticipantsPage({
   const [rows, setRows] = useState<ParticipantRow[] | null>(null);
   const [closed, setClosed] = useState<ClosedParticipantRow[] | null>(null);
   const [onlyAttention, setOnlyAttention] = useState(false);
-  // In the address, so "everyone under this contract" can be bookmarked
-  // or sent to a colleague.
+  // In the address, so "everyone under this contract" or one case
+  // manager's clients can be bookmarked or sent to a colleague.
   const [params, setParams] = useSearchParams();
   const tagFilter = params.get("tag") ?? "";
-  function chooseTag(id: string) {
+  const workerFilter = params.get("worker") ?? "";
+  function chooseFilter(name: "tag" | "worker", id: string) {
     const p = new URLSearchParams(params);
-    if (id) p.set("tag", id);
-    else p.delete("tag");
+    if (id) p.set(name, id);
+    else p.delete(name);
     setParams(p, { replace: true });
   }
   const [searchText, setSearchText] = useState("");
@@ -77,11 +78,24 @@ export default function ParticipantsPage({
   if (!rows) return <PageLoading />;
 
   const byTag = <T extends { tags: TagChip[] }>(list: T[]) => (tagFilter ? list.filter((r) => r.tags.some((t) => t.id === tagFilter)) : list);
-  const visible = byTag(onlyAttention ? rows.filter((r) => r.needsAttention) : rows);
+  const byWorker = <T extends ParticipantRow | ClosedParticipantRow>(list: T[]) =>
+    workerFilter ? list.filter((r) => worksCase(r, workerFilter)) : list;
+  const visible = byWorker(byTag(onlyAttention ? rows.filter((r) => r.needsAttention) : rows));
   // Offered from the tags on the clients in this view: a list of tags with
   // nobody under them would only lead to empty tables.
   const tagOptions = tagsIn(view === "active" ? rows : (closed ?? []));
   const tagName = tagOptions.find((t) => t.id === tagFilter)?.label;
+  const workerOptions = caseManagersOn(view === "active" ? rows : (closed ?? []));
+  // Still named on the tab where they have nobody.
+  const workerElsewhere =
+    workerFilter && !workerOptions.some((w) => w.id === workerFilter)
+      ? (caseManagersOn([...rows, ...(closed ?? [])]).find((w) => w.id === workerFilter)?.name ?? "Somebody with no clients here")
+      : null;
+  const emptyText = workerFilter
+    ? "Nobody on this list matches these filters."
+    : tagName
+      ? `Nobody on this list is tagged ${tagName} right now.`
+      : null;
 
   return (
     <div>
@@ -118,10 +132,31 @@ export default function ParticipantsPage({
           Needs attention only
         </label>
       )}
+      {/* With one name to choose, as on most front-line workers' own lists,
+          the filter would change nothing. */}
+      {!searchQuery && (workerOptions.length > 1 || workerFilter) && (
+        <label className="ds-field">
+          Case manager
+          <select
+            value={workerFilter}
+            onChange={(e) => chooseFilter("worker", e.target.value)}
+            className="nmbm-control w-auto"
+            aria-label="Show only clients with this case manager"
+          >
+            <option value="">Any case manager</option>
+            {workerElsewhere && <option value={workerFilter}>{workerElsewhere}</option>}
+            {workerOptions.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {!searchQuery && (tagOptions.length > 0 || tagFilter) && (
         <label className="ds-field">
           Tag
-          <select value={tagFilter} onChange={(e) => chooseTag(e.target.value)} className="nmbm-control w-auto" aria-label="Show only clients with this tag">
+          <select value={tagFilter} onChange={(e) => chooseFilter("tag", e.target.value)} className="nmbm-control w-auto" aria-label="Show only clients with this tag">
             <option value="">Any tag</option>
             {tagFilter && !tagName && <option value={tagFilter}>A tag nobody here has</option>}
             {tagOptions.map((t) => (
@@ -163,15 +198,12 @@ export default function ParticipantsPage({
               { label: "ID", width: COL.id },
               { label: "Plan", width: COL.short },
               { label: "Enrolled", width: COL.date },
+              { label: "Case manager", width: COL.staff },
               { label: "Tags" },
               { label: "Status", width: COL.status },
             ]}
             footer={
-              visible.length === 0 && (
-                <p className="ds-panel__empty">
-                  {tagName ? `Nobody on this list is tagged ${tagName} right now.` : "Nothing to show."}
-                </p>
-              )
+              visible.length === 0 && <p className="ds-panel__empty">{emptyText ?? "Nothing to show."}</p>
             }
           >
             {visible.map((row) => (
@@ -193,6 +225,12 @@ export default function ParticipantsPage({
                 </td>
                 <td className="text-ds-secondary">{row.payer ? (PAYER_LABELS[row.payer] ?? row.payer) : "—"}</td>
                 <td className="text-ds-secondary">{row.startDate ? <DateText value={row.startDate} /> : "—"}</td>
+                <td className="text-ds-secondary">
+                  {row.workerName ?? "—"}
+                  {row.secondaryWorkerName && (
+                    <span className="block text-xs text-ds-muted">Secondary: {row.secondaryWorkerName}</span>
+                  )}
+                </td>
                 <td>{row.tags.length > 0 ? <TagChips tags={row.tags} /> : <span className="text-ds-muted">—</span>}</td>
                 <td>
                   <StatusSummary noContact={row.flags.noContact} carePlan={row.flags.carePlan} />
@@ -202,7 +240,7 @@ export default function ParticipantsPage({
           </DataTable>
         </div>
       ) : (
-        <ClosedTable rows={closed && byTag(closed)} seesAll={seesAllClosed} />
+        <ClosedTable rows={closed && byWorker(byTag(closed))} seesAll={seesAllClosed} emptyText={emptyText} />
       )}
       </>
       )}
@@ -210,7 +248,15 @@ export default function ParticipantsPage({
   );
 }
 
-function ClosedTable({ rows, seesAll }: { rows: ClosedParticipantRow[] | null; seesAll: boolean }) {
+function ClosedTable({
+  rows,
+  seesAll,
+  emptyText,
+}: {
+  rows: ClosedParticipantRow[] | null;
+  seesAll: boolean;
+  emptyText: string | null;
+}) {
   if (!rows) return <p className="mt-4 text-sm text-ds-muted">Loading…</p>;
   return (
     <div className="mt-4">
@@ -227,10 +273,13 @@ function ClosedTable({ rows, seesAll }: { rows: ClosedParticipantRow[] | null; s
           { label: "Enrolled", width: COL.date },
           { label: "Closed", width: COL.date },
           { label: "Reason", width: COL.staff },
+          // Somebody's own former clients were all theirs: the last case
+          // manager is the only one the window is for.
+          ...(seesAll ? [{ label: "Case manager", width: COL.staff, title: "The last one, before the case closed" }] : []),
           { label: "Tags" },
           ...(seesAll ? [] : [{ label: "Visible until", width: COL.date }]),
         ]}
-        footer={rows.length === 0 && <p className="ds-panel__empty">No closed records.</p>}
+        footer={rows.length === 0 && <p className="ds-panel__empty">{emptyText ?? "No closed records."}</p>}
       >
         {rows.map((row) => (
           <tr key={row.id}>
@@ -248,6 +297,7 @@ function ClosedTable({ rows, seesAll }: { rows: ClosedParticipantRow[] | null; s
             </td>
             <td className="text-ds-secondary">{row.endDate ? <DateText value={row.endDate} /> : "—"}</td>
             <td className="text-ds-secondary">{row.closureReason ? CLOSURE_REASON_LABELS[row.closureReason] : "—"}</td>
+            {seesAll && <td className="text-ds-secondary">{row.workerName ?? "—"}</td>}
             <td>{row.tags.length > 0 ? <TagChips tags={row.tags} /> : <span className="text-ds-muted">—</span>}</td>
             {!seesAll && (
               <td className="text-ds-secondary">

@@ -965,7 +965,7 @@ time.ds-num { white-space: nowrap; }
   .ds-table--wide tr > td:first-child, .ds-table--wide tr > th { grid-column: 1 / -1; padding: 0; border: 0; }
   .ds-table--wide td:not(:first-child)::before { content: var(--name, ""); display: block; font: 400 12px/16px var(--font-sans); color: var(--ink-muted); }
 }
-@container panel (min-width: 37rem) and (max-width: 66rem) {
+@container panel (min-width: 37rem) and (max-width: 68rem) {
   .ds-table--wider, .ds-table--wider tbody { display: block; min-width: 0; }
   .ds-table--wider colgroup, .ds-table--wider thead { display: none; }
   .ds-table--wider tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); }
@@ -973,6 +973,15 @@ time.ds-num { white-space: nowrap; }
   .ds-table--wider tr > td { display: block; padding: 0; border: 0; }
   .ds-table--wider tr > td:first-child, .ds-table--wider tr > th { grid-column: 1 / -1; padding: 0; border: 0; }
   .ds-table--wider td:not(:first-child)::before { content: var(--name, ""); display: block; font: 400 12px/16px var(--font-sans); color: var(--ink-muted); }
+}
+@container panel (min-width: 37rem) and (max-width: 72rem) {
+  .ds-table--widest, .ds-table--widest tbody { display: block; min-width: 0; }
+  .ds-table--widest colgroup, .ds-table--widest thead { display: none; }
+  .ds-table--widest tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); padding: 12px var(--space-4); border-bottom: 1px solid var(--app-line); }
+  .ds-table--widest tbody tr:last-child { border-bottom: 0; }
+  .ds-table--widest tr > td { display: block; padding: 0; border: 0; }
+  .ds-table--widest tr > td:first-child, .ds-table--widest tr > th { grid-column: 1 / -1; padding: 0; border: 0; }
+  .ds-table--widest td:not(:first-child)::before { content: var(--name, ""); display: block; font: 400 12px/16px var(--font-sans); color: var(--ink-muted); }
 }
 
 /* A row in a list: what it is, then where it stands. The second column is
