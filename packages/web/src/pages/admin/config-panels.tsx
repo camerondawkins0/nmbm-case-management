@@ -67,7 +67,10 @@ export type AdminTemplate = {
   retiredAt: string | null;
 };
 export type AdminRole = { id: string; label: string; active: boolean };
-export type AdminConfig = { lists: Record<ConfigListKey, AdminList>; templates: AdminTemplate[]; roles: AdminRole[] };
+// A role that writes notes but has no template for some of them: none at
+// all, or none that can record a missed contact.
+export type TemplateGap = { roleId: string; role: string; missing: "any" | "missed_contact" };
+export type AdminConfig = { lists: Record<ConfigListKey, AdminList>; templates: AdminTemplate[]; roles: AdminRole[]; templateGaps: TemplateGap[] };
 
 // Every change: send it, tell the forms their copy is stale, reload this
 // page's view, and say what happened, or why not, beside the list.
@@ -547,6 +550,7 @@ export function TemplateEditor({
   services,
   roles,
   tags,
+  gaps,
   onChanged,
   notice = null,
 }: {
@@ -554,6 +558,7 @@ export function TemplateEditor({
   services: AdminItem[];
   roles: AdminRole[];
   tags: AdminItem[];
+  gaps: TemplateGap[];
   onChanged: () => Promise<void>;
   // Said on arriving back from adding a template on its own page.
   notice?: string | null;
@@ -586,16 +591,32 @@ export function TemplateEditor({
         </Link>
       </div>
       <p className="mt-1 text-sm text-ds-muted">
-        Starting points for a note. A text template fills in the note's text; a built template asks its own questions, some required, some
+        Every note is written from one of these. A text template fills in the note's text; a built template asks its own questions, some required, some
         shown only when an earlier answer calls for them. Either can fill in the service and outcome, and be offered only to some roles,
         clinical staff, or clients with a client tag.
       </p>
       <Message message={message} />
+      {gaps.length > 0 && (
+        <div className="nmbm-alert nmbm-alert--warn mt-3" role="note">
+          <div>
+            <p className="font-semibold">Some roles are missing a template they need.</p>
+            <ul className="mt-1 list-disc pl-5">
+              {gaps.map((g) => (
+                <li key={g.roleId}>
+                  {g.missing === "any"
+                    ? `${g.role}: no template that covers every client, so there are notes they can't write.`
+                    : `${g.role}: only clinical forms, so they can't log a missed contact.`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       <ClinicalForms templates={templates} busy={busy} change={change} />
 
       {active.length === 0 ? (
-        <p className="mt-3 text-sm text-ds-muted">None yet. The note form shows no template choice until there is one.</p>
+        <p className="mt-3 text-sm text-ds-muted">None yet. Notes can't be written until there is one.</p>
       ) : (
         <ol className="ds-list mt-3">
           {active.map((t, i) =>

@@ -49,7 +49,7 @@ the source and fails on any route that has neither — see testing.md.
 | `me` | `GET /api/me` — PUBLIC_BY_DESIGN, answers "is anyone signed in?" |
 | `participants` | `GET /api/participants` (`?status=closed` for former participants — R10), `GET /api/participants/search?q=&dob=` (`q` is a name, a client ID however it's typed — `NMBM-0012`, `12` — or the start of an external ID), `GET /api/participants/:id`, `GET /api/participants/assignable-workers` (caseload workers; `?for=facilitator` for everyone active), `POST /api/participants`, `POST /api/participants/intake`, `POST /api/participants/:id/assignment`, `PUT /api/participants/:id/secondary-assignment` (`{ workerId }`, or `null` to take them off), `PATCH /api/participants/:id/details` (contact, address, insurance IDs, External ID, emergency contact). Every row and record carries `clientId` (NMBM-0001), which the database assigns and nothing writes |
 | `episodes` | `POST /api/episodes` (readmission — see invariants, R10), `POST /api/episodes/:id/close`, `POST /api/episodes/:id/disenrollment-letter` |
-| `notes` | `POST /api/notes`, `GET /api/notes/:id` (one note for its page: the record's read permission and caseload check, with who it's about and the current goals), `PATCH /api/notes/:id`, `GET /api/notes/awaiting-review`, `GET /api/notes/returned`, `POST /api/notes/:id/approve`, `POST /api/notes/:id/return` |
+| `notes` | `POST /api/notes`, `GET /api/notes/:id` (one note for its page: the record's read permission and caseload check, with who it's about, the current goals and what it said before each change), `PATCH /api/notes/:id` (its author's changes to any part of it, whatever its review says), `GET /api/notes/awaiting-review`, `GET /api/notes/returned`, `POST /api/notes/:id/approve`, `POST /api/notes/:id/return` |
 | `care-plans` | `POST /api/care-plans`, `PATCH /api/care-plans/:id` (the plan's text: the overall picture), `POST /api/care-plans/:id/submit`, `GET /api/care-plans/awaiting-review`, `POST /api/care-plans/:id/approve`, `POST /api/care-plans/:id/return`. Goals (`goals.ts`, all `care_plans.write` and the client on the caller's caseload): `POST /api/care-plans/:id/goals`, `PATCH /api/care-plan-goals/:id`, `…/close` (with an outcome), `…/reopen`, `…/void`; read through `GET /api/participants/:id` (`goals`, the current stay's plan) |
 | `consents` | `POST /api/consents`, `POST /api/consents/:id/revoke` |
 | `referrals` | `POST /api/referrals`, `POST /api/referrals/:id/outcome` |
@@ -124,7 +124,7 @@ first is behind the session check.
 | `/login` | `login-page.tsx` | Google sign-in, the reason for any refusal (`?error=` codes from `SIGN_IN_ERRORS` in `@nmbm/shared`), and the dev sign-in panel when the server offers it |
 | — | `holding-pages.tsx` | Shown instead of the app: signed in with no role yet, or the server can't be reached |
 | `/` | `dashboard-page.tsx` | What needs attention: care plan clocks, the no-contact ladder, notes awaiting review, referrals with no outcome. Cards in a row-aligned grid (`.ds-today`), most urgent first, five rows each until "View all", an empty card kept in place; "Need attention" jumps to the first card with work in it |
-| `/participants` | `participants-page.tsx` | Caseload list, scoped server-side, with each client's current tags and a tag filter (`?tag=`, offered from the tags on the clients shown); a Closed tab (everything, for intake and supervisors) or Recently closed (a worker's own former clients, with the date access ends) |
+| `/participants` | `participants-page.tsx` | Caseload list, scoped server-side, with each client's case manager (and secondary) and current tags, and a filter for each (`?worker=`, matching either; `?tag=`), offered from the clients shown; a Closed tab (everything, with the last case manager, for intake and supervisors) or Recently closed (a worker's own former clients, with the date access ends) |
 | `/participants/new` | `intake-page.tsx` | Admission — record, episode and assignment (and an optional secondary case manager) in one act, with optional contact, address, insurance and emergency contact; below them the intake form in use (`components/intake-form-fields.tsx`), its files uploaded after the admission is accepted |
 | `/participants/:id` | `participant-detail-page.tsx` | The record, in tabs (`?tab=` care-plan, housing, appointments, transportation, financial, forms, referrals, case; Overview by default): flags, details (edit with `participants.update`), notes with their date of service, care plan, housing, consents, forms and assessments, documents, referrals, episode history and the client's tags (Case tab, `components/client-tags.tsx`; current ones as chips under the name); on a closed record, readmission |
 | `/assessments/:id` | `assessment-page.tsx` | Filling in a form (saves as you go, sections and follow-ups appear as earlier answers are given, documents upload as they're chosen), or reading and printing a completed one, its files opening from it |
@@ -133,8 +133,8 @@ first is behind the session check.
 | `/participants/:id/export` | `record-export-page.tsx` | Choose a purpose, then the whole record laid out for print / PDF, plus a data download |
 | `/referrals-in` | `incoming-referrals-page.tsx` | Intake's queue of people referred to NMBM: to deal with, referrer still to be told, all |
 | `/referrals-in/:id` | `incoming-referral-page.tsx` | One referral: notes, matching records, admit / readmit / add to current stay / close, referrer told |
-| `/notes/:id` | `note-page.tsx` | One note on its own page: a clinical note section by section, a plain one in full, its particulars beside it, print; the author revises a returned note here. The record's contact history is a row per note that opens it |
-| `/participants/:id/notes/new` | `new-note-page.tsx` | Writing any note (plain, from a text or built template, or SOAP, DAP, GIRP), one centered column; reached from "Add a note" on the record's contact history. `?template=&date=&service=&goal=` start it from those. Saved, it returns to the record's overview with what was saved and the new note marked |
+| `/notes/:id` | `note-page.tsx` | One note on its own page: a clinical note section by section, a plain one in full, its particulars beside it, print; its author changes any part of it here, whatever its review says, and what it said before is under Earlier versions. The record's contact history is a row per note that opens it |
+| `/participants/:id/notes/new` | `new-note-page.tsx` | Writing any note (always from a template: text, built, or SOAP, DAP, GIRP), one centered column; reached from "Add a note" on the record's contact history. `?template=&date=&service=&goal=` start it from those. Saved, it returns to the record's overview with what was saved and the new note marked |
 | `/notes/review` | `note-review-page.tsx` | The U6 queue: each case manager with notes awaiting approval, how many, and the oldest (closed cases last) |
 | `/notes/review/:caseManagerId` | `note-review-page.tsx` (`CaseManagerNotesPage`) | One case manager's notes (`none` for closed cases), a row each; a row opens the note in a dialog to approve or return (the reason box appears on Return), and the dialog moves on to the next note after each decision |
 | `/care-plans/review` | `care-plan-review-page.tsx` | The same, for care plans |
@@ -184,7 +184,7 @@ form and intake builders share for editing an item, and `builder-bar.tsx` is the
 three builders (add, publish, saved or not).
 `clinical-note.tsx` is the SOAP, DAP and GIRP form and the note read
 back in section order (note page, review dialog, export). `note-form.tsx`
-is the new-note page's form.
+is the form for a new note and for changing one.
 `breadcrumbs.tsx` is the trail above a page that sits under another
 (a record, a note, a form being filled, export, intake, a referral, a
 cohort and its participation records, a case manager's review queue, a
@@ -223,8 +223,8 @@ unreachable apart; `lib/api.ts` handles a session ending mid-page;
 `components/participant-search.tsx` is the search used on the Clients
 page and the intake form; `components/follow-up-call-form.tsx` records a
 call from the queue or the record. Today lists "Notes returned to you"
-for anyone who writes notes, and the record's contact history has
-"Revise and resubmit" on the author's own returned note.
+for anyone who writes notes, and the record's contact history
+says which returned notes are theirs to revise, on the note's page.
 
 `lib/use-notifications.ts` asks for the signed-in person's notifications
 every 15 seconds while the page is on screen; `components/notifications.tsx`
@@ -248,7 +248,7 @@ convention as the WSL system this was adapted from.
 | `users.ts` | `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `role_permission_overrides`, `audit_log` |
 | `participants.ts` | `participants`, `assignments`, `secondary_assignments`, `participant_tags` (client tags; current derived from the days, removed never deleted) |
 | `episodes.ts` | `episodes` |
-| `notes.ts` | `notes` |
+| `notes.ts` | `notes`, `note_revisions` (each version an edit replaced, whole) |
 | `care-plans.ts` | `care_plans`, `care_plan_goals` (closed with an outcome or voided, never deleted; past target date derived) |
 | `consents.ts` | `consents` |
 | `referrals.ts` | `referrals` |
@@ -317,6 +317,7 @@ in order in `meta/_journal.json`:
 | `0048_notifications` | `notifications`, `feedback_recipients`; `feedback_items.emailed_at` and `email_error`. Additive. Its journal `when` follows 0047 |
 | `0049_note_service_subcategories` | `config_list_items.parent_id`: a note service's subcategories, one level deep and on that list only (check and trigger); a name is unique among its siblings instead of across the list. Additive; every existing service stays one of its own. Its journal `when` follows 0048 |
 | `0050_form_items` | Forms' section, document upload and information items: `assessment_questions.kind` (existing rows are questions) and a `type` that only a question has; `documents.assessment_id` and `assessment_item_id`; a form's file may have no staff uploader. Additive. Its journal `when` follows 0049 |
+| `0051_note_revisions` | `note_revisions`: what a note said before each of its author's changes, with where it stood in review. A new table only. Its journal `when` follows 0050 |
 | `0018_service_date_and_contact_details` | `notes.service_date` (backfilled from `created_at` in Pacific time); `v_no_contact_counts` ordered by it; participant contact, address, CIN (unique), plan member ID, emergency contact |
 
 ## Seeds

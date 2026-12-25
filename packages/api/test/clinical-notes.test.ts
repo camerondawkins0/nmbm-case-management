@@ -191,18 +191,17 @@ describe("writing a clinical note", () => {
     expect(res.body.message).toMatch(/session that happened/);
   });
 
-  it("keeps the plain note as it was: text, no template needed, sections refused", async () => {
+  it("keeps a text note as it was: its template's id kept, text needed, sections refused", async () => {
     const ids = await client();
     const plain = await chw.post("/api/notes", { ...ids, contactResult: "contacted", body: "Phone check-in." });
     expect(plain.status).toBe(201);
-    expect(plain.body.note).toMatchObject({ body: "Phone check-in.", clinicalForm: null, clinicalContent: null, templateId: null });
+    expect(plain.body.note).toMatchObject({ body: "Phone check-in.", clinicalForm: null, clinicalContent: null, templateId: ids.templateId });
 
     expect((await chw.post("/api/notes", { ...ids, contactResult: "contacted" })).status).toBe(422);
     expect((await chw.post("/api/notes", { ...ids, contactResult: "contacted", body: "  " })).status).toBe(422);
     const sectionsNoForm = await chw.post("/api/notes", { ...ids, contactResult: "contacted", body: "x", clinical: soap });
     expect(sectionsNoForm.status).toBe(422);
 
-    // A text template's id is kept, and the note is still plain.
     const textTemplate = await admin.post("/api/admin/note-templates", { name: unique("Visit "), body: "Visited." });
     const fromText = await chw.post("/api/notes", { ...ids, contactResult: "contacted", body: "Visited today.", templateId: textTemplate.body.id });
     expect(fromText.body.note).toMatchObject({ templateId: textTemplate.body.id, clinicalForm: null, body: "Visited today." });

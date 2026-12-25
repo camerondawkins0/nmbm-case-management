@@ -118,12 +118,15 @@ export const noteCreateSchema = z.object({
   participantId: z.string().uuid(),
   episodeId: z.string().uuid(),
   contactResult: z.enum(CONTACT_RESULTS),
-  // Required for a plain note. A clinical note's body is written by the
-  // server from its sections (renderClinicalNote), so any sent is ignored.
+  // Required for a note from a text template. A clinical note's body is
+  // written by the server from its sections (renderClinicalNote), so any
+  // sent is ignored.
   body: z.string().optional(),
-  // The note template it was started from, if any. A template with a
-  // clinical form (SOAP, DAP, GIRP) makes this a clinical note, and
-  // `clinical` is then its content, checked against that form.
+  // The note template it's written from. Every note has one: the plain
+  // note with no template was retired (Cameron, 2026-12-22), and the
+  // service refuses one without, in words. A template with a clinical
+  // form (SOAP, DAP, GIRP) makes this a clinical note, and `clinical` is
+  // then its content, checked against that form.
   templateId: z.string().uuid().nullish(),
   clinical: z.unknown().optional(),
   // A built template's answers, by question (note-templates.ts), checked
@@ -141,18 +144,23 @@ export const noteCreateSchema = z.object({
 });
 export type NoteCreate = z.infer<typeof noteCreateSchema>;
 
-// Revising a returned note: the text, and the date if that was what the
-// reviewer asked to have corrected.
-// A clinical note is revised through its sections (`clinical`), a plain
-// one through its text; which one a note takes is the note's, so the
-// service checks it.
+// Editing a note already submitted: any part of it, whatever its review
+// says (Cameron, 2026-12-22). Anything left out stays as it was.
+// A clinical note is edited through its sections (`clinical`), a built
+// one through its answers, a text one through its text; which one a note
+// takes is its template's, so the service checks it.
 export const noteReviseSchema = z.object({
+  contactResult: z.enum(CONTACT_RESULTS).optional(),
+  // Moving the note to another template needs that template's content
+  // with it. Null is only for a note that never had one.
+  templateId: z.string().uuid().nullish(),
   body: z.string().optional(),
   clinical: z.unknown().optional(),
   // A built note's answers, checked against the version it was written on.
   answers: z.unknown().optional(),
   serviceDate: z.string().date().optional(),
-  // Left out, the note keeps its goal; null takes it off.
+  // Left out, the note keeps its service or goal; null takes it off.
+  serviceId: z.string().uuid().nullish(),
   goalId: z.string().uuid().nullish(),
 });
 export type NoteRevise = z.infer<typeof noteReviseSchema>;

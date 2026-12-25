@@ -51,7 +51,7 @@ beforeAll(async () => {
 });
 afterAll(async () => app?.close());
 
-type Client_ = { participantId: string; episodeId: string };
+type Client_ = { participantId: string; episodeId: string; templateId: string };
 
 // A client on the CHW's caseload, enrolled under the contract from 60 days ago.
 async function enrolledClient(contract = contractId, from = isoDaysAgo(60)): Promise<Client_> {
@@ -65,6 +65,7 @@ async function note(p: Client_, as: Client = chw, extra: Record<string, unknown>
   const res = await as.post("/api/notes", {
     participantId: p.participantId,
     episodeId: p.episodeId,
+    templateId: p.templateId,
     contactResult: "contacted",
     body: "Met at home, went over the care plan.",
     serviceDate: isoDaysAgo(5),
@@ -343,6 +344,50 @@ describe("billing a note", () => {
     await expect(db.update(ecmEncounters).set({ chargeAmount: "1.00" }).where(eq(ecmEncounters.id, made.id))).rejects.toThrow();
     const other = await admit(db, { workerId: chwId, actorId: directorId });
     await expect(db.update(ecmEncounters).set({ participantId: other.participantId }).where(eq(ecmEncounters.id, made.id))).rejects.toThrow();
+  });
+});
+
+describe("a note edited after it's billed (Cameron, 2026-12-22)", () => {
+  const billingOf = async (noteId: string) => (await chw.get(`/api/notes/${noteId}/billing`)).body.encounters as Record<string, unknown>[];
+
+  it("carries a changed outcome to outreach billing, and a changed day to any", async () => {
+    const p = await enrolledClient();
+    const n = await note(p);
+    await bill(n, { eventType: "outreach", modality: "telehealth" });
+    const res = await chw.patch(`/api/notes/${n}`, { contactResult: "no_contact", serviceDate: isoDaysAgo(8) });
+    expect(res.body).toMatchObject({ billingVoided: false, contactResult: "no_contact" });
+    expect(await billingOf(n)).toMatchObject([{ outreachOutcome: "unsuccessful", serviceDate: isoDaysAgo(8), voidedAt: null }]);
+  });
+
+  it("voids billing for a contact that turns out not to have happened, saying so", async () => {
+    const p = await enrolledClient();
+    const n = await note(p);
+    await bill(n);
+    const res = await chw.patch(`/api/notes/${n}`, { contactResult: "no_contact", body: "No answer." });
+    expect(res.body.billingVoided).toBe(true);
+    const [line] = await billingOf(n);
+    expect(line).toMatchObject({ state: "voided", voidReason: expect.stringMatching(/missed contact/) });
+  });
+
+  it("holds the day and outcome an invoice was sent with, and nothing else", async () => {
+    const mine = (
+      await billing.post("/api/billing/contracts", { name: unique("Edits "), payer: "kaiser", invoicePayerName: "Plan", unitRate: "10.00" })
+    ).body.id;
+    const n = await note(await enrolledClient(mine));
+    const { id } = (await bill(n)).body;
+    await approve(n);
+    const made = await billing.post("/api/billing/invoices", { contractId: mine, periodStart: isoDaysAgo(30), periodEnd: isoDaysAgo(0) });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    for (const change of [{ contactResult: "no_contact" }, { serviceDate: isoDaysAgo(6) }]) {
+      const refused = await chw.patch(`/api/notes/${n}`, change);
+      expect(refused.status).toBe(409);
+      expect(refused.body.message).toContain(made.body.invoiceNumber);
+    }
+    // Refused whole: nothing half-changed, and still approved.
+    expect((await chw.get(`/api/notes/${n}`)).body).toMatchObject({ status: "approved", contactResult: "contacted", earlierVersions: [] });
+    expect((await chw.patch(`/api/notes/${n}`, { body: "Met at home; care plan reviewed." })).status).toBe(200);
+    expect((await billing.post(`/api/ecm-encounters/${id}/void`, { reason: "Wrong day" })).status).toBe(200);
+    expect((await chw.patch(`/api/notes/${n}`, { serviceDate: isoDaysAgo(6) })).status).toBe(200);
   });
 });
 

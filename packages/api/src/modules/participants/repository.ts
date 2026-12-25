@@ -100,6 +100,19 @@ export async function listClosed(db: Db) {
     .orderBy(episodes.participantId, desc(episodes.endDate), desc(episodes.createdAt))
     .as("latest");
 
+  // The last case manager, chosen as formerCaseload chooses them: closing
+  // ended the assignment, so there is no open one to read.
+  const lastWorker = db
+    .selectDistinctOn([assignments.participantId], {
+      participantId: assignments.participantId,
+      workerId: assignments.workerId,
+      workerName: users.displayName,
+    })
+    .from(assignments)
+    .innerJoin(users, eq(users.id, assignments.workerId))
+    .orderBy(assignments.participantId, desc(assignments.startedAt))
+    .as("last_worker");
+
   return db
     .select({
       id: participants.id,
@@ -113,9 +126,12 @@ export async function listClosed(db: Db) {
       startDate: latest.startDate,
       endDate: latest.endDate,
       closureReason: latest.closureReason,
+      workerId: lastWorker.workerId,
+      workerName: lastWorker.workerName,
     })
     .from(participants)
     .innerJoin(latest, eq(latest.participantId, participants.id))
+    .leftJoin(lastWorker, eq(lastWorker.participantId, participants.id))
     .where(
       sql`not exists (select 1 from ${episodes} e where e.participant_id = ${participants.id} and e.status = 'open')`,
     )
@@ -173,6 +189,7 @@ const noteSelection = {
   // answers, shown question by question; `body` is the same as text.
   templateVersionId: notes.templateVersionId,
   templateAnswers: notes.templateAnswers,
+  templateId: notes.templateId,
   templateName: sql<string | null>`(select t.name from "note_templates" t where t.id = "notes"."template_id")`,
   createdAt: notes.createdAt,
   clinicalReview: notes.clinicalReview,

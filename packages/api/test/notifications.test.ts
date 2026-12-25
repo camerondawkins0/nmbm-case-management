@@ -28,14 +28,15 @@ const about = async (who: { as: Client }, kind: NotificationKind, text: string) 
   (await feedOf(who)).items.find((i) => i.kind === kind && (i.detail?.includes(text) || i.href.includes(text)));
 
 async function caseOf(worker: { id: string }) {
-  const { participantId, episodeId } = await admit(db, { workerId: worker.id, actorId: admin.id });
+  const { participantId, episodeId, templateId } = await admit(db, { workerId: worker.id, actorId: admin.id });
   const record = (await admin.as.get(`/api/participants/${participantId}`)).body;
-  return { participantId, episodeId, lastName: (record.participant ?? record).lastName as string };
+  return { participantId, episodeId, templateId, lastName: (record.participant ?? record).lastName as string };
 }
-async function writeNote(worker: { as: Client }, c: { participantId: string; episodeId: string }) {
+async function writeNote(worker: { as: Client }, c: { participantId: string; episodeId: string; templateId: string }) {
   const res = await worker.as.post("/api/notes", {
     participantId: c.participantId,
     episodeId: c.episodeId,
+    templateId: c.templateId,
     contactResult: "contacted",
     body: "Met at the office",
   });

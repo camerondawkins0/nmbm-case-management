@@ -59,7 +59,7 @@ export function DataTable({
   const least = columns.reduce((sum, c) => sum + (c.width ? parseFloat(c.width) : FREE_REM), 0);
   // Which width the cards take over at (components.css): a container query
   // can't compare against the sum itself.
-  const size = least > 60 ? " ds-table--wider" : least > 46 ? " ds-table--wide" : "";
+  const size = least > 68 ? " ds-table--widest" : least > 60 ? " ds-table--wider" : least > 46 ? " ds-table--wide" : "";
   // The stacked layout names each value from these (components.css): the
   // cells don't have to repeat their column's name one by one.
   const names = Object.fromEntries(columns.map((c, i) => [`--col-${i + 1}`, c.hideLabel ? '""' : JSON.stringify(c.label)]));

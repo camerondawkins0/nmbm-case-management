@@ -89,7 +89,7 @@ describe("a note records the day the contact happened", () => {
     expect(fixed.body.serviceDate).toBe(isoDaysAgo(2));
     // The trail says what the date was moved from.
     const [entry] = await db.select().from(auditLog).where(and(eq(auditLog.entityId, id), eq(auditLog.action, "note.revised")));
-    expect(entry.detail).toBe(`Date of service ${todayInOrg()} → ${isoDaysAgo(2)}`);
+    expect(entry.detail).toBe(`Date of service ${todayInOrg()} → ${isoDaysAgo(2)}. Text changed`);
   });
 });
 
