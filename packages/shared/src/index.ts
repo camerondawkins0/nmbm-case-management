@@ -21,6 +21,7 @@ export * from "./intake-forms.js";
 export * from "./client-tags.js";
 export * from "./billing.js";
 export * from "./note-templates.js";
+export * from "./note-drafts.js";
 export * from "./compliance.js";
 export * from "./client-assistance.js";
 export * from "./notifications.js";

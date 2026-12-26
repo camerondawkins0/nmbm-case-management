@@ -38,14 +38,23 @@ export default function NotePage({ me }: { me: Me }) {
   // Arriving from writing the note, or from changing it here.
   const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null);
   const [editing, setEditing] = useState(false);
+  // A new form for each copy loaded: the form owns what's typed once open.
+  const [copy, setCopy] = useState(0);
 
-  const load = useCallback(() => {
+  // `under`: reloading beneath a form somebody has typed into, where a
+  // failure leaves the form as it is.
+  const load = useCallback((under = false) => {
     if (!id) return;
     api<NoteDetail>(`/api/notes/${id}`)
-      .then(setNote)
-      .catch((e) => setLoadError(e instanceof ApiError ? e.message : "Could not load the note"));
+      .then((n) => {
+        setNote(n);
+        setCopy((c) => c + 1);
+      })
+      .catch((e) => {
+        if (!under) setLoadError(e instanceof ApiError ? e.message : "Could not load the note");
+      });
   }, [id]);
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
 
   // The notice rode in on the history entry; once shown, a reload or a
   // return to this entry shouldn't say it again.
@@ -70,6 +79,7 @@ export default function NotePage({ me }: { me: Me }) {
   // while the client is still theirs to write on. The server checks both.
   const canEdit = note.authorId === me.id && note.participant.canWrite && can(me, "notes.write");
   const returned = note.status === "needs_revision";
+  const unfinished = canEdit && note.draft !== null;
   // Somebody who signs off this kind of note signs their own changes too.
   const signsOwn = can(me, note.clinicalReview ? "notes.approve.clinical" : "notes.approve");
   const kind = staffKind(note.authorClinical);
@@ -103,9 +113,9 @@ export default function NotePage({ me }: { me: Me }) {
                   setNotice(null);
                   setEditing(true);
                 }}
-                className={returned ? "nmbm-btn nmbm-btn--dark nmbm-btn--md" : "nmbm-btn nmbm-btn--secondary nmbm-btn--md"}
+                className={returned || unfinished ? "nmbm-btn nmbm-btn--dark nmbm-btn--md" : "nmbm-btn nmbm-btn--secondary nmbm-btn--md"}
               >
-                {returned ? "Revise and resubmit" : "Edit note"}
+                {unfinished ? "Continue your changes" : returned ? "Revise and resubmit" : "Edit note"}
               </button>
             )}
             <button type="button" onClick={() => window.print()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
@@ -118,6 +128,11 @@ export default function NotePage({ me }: { me: Me }) {
       {notice && (
         <p className="nmbm-alert nmbm-alert--ok mt-4" role="status">
           {notice}
+        </p>
+      )}
+      {unfinished && !editing && (
+        <p className="nmbm-alert nmbm-alert--info mt-4" role="note">
+          You started changing this note and haven't saved it. Below is the note as it stands; only you can see your changes.
         </p>
       )}
       {/* U6: the author has to be able to see why it bounced. */}
@@ -139,7 +154,10 @@ export default function NotePage({ me }: { me: Me }) {
       <div className="ds-note-page">
         {editing ? (
           <NoteForm
+            key={copy}
             note={note}
+            draft={note.draft}
+            onReload={() => load(true)}
             participantId={note.participant.id}
             episodeId={note.episodeId}
             stayStarted={null}
@@ -152,11 +170,11 @@ export default function NotePage({ me }: { me: Me }) {
               setNotice(message);
               load();
             }}
-            cancel={
-              <button type="button" onClick={() => setEditing(false)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
-                Cancel
-              </button>
-            }
+            onClose={(message) => {
+              setEditing(false);
+              setNotice(message ?? null);
+              load();
+            }}
           />
         ) : (
           <div className="nmbm-card nmbm-card--dense">

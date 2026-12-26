@@ -33,6 +33,8 @@ import type {
   QuestionOption,
   QuestionType,
   ShowIf,
+  NoteDraftContent,
+  NoteDraftStatus,
   Payer,
   CarePlanStatus,
   ContactResult,
@@ -184,6 +186,32 @@ export type NoteDetail = ParticipantNote & {
   };
   goals: CarePlanGoal[];
   earlierVersions: NoteRevision[];
+  // The reader's own unfinished changes to it, when they're its author.
+  draft: NoteDraft | null;
+};
+
+// A note, or changes to one, saved while being written (note-form.tsx).
+export type NoteDraft = DraftSaveFields & {
+  id: string;
+  participantId: string;
+  noteId: string | null;
+  status: NoteDraftStatus;
+  submittedNoteId: string | null;
+  content: NoteDraftContent;
+};
+
+export type UnfinishedNote = {
+  id: string;
+  // The submitted note it changes; null for a new one.
+  noteId: string | null;
+  participantId: string;
+  firstName: string;
+  lastName: string;
+  savedAt: string;
+  serviceDate: string;
+  contactResult: ContactResult;
+  templateName: string | null;
+  excerpt: string;
 };
 
 // A goal under the care plan. Closed with an outcome, or voided with a

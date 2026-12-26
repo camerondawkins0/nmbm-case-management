@@ -5,9 +5,10 @@ import type { DraftSaveFields } from "./types.js";
 /* ------------------------------------------------------------------ *
  * Autosave for the three builders — forms, intake forms and note
  * templates — which all edit a draft version as one list and save it
- * whole. It only ever saves a draft: publishing stays a button, with
- * its own confirmation, because publishing changes what staff and
- * participants are asked.
+ * whole, and for a note being written (components/note-form.tsx). It
+ * only ever saves a draft: publishing stays a button, with its own
+ * confirmation, because publishing changes what staff and participants
+ * are asked; and so does saving a note, which puts it on the record.
  *
  * Two tabs on one draft (one person's, or two people's) are the case
  * this is shaped around. Every save names the revision it was made
@@ -26,7 +27,9 @@ export type AutosaveState =
   // The draft as it stands can't be saved — a question with no wording
   // yet. Not an error: it's the middle of typing.
   | { kind: "waiting"; problem: string }
-  | { kind: "error"; message: string; retrying: boolean }
+  // `signedOut`: the session ended. Signing in from another tab is enough;
+  // coming back to this one saves again.
+  | { kind: "error"; message: string; retrying: boolean; signedOut?: boolean }
   | { kind: "conflict"; savedByName: string | null; savedAt: string | null }
   | { kind: "published"; publishedAt: string | null };
 
@@ -87,6 +90,10 @@ export function useDraftAutosave(options: Options) {
   // Set on a clash or a publish elsewhere: nothing more is sent until
   // the person decides, or every pause would ask the same question.
   const stopped = useRef(false);
+  // Set while the page finishes with the draft (a note being saved or
+  // thrown away), so no autosave lands after it and brings the draft back.
+  const paused = useRef(false);
+  const failed = useRef(false);
   const channel = useRef<BroadcastChannel | null>(null);
   // Whose save a clean tab just picked up, said once after the reload.
   const caughtUp = useRef<{ savedByName: string | null; savedAt: string | null } | null>(null);
@@ -97,6 +104,7 @@ export function useDraftAutosave(options: Options) {
   const reset = useCallback((version: (DraftSaveFields & { status: string }) | null, payload: object | null) => {
     window.clearTimeout(timer.current);
     stopped.current = false;
+    failed.current = false;
     retries.current = 0;
     if (!version || version.status !== "draft" || !payload) {
       baseline.current = null;
@@ -117,7 +125,7 @@ export function useDraftAutosave(options: Options) {
     while (inFlight.current) await inFlight.current;
     const body = current.current;
     const url = o.current.saveUrl;
-    if (!url || body === null || baseline.current === null || stopped.current) return false;
+    if (!url || body === null || baseline.current === null || stopped.current || paused.current) return false;
     if (body === baseline.current) return true;
     if (o.current.problem) {
       setState({ kind: "waiting", problem: o.current.problem });
@@ -135,6 +143,7 @@ export function useDraftAutosave(options: Options) {
         savedAt.current = saved.savedAt;
         baseline.current = body;
         retries.current = 0;
+        failed.current = false;
         channel.current?.postMessage({ revision: saved.revision });
         if (current.current !== body) {
           setState({ kind: "pending" });
@@ -156,11 +165,13 @@ export function useDraftAutosave(options: Options) {
         } else if (err && err.status >= 400 && err.status < 500) {
           // Refused as it stands (or the session ended): saying it again
           // won't help. The next change tries again.
-          setState({ kind: "error", message: err.message, retrying: false });
+          failed.current = true;
+          setState({ kind: "error", message: err.message, retrying: false, signedOut: err.status === 401 });
         } else {
           // The network or the server: worth trying again on its own.
           const wait = RETRY_MS[Math.min(retries.current, RETRY_MS.length - 1)];
           retries.current += 1;
+          failed.current = true;
           setState({ kind: "error", message: err?.message ?? "The server couldn't be reached", retrying: true });
           timer.current = window.setTimeout(() => void save(), wait);
         }
@@ -175,7 +186,7 @@ export function useDraftAutosave(options: Options) {
 
   // Every change: wait for a pause, then save.
   useEffect(() => {
-    if (baseline.current === null || json === null || stopped.current) return;
+    if (baseline.current === null || json === null || stopped.current || paused.current) return;
     window.clearTimeout(timer.current);
     if (json === baseline.current) {
       // Changed back to what's saved. Only an unsaved state needs
@@ -196,9 +207,9 @@ export function useDraftAutosave(options: Options) {
   // Has anybody saved this draft since this tab last did?
   const check = useCallback(async () => {
     const url = o.current.versionUrl;
-    if (!url || baseline.current === null || stopped.current || inFlight.current) return;
+    if (!url || baseline.current === null || stopped.current || paused.current || inFlight.current) return;
     const theirs = await latest(url);
-    if (!theirs || baseline.current === null || stopped.current || inFlight.current) return;
+    if (!theirs || baseline.current === null || stopped.current || paused.current || inFlight.current) return;
     if (theirs.status !== "draft") {
       if (isDirty()) {
         stopped.current = true;
@@ -230,9 +241,14 @@ export function useDraftAutosave(options: Options) {
     const bc = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(`nmbm-draft:${versionUrl}`);
     channel.current = bc;
     if (bc) bc.onmessage = () => void check();
-    const onFocus = () => void check();
+    // Coming back after a save that didn't go through, usually from signing
+    // in again in another tab: try it again before anything else.
+    const onFocus = () => {
+      if (failed.current && isDirty()) void save();
+      else void check();
+    };
     const onVisible = () => {
-      if (document.visibilityState === "visible") void check();
+      if (document.visibilityState === "visible") onFocus();
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
@@ -246,7 +262,7 @@ export function useDraftAutosave(options: Options) {
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(every);
     };
-  }, [versionUrl, check]);
+  }, [versionUrl, check, save]);
 
   // Leaving with something unsaved: the browser asks first.
   const unsaved = state.kind !== "idle" && state.kind !== "saved";
@@ -265,7 +281,7 @@ export function useDraftAutosave(options: Options) {
       window.clearTimeout(timer.current);
       const url = o.current.saveUrl;
       const body = current.current;
-      if (!url || body === null || !isDirty() || stopped.current || o.current.problem || inFlight.current) return;
+      if (!url || body === null || !isDirty() || stopped.current || paused.current || o.current.problem || inFlight.current) return;
       const sent = JSON.stringify({ ...JSON.parse(body), revision: revision.current });
       void fetch(url, {
         method: "PUT",
@@ -307,8 +323,9 @@ export function useDraftAutosave(options: Options) {
     await save();
   }, [save]);
 
+  // Still stopped until the other copy has loaded (reset): what's typed here
+  // must not go out on the way.
   const takeTheirs = useCallback(() => {
-    stopped.current = false;
     o.current.reload();
   }, []);
 
@@ -317,7 +334,25 @@ export function useDraftAutosave(options: Options) {
     void save();
   }, [save]);
 
-  return { state, reset, flush, keepMine, takeTheirs, retry };
+  // Hold autosaving while the page ends the draft itself: once this
+  // resolves nothing is on its way to the server. Returns what the server
+  // holds (0 when it was never saved) and a way to carry on if ending it
+  // didn't work.
+  const pause = useCallback(async () => {
+    paused.current = true;
+    window.clearTimeout(timer.current);
+    while (inFlight.current) await inFlight.current;
+    window.clearTimeout(timer.current);
+    return {
+      revision: revision.current,
+      resume: () => {
+        paused.current = false;
+        if (isDirty() && !stopped.current) void save();
+      },
+    };
+  }, [save]);
+
+  return { state, reset, flush, pause, keepMine, takeTheirs, retry };
 }
 
 export type DraftAutosave = ReturnType<typeof useDraftAutosave>;

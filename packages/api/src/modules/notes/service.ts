@@ -18,6 +18,7 @@ import { notify } from "../../lib/notify.js";
 import { assertNoteService, assertNoteTemplate } from "../config/service.js";
 import { builtNoteContent } from "../config/note-template-builder.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
+import { claimForNote, endWithNote } from "./drafts.js";
 
 // A contact can be written up any time after the day it happened, but it
 // can't have happened tomorrow. Earlier than the stay is allowed: NMBM
@@ -127,22 +128,30 @@ export async function recordNote(
   if (template.goalRequired && !goalId) throw goalNeeded(template.name);
   const content = await templateContent(db, template, input, input.contactResult);
 
-  const note = await repository.insert(
-    db,
-    { ...input, ...content, templateId: template.id, serviceDate, serviceId, goalId },
-    authorId,
-    { clinicalReview, selfApproved, authorClinical },
-  );
+  const note = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    // With the note, in one transaction: a draft left open beside its own
+    // note would be offered to be finished, and filed, a second time.
+    const draftId = input.draftId ? await claimForNote(tx, input.draftId, authorId, input.participantId) : null;
+    const row = await repository.insert(
+      tx,
+      { ...input, ...content, templateId: template.id, serviceDate, serviceId, goalId },
+      authorId,
+      { clinicalReview, selfApproved, authorClinical },
+    );
+    if (draftId) await endWithNote(tx, draftId, row!.id);
 
-  // The note carries the day the contact happened, which the author
-  // chooses and may put weeks back; this entry's own time is when it was
-  // actually entered, which nobody chooses. Dates only: no PHI in the log.
-  await writeAudit(db, {
-    actorUserId: authorId,
-    action: "note.created",
-    entityType: "note",
-    entityId: note.id,
-    detail: `Date of service ${serviceDate}`,
+    // The note carries the day the contact happened, which the author
+    // chooses and may put weeks back; this entry's own time is when it was
+    // actually entered, which nobody chooses. Dates only: no PHI in the log.
+    await writeAudit(tx, {
+      actorUserId: authorId,
+      action: "note.created",
+      entityType: "note",
+      entityId: row!.id,
+      detail: `Date of service ${serviceDate}`,
+    });
+    return row!;
   });
   if (!selfApproved) await notifyReviewers(db, note, authorId);
 
