@@ -9,7 +9,14 @@ import type { FastifyRequest } from "fastify";
 // caller chooses: a new made-up address on every request, and no
 // per-address limit ever fills. A load balancer or CDN put in front of
 // Cloud Run later is one more hop, and this has to go up with it.
-export const PROXY_HOPS = 1;
+const PROXY_HOPS = 1;
+
+// Fastify's trustProxy, asked of each address from the connection back.
+// Not the number itself: Fastify 5 reads a number as "trust nothing"
+// (it can't check who is connecting), which would lose the https:// the
+// Secure session cookie needs. Nothing but Google's front end can reach
+// a Cloud Run container, so counting hops is enough here.
+export const trustCloudRun = (_address: string, hop: number) => hop < PROXY_HOPS;
 
 // The key the per-address limits count under. An IPv6 customer is handed
 // at least a /64, and can send each request from a different address in

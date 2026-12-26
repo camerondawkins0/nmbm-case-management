@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { createDb, closeDb } from "@nmbm/db";
-import type { GlobalSetupContext } from "vitest/node";
+import type { TestProject } from "vitest/node";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -17,7 +17,7 @@ const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 // server named in the URL is shared. The schema comes from the real
 // migrations and the grants from the real reference seed: a test that
 // passes against a hand-built schema proves nothing about production.
-export default async function setup({ provide }: GlobalSetupContext) {
+export default async function setup({ provide }: TestProject) {
   const baseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
   if (!baseUrl) {
     throw new Error(

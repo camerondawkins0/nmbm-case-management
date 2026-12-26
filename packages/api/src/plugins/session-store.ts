@@ -3,10 +3,13 @@ import type { SessionStore } from "@fastify/session";
 import type { Session } from "fastify";
 import type { Db } from "@nmbm/db";
 import { sessions } from "@nmbm/db";
-import { eq, lt, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 
 // Stored under a hash so the table can't be read back into working
-// session ids — see migration 0009.
+// session ids — see migration 0009. A cookie carries two ids, signed: this
+// one, which stays the same for the life of the session, and a second that
+// is replaced at sign-in. The second is in the row's data in plain, where
+// the plugin looks for it, and is no use without the first.
 function key(sessionId: string) {
   return createHash("sha256").update(sessionId).digest("hex");
 }
@@ -26,19 +29,45 @@ export class PostgresSessionStore implements SessionStore {
     private readonly fallbackTtlMs: number,
   ) {}
 
-  set(sessionId: string, session: Session, callback: (err?: unknown) => void) {
-    const expires = session.cookie?.expires
+  private row(session: Session) {
+    const expiresAt = session.cookie?.expires
       ? new Date(session.cookie.expires)
       : new Date(Date.now() + this.fallbackTtlMs);
     // The Session object carries its store and request on symbols;
     // JSON keeps only the data and the cookie, which is what restoring
     // needs.
-    const data = JSON.parse(JSON.stringify(session));
+    return { data: JSON.parse(JSON.stringify(session)), expiresAt };
+  }
+
+  set(sessionId: string, session: Session, callback: (err?: unknown) => void) {
+    const { data, expiresAt } = this.row(session);
     this.db
       .insert(sessions)
-      .values({ idHash: key(sessionId), data, expiresAt: expires })
-      .onConflictDoUpdate({ target: sessions.idHash, set: { data, expiresAt: expires } })
+      .values({ idHash: key(sessionId), data, expiresAt })
+      .onConflictDoUpdate({ target: sessions.idHash, set: { data, expiresAt } })
       .then(() => this.pruneOccasionally())
+      .then(() => callback(), callback);
+  }
+
+  // How every session already in the table is saved: only if it's still
+  // there, and still the one this request read. A request that was running
+  // while the person signed out, or signed in again, then writes nothing,
+  // where a plain write would bring the ended session back. One statement,
+  // so there's no gap between checking and writing.
+  compareAndSet(sessionId: string, expected: string, session: Session, callback: (err?: unknown) => void) {
+    // Rows from before the plugin kept a generation have none; it reads
+    // their own id as one, so people signed in then stay signed in.
+    const generation = sql`coalesce(${sessions.data} #>> '{__fastifySessionMetadata,generation}', ${sessionId}::text)`;
+    this.db
+      .update(sessions)
+      .set(this.row(session))
+      .where(and(eq(sessions.idHash, key(sessionId)), sql`${generation} = ${expected}`))
+      .returning({ idHash: sessions.idHash })
+      .then(async (written) => {
+        // The code is how the plugin knows to drop the cookie, not fail.
+        if (written.length === 0) throw Object.assign(new Error("The session has ended or changed"), { code: "ENOENT" });
+        await this.pruneOccasionally();
+      })
       .then(() => callback(), callback);
   }
 

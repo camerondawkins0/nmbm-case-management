@@ -275,7 +275,7 @@ on.
 | Setting | Value | Why |
 |---|---|---|
 | `NODE_ENV` | `production` | Turns off development sign-in; requires `SESSION_SECRET` |
-| `TRUST_PROXY` | `true` | Cloud Run ends TLS and forwards HTTP; without this the Secure session cookie is never set and sign-in silently fails |
+| `TRUST_PROXY` | `true` | Cloud Run ends TLS and forwards HTTP; without this the Secure session cookie is never set and sign-in silently fails. It trusts one proxy, Cloud Run's own; a load balancer or CDN in front would be a second (`packages/api/src/lib/client-address.ts`) |
 | `DATABASE_SOCKET_DIR` | `/cloudsql/<connection name>` | The Cloud SQL socket. The driver won't take it from the URL — see `packages/db/src/client.ts` |
 | `DOCUMENTS_BUCKET` | `<project>-nmbm-documents` | Where uploads go. The server refuses to start in production without it, rather than writing client paperwork to the container's disk |
 | `MAIL_SENDER` | An nmbm.org address, or empty | Who feedback emails come from. Empty means none are sent; reports are still saved, and the feedback queue says so |

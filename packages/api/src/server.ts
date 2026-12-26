@@ -35,7 +35,7 @@ import partnerLinkRoutes from "./modules/partner-links/routes.js";
 import notificationRoutes from "./modules/notifications/routes.js";
 import partnerReferralRoutes from "./modules/partner-links/public-routes.js";
 import kioskRoutes from "./modules/assessments/kiosk-routes.js";
-import { PROXY_HOPS } from "./lib/client-address.js";
+import { trustCloudRun } from "./lib/client-address.js";
 import { createMailer, type Mailer } from "./lib/mail.js";
 import { createStorageProvider, registerLocalStorageRoutes, LocalStorageProvider } from "./lib/storage.js";
 
@@ -57,7 +57,7 @@ export async function buildServer(options: { logger?: boolean; mailer?: Mailer |
     // set — sign-in would silently fail. Only on when told: trusting
     // those headers anywhere else would let a client forge them. And only
     // as far as the one proxy there is — see lib/client-address.ts.
-    trustProxy: process.env.TRUST_PROXY === "true" ? PROXY_HOPS : false,
+    trustProxy: process.env.TRUST_PROXY === "true" ? trustCloudRun : false,
   });
   const db = createDb(databaseUrl);
   fastify.decorate("db", db);

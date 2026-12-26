@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyError, FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 
 export class AppError extends Error {
@@ -22,7 +22,7 @@ export const unprocessable = (message: string) => new AppError(422, "unprocessab
 // Without this every thrown AppError surfaces as a 500 and the message
 // never reaches the caller.
 export function registerErrorHandler(fastify: FastifyInstance) {
-  fastify.setErrorHandler((error, request, reply) => {
+  fastify.setErrorHandler<FastifyError>((error, request, reply) => {
     if (error instanceof AppError) {
       return reply.code(error.statusCode).send({ error: error.code, message: error.message });
     }
@@ -32,7 +32,7 @@ export function registerErrorHandler(fastify: FastifyInstance) {
     // Bodies are checked by Zod, so Postgres refusing a value as a uuid
     // means an id in the address that can't name anything: not found,
     // not a server fault.
-    if ((error as { code?: string }).code === "22P02" && /type uuid/.test(error.message)) {
+    if (error.code === "22P02" && /type uuid/.test(error.message)) {
       return reply.code(404).send({ error: "not_found", message: "Not found" });
     }
     request.log.error(error);
