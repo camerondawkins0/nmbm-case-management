@@ -48,7 +48,7 @@ export function CarePlanSection({
     <section className="nmbm-card nmbm-card--dense mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="ds-section-heading">
-          Care plan
+          Care Plan
         </h2>
         <div className="flex items-center gap-1.5">
           {carePlan.missing && carePlan.completionOverdue && (

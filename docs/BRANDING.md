@@ -95,6 +95,17 @@ and the justification is uniform.
 `ds-display` title written outside the shared components, unless it is
 named there with a reason.
 
+## Section titles
+
+A section title names what the section holds; it isn't a sentence about it
+(Cameron, 2026-12-26). "Expiring Authorizations", not "Ending within 30
+days — ask for a renewal". A limit or an instruction goes on a muted line
+under the title. Each main word is capitalized ("Clients with Findings");
+page titles, tabs, buttons and field labels capitalize the first word only.
+A title that comes from a label, such as a settings list, goes through
+`sectionTitle()` in `lib/labels.ts`. Titles NMBM write themselves (form
+sections, programs) are shown as written.
+
 ## Dates
 
 Every date on screen goes through `components/dates.tsx`, which writes it

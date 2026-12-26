@@ -26,7 +26,7 @@ import {
 } from "@nmbm/shared";
 import { api, ApiError } from "../../lib/api.js";
 import { forgetConfig, serviceChoices } from "../../lib/config.js";
-import { CLOSURE_REASON_LABELS, REFERRAL_SOURCE_LABELS } from "../../lib/labels.js";
+import { CLOSURE_REASON_LABELS, REFERRAL_SOURCE_LABELS, sectionTitle } from "../../lib/labels.js";
 
 // The administrator's view of a list (GET /api/admin/config).
 export type AdminItem = {
@@ -331,7 +331,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
     <section className="nmbm-card nmbm-card--dense" aria-labelledby={`list-${listKey}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`list-${listKey}`} className="ds-section-heading">
-          {list.label}
+          {sectionTitle(list.label)}
         </h2>
         {withSubcategories.length > 1 && (
           <button
@@ -584,7 +584,7 @@ export function TemplateEditor({
     <section className="nmbm-card nmbm-card--dense" aria-labelledby="templates-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="templates-heading" className="ds-section-heading">
-          Note templates
+          Note Templates
         </h2>
         <Link to="/admin/note-templates/new" className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
           Add a template
@@ -796,7 +796,7 @@ function ClinicalForms({
   }
   return (
     <div className="ds-inset mt-3">
-      <h3 className="ds-section-heading">Clinical note forms</h3>
+      <h3 className="ds-section-heading">Clinical Note Forms</h3>
       <p className="mt-0.5 text-xs text-ds-muted">
         Structured session notes from the clinicians' templates. Each opens with the client, session times, risk assessment, progress and mental
         status, then its own sections. Offered to clinical staff only, unless you change that in its Settings.
@@ -1047,7 +1047,7 @@ export function FixedLists() {
   return (
     <section className="nmbm-card nmbm-card--dense" aria-labelledby="fixed-heading">
       <h2 id="fixed-heading" className="ds-section-heading">
-        System lists
+        System Lists
       </h2>
       <p className="mt-1 text-sm text-ds-muted">
         These choices drive rules the system enforces or what it reports, so they are changed with the system rather than from here. Ask for a

@@ -282,7 +282,7 @@ function NoHouse({ canAdd, another = false, onAdded }: { canAdd: boolean; anothe
         }
       }}
     >
-      <h2 className="ds-section-heading">New house</h2>
+      <h2 className="ds-section-heading">New House</h2>
       <p className="mt-1 text-xs text-ds-muted">{another ? "Each house has its own rooms, beds and figures." : "Name the house, then add its rooms and beds on the Rooms and beds tab."}</p>
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="ds-field">
@@ -328,7 +328,7 @@ function CommunitySupports({ me, beds }: { me: Me; beds: boolean }) {
       </p>
 
       <div className="ds-flow mt-6">
-      <List title="Pending authorizations" empty="None waiting." rows={data.awaitingDecision}>
+      <List title="Pending Authorizations" empty="None waiting." rows={data.awaitingDecision}>
         {(a) => (
           <>
             <What who={person(a)}>{CS_SERVICE_LABELS[a.service]}</What>
@@ -338,7 +338,7 @@ function CommunitySupports({ me, beds }: { me: Me; beds: boolean }) {
       </List>
 
       <List
-        title="Expiring authorizations"
+        title="Expiring Authorizations"
         note={`Ending within ${data.warningDays} days. Ask the plan for a renewal.`}
         empty="None ending soon."
         rows={data.expiring}
@@ -354,7 +354,7 @@ function CommunitySupports({ me, beds }: { me: Me; beds: boolean }) {
         )}
       </List>
 
-      <List title="Deposits awaiting approval" empty="None waiting." rows={data.depositsAwaitingDecision}>
+      <List title="Deposits Awaiting Approval" empty="None waiting." rows={data.depositsAwaitingDecision}>
         {(d) => (
           <>
             <What who={person(d)}>
@@ -366,7 +366,7 @@ function CommunitySupports({ me, beds }: { me: Me; beds: boolean }) {
         )}
       </List>
 
-      <List title="Deposits awaiting payment" empty="None waiting." rows={data.depositsAwaitingPayment}>
+      <List title="Deposits Awaiting Payment" empty="None waiting." rows={data.depositsAwaitingPayment}>
         {(d) => (
           <>
             <What who={person(d)}>To {d.payee}</What>
@@ -376,7 +376,7 @@ function CommunitySupports({ me, beds }: { me: Me; beds: boolean }) {
       </List>
 
       <List
-        title="Missing housing situations"
+        title="Missing Housing Situations"
         note="Clients with a housing authorization and no housing situation on their record."
         empty="Everyone has one."
         rows={data.noSituation}
@@ -385,7 +385,7 @@ function CommunitySupports({ me, beds }: { me: Me; beds: boolean }) {
       </List>
 
       <List
-        title="Recent move-ins"
+        title="Recent Move-ins"
         note="In the last 90 days."
         empty="Nobody yet."
         rows={data.movedIn}
@@ -493,7 +493,7 @@ function ExportPanel() {
 
   return (
     <form onSubmit={download} className="nmbm-card nmbm-card--dense mt-8">
-      <h2 className="ds-section-heading">Service log export</h2>
+      <h2 className="ds-section-heading">Service Log Export</h2>
       <p className="mt-1 text-xs text-ds-muted">
         A spreadsheet of housing work in a period: client, Medi-Cal CIN, authorization, activity and minutes — not
         the notes. Each download is recorded in the audit log.

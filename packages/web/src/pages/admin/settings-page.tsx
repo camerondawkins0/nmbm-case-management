@@ -9,6 +9,7 @@ import { FixedLists, ListEditor, TemplateEditor, type AdminConfig } from "./conf
 import { FeedbackEmailsPanel } from "./feedback-emails-panel.js";
 import { IntakeFormsPanel } from "./intake-forms-page.js";
 import { PageHeader } from "../../components/page-header.js";
+import { sectionTitle } from "../../lib/labels.js";
 
 // M31: NMBM has no IT staff, so anything they'll want to tune is a
 // field here rather than a request for a deploy. Every change is
@@ -232,7 +233,7 @@ function SettingCard({ setting, onSaved }: { setting: AppSetting; onSaved: () =>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <label htmlFor={id} className="ds-section-heading">
-            {name}
+            {sectionTitle(name)}
           </label>
           <p className="mt-1 text-sm text-ds-muted">{setting.description}</p>
         </div>

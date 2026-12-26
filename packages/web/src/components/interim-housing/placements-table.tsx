@@ -107,7 +107,7 @@ export function PlacementsExport({ siteId }: { siteId: string }) {
 
   return (
     <form onSubmit={download} className="nmbm-card nmbm-card--dense mt-6">
-      <h2 className="ds-section-heading">Placements export</h2>
+      <h2 className="ds-section-heading">Placements Export</h2>
       <p className="mt-1 text-xs text-ds-muted">
         A spreadsheet of everybody living here in a period: bed, dates, nights in the period, rent, agreement, referral source, target
         population and exit outcome — not the notes. Each download is recorded in the audit log.

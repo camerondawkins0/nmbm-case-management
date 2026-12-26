@@ -15,6 +15,7 @@ import type { Me } from "../lib/types.js";
 import { DateText } from "../components/dates.js";
 import { COL, DataTable } from "../components/data-table.js";
 import { PageHeader } from "../components/page-header.js";
+import { sectionTitle } from "../lib/labels.js";
 
 // The report builder (R7/R8/M25). Pick what to report on, the columns or
 // what to count by, dates and filters; run it, print it, download it, save
@@ -322,7 +323,7 @@ export default function ReportsPage({ me }: { me: Me }) {
         </div>
 
         <aside className="print:hidden" aria-label="Saved reports">
-          <h2 className="ds-section-heading">Saved reports</h2>
+          <h2 className="ds-section-heading">Saved Reports</h2>
           {saved.length === 0 ? (
             <p className="mt-1 text-sm text-ds-muted">None yet. Build one and save it to run it again.</p>
           ) : (
@@ -615,7 +616,7 @@ function Results({
 
   return (
     <section className="mt-6" aria-label="Report results">
-      <h2 className="ds-section-heading">{title ?? subject.label}</h2>
+      <h2 className="ds-section-heading">{title ?? sectionTitle(subject.label)}</h2>
       <p className="text-xs text-ds-muted">
         {conditions.length ? conditions.join(" · ") : "All dates, no filters"}
         {request.identified ? " · includes names" : ""} · run {at.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}

@@ -143,7 +143,7 @@ export default function PartnerLinksPage() {
       )}
 
       <section className="mt-6">
-        <h2 className="ds-section-heading">Active links</h2>
+        <h2 className="ds-section-heading">Active Links</h2>
         {live.length === 0 ? (
           <p className="mt-2 text-sm text-ds-muted">No partner has a working link.</p>
         ) : (

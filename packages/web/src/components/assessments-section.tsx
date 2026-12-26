@@ -111,7 +111,7 @@ export function AssessmentsSection({
     <section className="nmbm-card nmbm-card--dense mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="ds-section-heading">
-          Forms and assessments
+          Forms and Assessments
         </h2>
         {writable && record.episodeStatus === "open" && !starting && (
           <button

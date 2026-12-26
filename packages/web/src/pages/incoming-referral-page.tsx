@@ -225,7 +225,7 @@ export default function IncomingReferralPage() {
       )}
 
       <section className="mt-6">
-        <h2 className="ds-section-heading">Contact history</h2>
+        <h2 className="ds-section-heading">Contact History</h2>
         {r.notes.length === 0 && <p className="mt-2 text-sm text-ds-muted">None yet.</p>}
         <ul className="mt-2 flex flex-col gap-2">
           {r.notes.map((n) => (
@@ -265,7 +265,7 @@ export default function IncomingReferralPage() {
 
       {open && (
         <section className="nmbm-card nmbm-card--dense mt-8">
-          <h2 className="ds-section-heading">Admission decision</h2>
+          <h2 className="ds-section-heading">Admission Decision</h2>
 
           {matches && matches.length > 0 && (
             <div className="mt-3">

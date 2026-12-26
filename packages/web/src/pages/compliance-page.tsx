@@ -90,7 +90,7 @@ export default function CompliancePage() {
         })}
       </div>
 
-      <h2 className="ds-section-heading mt-8">By case manager</h2>
+      <h2 className="ds-section-heading mt-8">By Case Manager</h2>
       <div className="mt-3">
         <DataTable
           columns={[
@@ -133,7 +133,7 @@ export default function CompliancePage() {
       </div>
 
       <div className="mt-8">
-        <h2 className="ds-section-heading">Clients with findings</h2>
+        <h2 className="ds-section-heading">Clients with Findings</h2>
         <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
           <label className="ds-field">
             Case manager

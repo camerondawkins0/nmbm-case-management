@@ -29,7 +29,7 @@ export function DueLists({
       {reviews.length > 0 && (
         <section className="nmbm-card nmbm-card--dense">
           <h2 className="ds-section-heading">
-            Reviews due <span className="ds-count ds-count--warn">{reviews.length}</span>
+            Reviews Due <span className="ds-count ds-count--warn">{reviews.length}</span>
           </h2>
           <ul className="mt-2 flex flex-col gap-3 text-sm">
             {reviews.map((r) => (
@@ -52,7 +52,7 @@ export function DueLists({
       {followUps.length > 0 && (
         <section className="nmbm-card nmbm-card--dense">
           <h2 className="ds-section-heading">
-            Follow-up calls due <span className="ds-count ds-count--warn">{followUps.length}</span>
+            Follow-up Calls Due <span className="ds-count ds-count--warn">{followUps.length}</span>
           </h2>
           <ul className="mt-2 flex flex-col gap-3 text-sm">
             {followUps.map((f) => (

@@ -27,7 +27,7 @@ export function StaffInvites({
   return (
     <section className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="ds-section-heading">Pending staff</h2>
+        <h2 className="ds-section-heading">Pending Staff</h2>
         {!adding && (
           <button
             onClick={() => {

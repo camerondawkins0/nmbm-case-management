@@ -32,7 +32,7 @@ export function StaffExtras({
     <div className="mt-3 border-t border-ds-border pt-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="ds-section-heading">
-          Extra permissions
+          Extra Permissions
         </h3>
         {user.active && !isSelf && !editing && (
           <button type="button" onClick={() => setEditing(true)} className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm">

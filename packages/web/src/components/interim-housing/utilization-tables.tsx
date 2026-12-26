@@ -44,7 +44,7 @@ export function UtilizationTables({
         </p>
       )}
       <section>
-        <h2 className="ds-section-heading mb-2">By month</h2>
+        <h2 className="ds-section-heading mb-2">By Month</h2>
         <DataTable
           columns={[
             { label: "Month", width: COL.date },
@@ -82,7 +82,7 @@ export function UtilizationTables({
       </section>
 
       <section>
-        <h2 className="ds-section-heading mb-2">By quarter</h2>
+        <h2 className="ds-section-heading mb-2">By Quarter</h2>
         <DataTable
           columns={[
             { label: "Quarter", width: COL.date },

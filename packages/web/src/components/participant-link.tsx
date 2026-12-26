@@ -47,7 +47,7 @@ export function LinkHandover({ issued, onDone }: { issued: IssuedLink; onDone: (
   const url = `${window.location.origin}/f/${issued.token}`;
   return (
     <div className="mt-3 nmbm-alert nmbm-alert--warn">
-      <h3 className="ds-section-heading">Link and passcode</h3>
+      <h3 className="ds-section-heading">Link and Passcode</h3>
       <p className="mt-1 text-sm text-ds-secondary">
         Give both to the participant. They're shown once — the passcode can't be looked up again. If it's lost, make a new link.
       </p>
