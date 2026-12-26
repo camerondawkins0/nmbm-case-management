@@ -222,9 +222,9 @@ const mentalStatusSchema = z
     Object.fromEntries(
       MENTAL_STATUS_AREAS.map((area) => [
         area,
-        z.array(z.enum(MENTAL_STATUS[area].options.map((o) => o.value) as unknown as [string, ...string[]])).optional(),
+        z.array(z.enum(MENTAL_STATUS[area].options.map((o) => o.value))).optional(),
       ]),
-    ) as Record<MentalStatusArea, z.ZodOptional<z.ZodArray<z.ZodEnum<[string, ...string[]]>>>>,
+    ) as unknown as Record<MentalStatusArea, z.ZodOptional<z.ZodArray<z.ZodType<string>>>>,
   )
   .strict();
 
@@ -234,7 +234,7 @@ const mentalStatusSchema = z
 // which is the note's date of service.
 const clinicalContentShape = z
   .object({
-    sessionType: z.enum(SESSION_TYPES, { errorMap: () => ({ message: "Say whether it was an individual, couple or group session" }) }),
+    sessionType: z.enum(SESSION_TYPES, { error: "Say whether it was an individual, couple or group session" }),
     startTime: time,
     endTime: time,
     diagnosis: text(300, "the diagnosis").optional(),

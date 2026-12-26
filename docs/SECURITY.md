@@ -212,8 +212,8 @@ them. Rotate one by adding a new version and redeploying.
   Cloud Build runs them again and won't deploy if they fail. Changes
   reach production only by a pull request from `dev` to `main`.
 - **Vulnerability checks.** GitHub CI runs `npm audit` on the packages
-  the app ships with. Findings are listed in `docs/KNOWN_ISSUES.md` until
-  they're fixed.
+  the app ships with, and fails on a high or critical one. Findings are
+  listed in `docs/KNOWN_ISSUES.md` until they're fixed.
 - **Nothing runs as root.** The production image runs as a non-root user.
 
 ## No client data on personal devices or accounts

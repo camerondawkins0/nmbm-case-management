@@ -361,7 +361,7 @@ export type DraftAutosave = ReturnType<typeof useDraftAutosave>;
 // schema the server checks it against, in the builder's words. `nameOf`
 // says what the item at an index is called on the page.
 export function saveProblem(
-  result: { success: true } | { success: false; error: { issues: { path: (string | number)[]; message: string }[] } },
+  result: { success: true } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } },
   nameOf: (index: number) => string,
 ): string | null {
   if (result.success) return null;

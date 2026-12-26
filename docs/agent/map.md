@@ -89,6 +89,7 @@ except in the context of one person's record.
 | `lib/follow-ups.ts` | `followUpSchedule`, `addMonths` — M12's schedule, derived from an episode's end date |
 | `lib/storage.ts` | `StorageProvider`: `GcsStorageProvider` (signed V4 links, size range in the signature) or `LocalStorageProvider` (HMAC-signed stand-in); `opaqueKey`, `createStorageProvider` |
 | `lib/rate-limit.ts` | `fixedWindowLimiter` — per-instance, in-memory request counts for the public partner routes. A speed bump only; the real cap is in the database |
+| `lib/client-address.ts` | `trustCloudRun`, `clientAddress` — whose address the per-address limits count: the one Cloud Run saw, never one the visitor wrote in a header; an IPv6 /64 as one |
 | `lib/csv.ts` | `csvCell`, `toCsv` — RFC 4180 quoting plus the formula-injection guard. Any CSV export goes through this |
 | `lib/settings.ts` | `getSetting`, `listSettings`, `updateSetting` — admin-changeable values, declared with defaults and bounds in `@nmbm/shared` (`APP_SETTINGS`) |
 | `lib/notify.ts` | `notify`, `notifyAssigned` — tells people something happened; called by the service that did it, in its transaction |
@@ -101,7 +102,7 @@ except in the context of one person's record.
 |---|---|
 | `plugins/auth.ts` | Google OIDC (Workspace SSO) with `state`, session regeneration, idle timeout, `safeReturnTo`, sign-in audit, dev login |
 | `plugins/authorize.ts` | `authorize(code)`, `authorizeAny([...])`, `CAN_READ_PARTICIPANTS`, `getPermissions` |
-| `plugins/session-store.ts` | `PostgresSessionStore` — sessions shared across instances, keyed by a hash of the id |
+| `plugins/session-store.ts` | `PostgresSessionStore` — sessions shared across instances, keyed by a hash of the id; saved only while still current, so a slow request can't bring back a session that was signed out |
 | `plugins/web-app.ts` | Serves the web build (with the app's routes falling back to `index.html`) and sets the security headers |
 | `plugins/audit.ts` | `writeAudit(db, entry)` — append-only |
 | `plugins/errors.ts` | `AppError` plus `badRequest`/`notFound`/`conflict`/`forbidden`/`unprocessable`, and `registerErrorHandler` |

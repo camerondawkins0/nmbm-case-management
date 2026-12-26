@@ -53,7 +53,7 @@ import { toCsv } from "../../lib/csv.js";
 // ahead (hard rule 9); a placement entered in error is voided, never
 // deleted; and the dropdowns and exit outcomes are Settings lists.
 
-type In<T extends z.ZodTypeAny> = z.infer<T>;
+type In<T extends z.ZodType> = z.infer<T>;
 type Visible = Set<string> | "all";
 const sees = (visible: Visible, participantId: string) => visible === "all" || visible.has(participantId);
 const isUniqueViolation = (e: unknown) => (e as { code?: string }).code === "23505";

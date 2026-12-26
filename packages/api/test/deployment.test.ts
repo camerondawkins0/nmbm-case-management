@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
 import { sessions } from "@nmbm/db";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { Signer } from "@fastify/cookie";
+import { PostgresSessionStore } from "../src/plugins/session-store.js";
 import { startApp, signIn, client, sessionCookie } from "./support/app.js";
 import { staff } from "./support/fixtures.js";
 
@@ -22,6 +24,15 @@ const html = { accept: "text/html,application/xhtml+xml" };
 
 beforeAll(async () => ({ app, db } = await startApp({ WEB_DIST_DIR: webDir })));
 afterAll(async () => app?.close());
+
+// The two ids a session cookie carries, under its signature: the one its
+// row is kept by, and the one replaced at sign-in.
+function idsIn(cookie: string): [storeId: string, sessionId: string] {
+  const raw = decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1));
+  const value = raw.slice(0, raw.lastIndexOf("."));
+  return JSON.parse(Buffer.from(value.replace("@fastify/session:v1.", ""), "base64url").toString());
+}
+const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 
 const rowCount = async () => (await db.select({ n: sql<number>`count(*)::int` }).from(sessions))[0].n;
 
@@ -58,18 +69,75 @@ describe("sessions are shared, and survive a restart", () => {
   it("stores a hash of the session id, never the id", async () => {
     const user = await staff(db, "community_health_worker");
     const as = await signIn(app, user.email);
-    const raw = decodeURIComponent(as.cookie!.split("=")[1]);
-    const id = raw.slice(0, raw.lastIndexOf("."));
-    const stored = (await db.select({ idHash: sessions.idHash }).from(sessions)).map((r) => r.idHash);
-    expect(stored).not.toContain(id);
-    expect(stored).toContain(createHash("sha256").update(id).digest("hex"));
+    const [id] = idsIn(as.cookie!);
+    const rows = await db.select().from(sessions);
+    expect(rows.map((r) => r.idHash)).toContain(sha256(id));
+    // Nowhere in the row's data either.
+    expect(JSON.stringify(rows)).not.toContain(id);
+  });
+
+  // Cookies and rows as they were before @fastify/session 11 (December
+  // 2026): one id, signed as it stands, and no generation in the row. The
+  // deploy that brings the new version signs nobody out.
+  it("keeps somebody signed in whose session is from before the plugin was updated", async () => {
+    const user = await staff(db, "community_health_worker");
+    const id = randomBytes(24).toString("base64url");
+    const now = Date.now();
+    const maxAge = 10 * 3_600_000;
+    const expiresAt = new Date(now + maxAge);
+    const cookie = { path: "/", secure: false, httpOnly: true, sameSite: "lax", originalMaxAge: maxAge, expires: expiresAt };
+    await db.insert(sessions).values({
+      idHash: sha256(id),
+      data: { cookie, userId: user.id, signedInAt: now, lastSeenAt: now },
+      expiresAt,
+    });
+    const signed = new Signer("dev-only-change-me-32-characters+").sign(id);
+    const old = client(app, `sessionId=${encodeURIComponent(signed)}`);
+    const first = await old.get("/api/me");
+    expect(first.status).toBe(200);
+    expect(first.body.email).toBe(user.email);
+    // Handed a cookie in the new form, which works; and until the browser
+    // has it, a request already on its way with the old one does too.
+    const fresh = client(app, sessionCookie(first.headers["set-cookie"])!);
+    expect((await fresh.get("/api/me")).status).toBe(200);
+    expect((await old.get("/api/me")).status).toBe(200);
+    await fresh.post("/auth/logout");
+    expect((await old.get("/api/me")).status).toBe(401);
+  });
+
+  it("gives a new id at sign-in, so one planted in the browser beforehand is no use after", async () => {
+    const user = await staff(db, "community_health_worker");
+    const login = await app.inject({ method: "GET", url: "/auth/google/login" });
+    const planted = sessionCookie(login.headers["set-cookie"])!;
+    const res = await app.inject({ method: "GET", url: `/auth/dev-login?email=${user.email}`, headers: { cookie: planted } });
+    const signedIn = sessionCookie(res.headers["set-cookie"])!;
+    expect((await client(app, signedIn).get("/api/me")).status).toBe(200);
+    expect((await client(app, planted).get("/api/me")).status).toBe(401);
+  });
+
+  // A slow request reads the session, the person signs out, and then the
+  // request finishes and saves what it read.
+  it("isn't brought back by a request that was still running at sign-out", async () => {
+    const user = await staff(db, "community_health_worker");
+    const as = await signIn(app, user.email);
+    const [id] = idsIn(as.cookie!);
+    const [row] = await db.select().from(sessions).where(eq(sessions.idHash, sha256(id)));
+    const store = new PostgresSessionStore(db, 60_000);
+    const [, generation] = idsIn(as.cookie!);
+    const save = (expected: string) =>
+      new Promise<unknown>((done) => store.compareAndSet(id, expected, row.data as never, (err) => done(err ?? null)));
+    // While it's live, only the session this request read can be saved.
+    expect(await save(generation)).toBeNull();
+    expect(await save("another-sign-in")).toMatchObject({ code: "ENOENT" });
+    await as.post("/auth/logout");
+    expect(await save(generation)).toMatchObject({ code: "ENOENT" });
+    expect((await as.get("/api/me")).status).toBe(401);
   });
 
   it("refuses a session past its expiry, whatever the cookie says", async () => {
     const user = await staff(db, "community_health_worker");
     const as = await signIn(app, user.email);
-    const raw = decodeURIComponent(as.cookie!.split("=")[1]);
-    const hash = createHash("sha256").update(raw.slice(0, raw.lastIndexOf("."))).digest("hex");
+    const hash = sha256(idsIn(as.cookie!)[0]);
     await db.execute(sql`update sessions set expires_at = now() - interval '1 minute' where id_hash = ${hash}`);
     expect((await as.get("/api/me")).status).toBe(401);
   });

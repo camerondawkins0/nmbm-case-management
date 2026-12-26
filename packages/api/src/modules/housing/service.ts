@@ -40,7 +40,7 @@ import { getSetting } from "../../lib/settings.js";
 import { keepVisible } from "../../lib/caseload.js";
 import { toCsv } from "../../lib/csv.js";
 
-type In<T extends z.ZodTypeAny> = z.infer<T>;
+type In<T extends z.ZodType> = z.infer<T>;
 
 /* ------------------------------------------------------------------ *
  * Finding things. Each "not found" is the words a route also uses when

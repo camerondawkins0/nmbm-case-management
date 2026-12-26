@@ -20,7 +20,7 @@ export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
 export const documentUploadSchema = z.object({
   filename: z.string().trim().min(1).max(200),
   contentType: z.enum(DOCUMENT_CONTENT_TYPES, {
-    errorMap: () => ({ message: "Upload a PDF or a photo (JPEG, PNG, HEIC or WebP)" }),
+    error: "Upload a PDF or a photo (JPEG, PNG, HEIC or WebP)",
   }),
   sizeBytes: z
     .number()

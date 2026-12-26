@@ -693,7 +693,15 @@ the Permissions page (`admin.roles.manage`) changes it.
 - Sessions live in Postgres, so every instance shares them and a deploy
   signs nobody out. The table is keyed by a SHA-256 of the session id,
   never the id — whoever can read the database still can't become a
-  signed-in user. Anonymous requests never write a row.
+  signed-in user. Anonymous requests never write a row. A session is
+  saved only if it's still there and still the one the request read
+  (`compareAndSet`), so a request still running at sign-out can't undo it.
+- **A visitor's address is the one Cloud Run saw** (`lib/client-address.ts`),
+  the last entry of X-Forwarded-For. Everything before it is written by
+  the visitor, and counting by that let anyone past the per-address limits
+  on partner links and kiosk codes. Never read `x-forwarded-for` directly.
+- **A failed query's values stay out of the error** (`db/query-errors.ts`).
+  Drizzle's own wrapper puts them in the message, and errors are logged.
 
 ## A document is on the record only once it's in storage (M15/M30)
 

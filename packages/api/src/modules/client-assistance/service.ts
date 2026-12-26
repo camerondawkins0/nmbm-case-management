@@ -25,7 +25,7 @@ import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { fromClinicalForm } from "../documents/service.js";
 
-type In<T extends z.ZodTypeAny> = z.infer<T>;
+type In<T extends z.ZodType> = z.infer<T>;
 
 /* ------------------------------------------------------------------ *
  * Finding things. Each "not found" is the words a route also uses when

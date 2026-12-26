@@ -43,6 +43,12 @@ function pdfjsFiles(): Plugin {
 
 export default defineConfig({
   plugins: [react(), pdfjsFiles()],
+  build: {
+    // The browsers the app has always been built for. Vite's own default
+    // moves up with each version and would leave out an older iPad, which
+    // is what a kiosk or a client's phone may well be.
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+  },
   server: {
     port: 5173,
     proxy: {

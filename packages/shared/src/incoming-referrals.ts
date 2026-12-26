@@ -98,10 +98,10 @@ const contactFields = participantDetailsSchema.pick({
 }).shape;
 
 export const partnerReferralSubmitSchema = z.object({
-  firstName: z.string({ required_error: "Enter their first name" }).trim().min(1, "Enter their first name").max(100, "Keep it under 100 characters"),
-  lastName: z.string({ required_error: "Enter their last name" }).trim().min(1, "Enter their last name").max(100, "Keep it under 100 characters"),
+  firstName: z.string({ error: "Enter their first name" }).trim().min(1, "Enter their first name").max(100, "Keep it under 100 characters"),
+  lastName: z.string({ error: "Enter their last name" }).trim().min(1, "Enter their last name").max(100, "Keep it under 100 characters"),
   dateOfBirth: z
-    .string({ required_error: "Enter their date of birth" })
+    .string({ error: "Enter their date of birth" })
     .date("Enter their date of birth")
     .refine((v) => v >= "1900-01-01" && v <= todayInOrg(), { message: "Check the date of birth" }),
   ...contactFields,
@@ -112,7 +112,7 @@ export const partnerReferralSubmitSchema = z.object({
   // The partner confirms the person agreed to be referred and to these
   // details being shared with NMBM. Nothing is accepted without it.
   consent: z.literal(true, {
-    errorMap: () => ({ message: "Confirm the person agreed to be referred" }),
+    error: "Confirm the person agreed to be referred",
   }),
   // One of the plans NMBM bill, or, if it's none of those, its name.
   insurancePlan: z.preprocess(blankToNull, z.enum(PAYERS).nullish()),
