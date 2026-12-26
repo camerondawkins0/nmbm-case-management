@@ -1463,9 +1463,11 @@ offering retires it). A template's form is fixed when it's made.
 - Never the person who did it, never a deactivated account.
 - One row per person, kind and record: the same thing again brings it
   back unread. The history is the audit log's.
-- The poll is a `background` route. It must never move the idle clock or
-  save the session, or an open tab would keep a shared computer signed in
-  until the 10-hour limit, and could bring back a session just ended.
+- The poll is a `background` route, as is anything a page asks for on a
+  timer (the builders' and the note form's look for other tabs' saves).
+  It must never move the idle clock or save the session, or an open tab
+  would keep a shared computer signed in until the 10-hour limit, and
+  could bring back a session just ended.
 
 ## A report outlives its email (M31)
 

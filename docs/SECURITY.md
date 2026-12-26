@@ -49,7 +49,10 @@ accounts, and those are only as good as the settings: they are marked
 - **The notifications check doesn't count as activity.** An open page
   asks for new notifications every 15 seconds. That route is marked
   `background` (`plugins/auth.ts`): it neither extends the session nor
-  writes it, so an unattended computer is still signed out on time.
+  writes it, so an unattended computer is still signed out on time. The
+  form, intake and note template builders, and a note being written, look
+  for other tabs' saves every 30 seconds; those reads are marked the same
+  way.
 - **Writing a note does count.** A note is saved as it's typed, and each
   save is activity, so nobody is signed out partway through one. A note
   page left open with nobody typing is still signed out on time. What was
