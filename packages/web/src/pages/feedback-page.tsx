@@ -56,7 +56,7 @@ export default function FeedbackPage() {
 
   return (
     <div>
-      <PageHeader title="Report an issue or leave feedback" />
+      <PageHeader title="Issues and feedback" />
       {/* The form and what you've sent before, side by side. */}
       <div className="ds-split ds-split--even mt-6">
         <form onSubmit={handleSubmit} className="nmbm-card nmbm-card--dense flex flex-col gap-4">

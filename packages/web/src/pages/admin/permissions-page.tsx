@@ -1133,7 +1133,7 @@ function ExtrasList({ grid }: { grid: PermissionGrid }) {
   return (
     <section className="mt-10" aria-labelledby="extras-heading">
       <h2 id="extras-heading" className="ds-section-heading">
-        Extra permissions given to individuals
+        Extra permissions
       </h2>
       <p className="mt-1 max-w-3xl text-sm text-ds-muted">
         Things one person can do on top of their roles, given on the Staff page with a reason. They apply until their last

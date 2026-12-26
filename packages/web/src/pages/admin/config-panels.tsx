@@ -969,7 +969,7 @@ export function TemplateForm({
       )}
 
       <fieldset className="ds-inset flex flex-col gap-2 sm:col-span-2">
-        <legend className="nmbm-label">Who it's offered to</legend>
+        <legend className="nmbm-label">Availability</legend>
         <p className="text-xs text-ds-muted">
           Leave everything unticked to offer it to everyone who writes notes, on every client. Ticking narrows it; the server refuses a note
           from it to anyone else.
@@ -1047,7 +1047,7 @@ export function FixedLists() {
   return (
     <section className="nmbm-card nmbm-card--dense" aria-labelledby="fixed-heading">
       <h2 id="fixed-heading" className="ds-section-heading">
-        Lists set by the system
+        System lists
       </h2>
       <p className="mt-1 text-sm text-ds-muted">
         These choices drive rules the system enforces or what it reports, so they are changed with the system rather than from here. Ask for a

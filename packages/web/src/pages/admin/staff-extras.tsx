@@ -33,7 +33,6 @@ export function StaffExtras({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="ds-section-heading">
           Extra permissions
-          <span className="text-xs font-normal text-ds-muted"> · on top of their roles, for this person only</span>
         </h3>
         {user.active && !isSelf && !editing && (
           <button type="button" onClick={() => setEditing(true)} className="nmbm-btn nmbm-btn--quiet nmbm-btn--sm">
@@ -41,6 +40,7 @@ export function StaffExtras({
           </button>
         )}
       </div>
+      <p className="text-xs text-ds-muted">On top of their roles, for this person only.</p>
 
       {shown.length === 0 && !editing && <p className="mt-1 text-sm text-ds-muted">None. Their roles are everything they can do.</p>}
 

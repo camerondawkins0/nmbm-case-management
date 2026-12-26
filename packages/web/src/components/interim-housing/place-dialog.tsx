@@ -63,7 +63,7 @@ export function PlaceDialog({ bed, onClose, onPlaced }: { bed: BedRow; onClose: 
   );
 
   return (
-    <Dialog labelId="place-dialog-title" title={`Place somebody in ${bedName(bed)}`}
+    <Dialog labelId="place-dialog-title" title={`New placement: ${bedName(bed)}`}
       description={`${HOUSING_BED_TYPE_LABELS[bed.bedType]} bed, so the placement counts as ${HOUSING_BED_TYPE_LABELS[bed.bedType].toLowerCase()}. The resident is a client record, so their notes and documents stay on one file.`} onClose={onClose}>
       <form onSubmit={place} className="flex flex-col gap-3">
         {!picked ? (

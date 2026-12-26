@@ -250,7 +250,7 @@ export default function ReportsPage({ me }: { me: Me }) {
             )}
 
             <fieldset className="mt-5">
-              <legend className="ds-section-heading">Show</legend>
+              <legend className="ds-section-heading">Layout</legend>
               <div className="mt-2 flex flex-wrap gap-4 text-sm">
                 <label className="ds-check">
                   <input type="radio" name="mode" checked={mode === "rows"} onChange={() => setMode("rows")} />
@@ -395,7 +395,7 @@ function Filters({
   const first = columns[0];
   return (
     <fieldset className="mt-5">
-      <legend className="ds-section-heading">Only include</legend>
+      <legend className="ds-section-heading">Filters</legend>
       {filters.length === 0 && <p className="mt-1 text-xs text-ds-muted">Everything, within the dates above.</p>}
       <div className="mt-2 space-y-2">
         {filters.map((f, i) => {

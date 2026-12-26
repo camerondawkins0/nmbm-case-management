@@ -33,7 +33,7 @@ const CONFIG_TABS = [
   { id: "intake", label: "Intake" },
   { id: "housing", label: "Housing lists" },
   { id: "feedback-emails", label: "Feedback emails" },
-  { id: "fixed", label: "Set by the system" },
+  { id: "fixed", label: "System lists" },
 ] as const;
 
 // Where NMBM's administrator configures the rest of the system: the limits

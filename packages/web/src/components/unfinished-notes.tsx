@@ -48,7 +48,7 @@ export function UnfinishedNotes({ participantId }: { participantId: string }) {
   }, [participantId]);
   if (notes.length === 0) return null;
   return (
-    <section aria-label="Notes you haven't finished" className="nmbm-alert nmbm-alert--warn mt-2">
+    <section aria-label="Unfinished notes" className="nmbm-alert nmbm-alert--warn mt-2">
       <div className="nmbm-alert__body">
         <p className="font-medium">
           {notes.length === 1 ? "You have an unfinished note" : `You have ${notes.length} unfinished notes`}. Only you can see{" "}

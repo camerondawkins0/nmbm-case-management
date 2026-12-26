@@ -41,7 +41,7 @@ export default function FollowUpsPage({ me }: { me: Me }) {
         intro={
           <>
             Calls to former clients at 3, 5, 9 and 12 months after their case closed — to see how they're doing and how
-            NMBM's services were received.
+            NMBM's services were received. Upcoming calls appear a month ahead.
           </>
         }
       />
@@ -58,7 +58,7 @@ export default function FollowUpsPage({ me }: { me: Me }) {
       <div className={makesCalls && queue ? "ds-split ds-split--even mt-8" : "mt-8"}>
       <section>
         <h2 className="ds-section-heading">
-          Asked to come back {requests && <span className="text-ds-muted">({requests.length})</span>}
+          Readmission requests {requests && <span className="text-ds-muted">({requests.length})</span>}
         </h2>
         <p className="mt-1 text-xs text-ds-muted">
           Each leaves this list on its own once the person is readmitted.
@@ -93,7 +93,7 @@ export default function FollowUpsPage({ me }: { me: Me }) {
         <div className="ds-col">
           <QueueSection title="Overdue" tone="alert" items={queue.overdue} open={open} setOpen={setOpen} onSaved={saved} />
           <QueueSection title="Due now" tone="warn" items={queue.due} open={open} setOpen={setOpen} onSaved={saved} />
-          <QueueSection title="Coming up in the next month" tone="muted" items={queue.upcoming} open={open} setOpen={setOpen} onSaved={saved} />
+          <QueueSection title="Upcoming" tone="muted" items={queue.upcoming} open={open} setOpen={setOpen} onSaved={saved} />
         </div>
       )}
       </div>

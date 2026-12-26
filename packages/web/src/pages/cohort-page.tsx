@@ -234,7 +234,7 @@ export default function CohortPage({ me }: { me: Me }) {
             <AddClassDate cohortId={data.cohort.id} act={act} />
           </div>
           <div>
-            <h2 className="ds-section-heading">Add someone to the roster</h2>
+            <h2 className="ds-section-heading">Add to roster</h2>
             <EnrollPanel
               cohortId={data.cohort.id}
               rosterIds={new Set(data.roster.map((p) => p.participantId))}

@@ -112,7 +112,7 @@ export default function RecordExportPage() {
       <div className="ds-centered">
         <Breadcrumbs trail={trail} />
         <PageHeader
-          title="Export the full record"
+          title="Full record export"
           intro={
             <>
               Everything on this person's record, as one document to print, save as a PDF or send on. Sending a whole
@@ -221,7 +221,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Contracts and programs (tags)" empty={doc.tags.length === 0}>
+      <Section title="Contracts and programs" empty={doc.tags.length === 0}>
         <ul className="text-sm">
           {doc.tags.map((t, i) => (
             <li key={i}>
@@ -242,7 +242,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Referred to NMBM by" empty={doc.referralsIn.length === 0}>
+      <Section title="Referred to NMBM" empty={doc.referralsIn.length === 0}>
         <ul className="flex flex-col gap-1 text-sm">
           {doc.referralsIn.map((r) => (
             <li key={r.id}>
@@ -481,7 +481,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Referrals made by NMBM" empty={doc.referralsOut.length === 0}>
+      <Section title="Referrals out" empty={doc.referralsOut.length === 0}>
         <ul className="text-sm">
           {doc.referralsOut.map((r) => (
             <li key={r.id}>

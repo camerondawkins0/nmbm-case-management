@@ -133,7 +133,7 @@ export default function CompliancePage() {
       </div>
 
       <div className="mt-8">
-        <h2 className="ds-section-heading">Clients to look at</h2>
+        <h2 className="ds-section-heading">Clients with findings</h2>
         <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
           <label className="ds-field">
             Case manager

@@ -222,7 +222,7 @@ export default function PartnerReferralPage() {
             </p>
 
             <fieldset className="nmbm-card nmbm-card--dense mt-6">
-              <legend className="ds-section-heading px-1">The person you're referring</legend>
+              <legend className="ds-section-heading px-1">Person being referred</legend>
               <div className="grid gap-3 sm:grid-cols-2">
                 {input("firstName", "First name", { required: true })}
                 {input("lastName", "Last name", { required: true })}
@@ -239,7 +239,7 @@ export default function PartnerReferralPage() {
             </fieldset>
 
             <fieldset className="nmbm-card nmbm-card--dense mt-4">
-              <legend className="ds-section-heading px-1">What they need</legend>
+              <legend className="ds-section-heading px-1">Needs and insurance</legend>
               {needOptions.length > 0 && (
                 <div role="group" aria-labelledby="needs-heading">
                   <p id="needs-heading" className="text-sm">
@@ -304,7 +304,7 @@ export default function PartnerReferralPage() {
             </fieldset>
 
             <fieldset className="nmbm-card nmbm-card--dense mt-4">
-              <legend className="ds-section-heading px-1">You</legend>
+              <legend className="ds-section-heading px-1">Your contact details</legend>
               <p className="mb-3 text-xs text-ds-muted">So NMBM can let you know what happened.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {input("referrerName", "Your name", { autoComplete: "name" })}

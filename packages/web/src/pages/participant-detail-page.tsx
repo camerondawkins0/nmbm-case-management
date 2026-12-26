@@ -110,7 +110,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
 
   useEffect(load, [load]);
 
-  // Arriving from "Notes returned to you": the note isn't on the page
+  // Arriving from "Returned notes": the note isn't on the page
   // until the record has loaded, so the browser can't jump to it alone.
   useEffect(() => {
     if (!record || !window.location.hash.startsWith("#note-")) return;

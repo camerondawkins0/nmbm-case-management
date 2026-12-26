@@ -143,7 +143,7 @@ export default function PartnerLinksPage() {
       )}
 
       <section className="mt-6">
-        <h2 className="ds-section-heading">Working</h2>
+        <h2 className="ds-section-heading">Active links</h2>
         {live.length === 0 ? (
           <p className="mt-2 text-sm text-ds-muted">No partner has a working link.</p>
         ) : (
@@ -245,7 +245,7 @@ function Handover({ issued, onDone }: { issued: IssuedPartnerLink; onDone: () =>
       {/* One column inside the alert, which otherwise lays its children
           out side by side and squeezes the link to a few characters. */}
       <div className="w-full">
-      <h2 className="ds-section-heading">Send this to {issued.link.partnerName}</h2>
+      <h2 className="ds-section-heading">Link for {issued.link.partnerName}</h2>
       <p className="mt-1 text-sm text-ds-secondary">
         Shown once: it can't be looked up again. If it's lost, replace it, and the old one stops working.
       </p>

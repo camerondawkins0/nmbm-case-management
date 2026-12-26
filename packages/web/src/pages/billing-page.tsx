@@ -417,7 +417,7 @@ function codeText(c: HcpcsCode) {
 function EcmCodes({ codes }: { codes: HcpcsCode[] }) {
   return (
     <section className="nmbm-card nmbm-card--dense">
-      <h2 className="ds-section-heading">DHCS codes: Enhanced Care Management</h2>
+      <h2 className="ds-section-heading">ECM codes</h2>
       <p className="mt-1 text-xs text-ds-muted">
         What a billed note is coded as, worked out from its kind, how it was delivered and whether clinical staff wrote
         it. From DHCS's HCPCS coding guidance; changed only when DHCS changes it.
@@ -455,7 +455,7 @@ function CommunitySupportsCodes({ codes }: { codes: HcpcsCode[] }) {
   const services = [...new Set(codes.map((c) => c.service))];
   return (
     <section className="nmbm-card nmbm-card--dense">
-      <h2 className="ds-section-heading">DHCS codes: Community Supports</h2>
+      <h2 className="ds-section-heading">Community Supports codes</h2>
       <p className="mt-1 text-xs text-ds-muted">
         Every Community Supports code in DHCS's HCPCS coding guidance. Housing Transition Navigation, Housing Deposits
         and Housing Tenancy and Sustaining are billed from the Housing section of a client's record; the rest are here
@@ -521,7 +521,7 @@ function ProfileForm({ profile, onSaved, onError }: { profile: BillingProfile | 
         }
       }}
     >
-      <h2 className="ds-section-heading">NMBM's billing details</h2>
+      <h2 className="ds-section-heading">Billing details</h2>
       <p className="mt-1 text-xs text-ds-muted">The billing provider at the top of every invoice line.</p>
       {!profile && <p className="mt-2 text-sm text-state-warn">Not set up yet: no invoice can be raised until it is.</p>}
       <div className="mt-3 grid gap-3 sm:grid-cols-6">
