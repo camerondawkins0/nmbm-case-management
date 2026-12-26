@@ -27,7 +27,7 @@ export function StaffInvites({
   return (
     <section className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="ds-section-heading">Waiting for their first sign-in</h2>
+        <h2 className="ds-section-heading">Pending Staff</h2>
         {!adding && (
           <button
             onClick={() => {
@@ -208,7 +208,7 @@ function InviteForm({
         </label>
       </div>
       <fieldset className="mt-3">
-        <legend className="nmbm-label">Roles they'll have</legend>
+        <legend className="nmbm-label">Roles</legend>
         {[true, false].map((builtin) => {
           const choices = roles.filter((r) => r.builtin === builtin);
           return (

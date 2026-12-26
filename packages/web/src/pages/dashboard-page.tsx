@@ -50,7 +50,7 @@ export default function DashboardPage({ me }: { me: Me }) {
   const cards: CardSpec[] = [
     {
       key: "missed-contact",
-      title: "Missed contact",
+      title: "Missed Contact",
       tone: "alert",
       empty: "No one has missed contact.",
       rows: [...data.noContactWarnings].sort(byNoContactUrgency).map((row) => (
@@ -59,7 +59,7 @@ export default function DashboardPage({ me }: { me: Me }) {
     },
     {
       key: "plan-missing",
-      title: "Care plan not written yet",
+      title: "Care Plans Due",
       empty: "Every care plan is written.",
       rows: [...data.carePlansMissing].sort(byCompletionDue).map((row) => (
         <ParticipantRowItem key={row.id} row={row} kind="plan-missing" />
@@ -92,7 +92,7 @@ export default function DashboardPage({ me }: { me: Me }) {
     ...(can(me, "notes.write")
       ? [{
           key: "notes-returned",
-          title: "Notes returned to you",
+          title: "Returned Notes",
           tone: "warn" as const,
           empty: "No notes sent back.",
           rows: returned.map((note) => <ReturnedNoteItem key={note.id} note={note} />),
@@ -101,7 +101,7 @@ export default function DashboardPage({ me }: { me: Me }) {
         // record and counts toward nothing until they do.
         {
           key: "notes-unfinished",
-          title: "Notes you haven't finished",
+          title: "Unfinished Notes",
           tone: "warn" as const,
           empty: "No unfinished notes.",
           rows: unfinished.map((note) => (
@@ -121,14 +121,14 @@ export default function DashboardPage({ me }: { me: Me }) {
       : []),
     {
       key: "plans-returned",
-      title: "Care plans returned for revision",
+      title: "Returned Care Plans",
       empty: "No care plans sent back.",
       rows: data.carePlansReturned.map((row) => <ParticipantRowItem key={row.id} row={row} kind="returned" />),
     },
     ...(can(me, "care_plans.approve")
       ? [{
           key: "awaiting-approval",
-          title: "Waiting for your approval",
+          title: "Care Plans Awaiting Approval",
           empty: "No care plans waiting for you.",
           rows: data.awaitingReview.map((plan) => (
             <li key={plan.id} className="ds-today-card__row ds-cols ds-cols--wide">
@@ -142,7 +142,7 @@ export default function DashboardPage({ me }: { me: Me }) {
       : []),
     {
       key: "review-due",
-      title: "Care plan review due",
+      title: "Care Plan Reviews Due",
       empty: "No reviews due.",
       rows: [...data.carePlanReviewsDue].sort(byReviewDue).map((row) => (
         <ParticipantRowItem key={row.id} row={row} kind="review-due" />
@@ -153,7 +153,7 @@ export default function DashboardPage({ me }: { me: Me }) {
     // participant record nobody reopens.
     {
       key: "referrals",
-      title: "Referrals waiting on an outcome",
+      title: "Referrals Awaiting Outcome",
       empty: "Every referral has an outcome.",
       rows: [...data.referralsAwaitingOutcome]
         .sort((a, b) => b.daysWaiting - a.daysWaiting)
@@ -216,7 +216,7 @@ export default function DashboardPage({ me }: { me: Me }) {
         )}
         {!!data.reEnrollmentRequests && (
           <Link to="/follow-ups" className="ds-stat ds-stat--warn">
-            <span className="ds-stat__label">Asked to come back</span>
+            <span className="ds-stat__label">Readmission requests</span>
             <span className="ds-stat__value">{data.reEnrollmentRequests}</span>
             <span className="ds-stat__note">
               former client{data.reEnrollmentRequests > 1 ? "s" : ""} waiting to be readmitted

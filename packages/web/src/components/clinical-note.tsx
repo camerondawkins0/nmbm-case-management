@@ -115,7 +115,7 @@ function Checkboxes({
 function MentalStatusFields({ value, onChange }: { value: ClinicalDraft["mentalStatus"]; onChange: (next: ClinicalDraft["mentalStatus"]) => void }) {
   return (
     <fieldset className="ds-inset">
-      <legend className="ds-section-heading">Mental status</legend>
+      <legend className="ds-section-heading">Mental Status</legend>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         {MENTAL_STATUS_AREAS.map((area) => (
           <Checkboxes
@@ -191,7 +191,7 @@ export function ClinicalNoteFields({
   return (
     <div className="mt-3 flex flex-col gap-4">
       <fieldset className="ds-inset">
-        <legend className="ds-section-heading">Client information</legend>
+        <legend className="ds-section-heading">Client Information</legend>
         <p className="mt-1 text-sm text-ds-secondary">
           {client.name}
           {client.dateOfBirth && (
@@ -230,7 +230,7 @@ export function ClinicalNoteFields({
       </fieldset>
 
       <fieldset className="ds-inset">
-        <legend className="ds-section-heading">Safety / risk assessment</legend>
+        <legend className="ds-section-heading">Safety / Risk Assessment</legend>
         {/* None says somebody asked; it can't sit beside anything else. */}
         <Checkboxes
           legend="Danger to"
@@ -244,7 +244,7 @@ export function ClinicalNoteFields({
       </fieldset>
 
       <fieldset className="ds-inset">
-        <legend className="ds-section-heading">Status / progress</legend>
+        <legend className="ds-section-heading">Status / Progress</legend>
         <div className="mt-1 grid gap-3 sm:grid-cols-2">
           <fieldset>
             <legend className="nmbm-label">Status</legend>

@@ -164,7 +164,7 @@ export default function NotePage({ me }: { me: Me }) {
             goals={note.goals.filter((g) => !g.voidedAt && !g.outcome)}
             client={{ name: client, dateOfBirth: note.participant.dateOfBirth }}
             lastDiagnosis=""
-            heading={returned ? "Revise and resubmit" : "Edit note"}
+            heading={returned ? "Revise and Resubmit" : "Edit Note"}
             onSaved={(message) => {
               setEditing(false);
               setNotice(message);
@@ -290,7 +290,7 @@ function EarlierVersions({ versions }: { versions: NoteRevision[] }) {
   if (versions.length === 0) return null;
   return (
     <details className="nmbm-card nmbm-card--dense mt-6 print:hidden">
-      <summary className="ds-section-heading cursor-pointer">Earlier versions ({versions.length})</summary>
+      <summary className="ds-section-heading cursor-pointer">Earlier Versions ({versions.length})</summary>
       <ol className="mt-3 flex flex-col gap-4">
         {versions.map((v) => (
           <li key={v.id} className="border-t border-ds-border pt-3">

@@ -331,7 +331,7 @@ function ProgramForm({
         <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputClass} />
       </label>
       <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">
-        <legend className="nmbm-label">What completing it takes</legend>
+        <legend className="nmbm-label">Completion requirements</legend>
         <label className="ds-field items-start">
           Classes needed to complete
           <input
