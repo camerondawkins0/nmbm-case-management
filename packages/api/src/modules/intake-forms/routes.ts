@@ -72,7 +72,10 @@ export default async function intakeFormRoutes(fastify: FastifyInstance, opts: {
     service.makeDefault(db, parseId(request.params, "Intake form"), request.currentUser!.id),
   );
 
-  fastify.get("/api/intake-versions/:id", { preHandler: authorize("intake.manage") }, async (request) =>
+  // `background`: an open builder asks for this on a timer, to notice
+  // another tab's saves, and that mustn't keep an unattended computer
+  // signed in. Its saves are what count as activity.
+  fastify.get("/api/intake-versions/:id", { preHandler: authorize("intake.manage"), config: { background: true } }, async (request) =>
     service.getVersion(db, parseId(request.params, "Intake form version")),
   );
 
