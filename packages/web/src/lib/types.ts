@@ -828,7 +828,28 @@ export type ReturnedNote = {
   lastName: string;
 };
 
+/** An appointment on Today, with whose it is. */
+export type ScheduledAppointment = {
+  id: string;
+  participantId: string;
+  firstName: string;
+  lastName: string;
+  workerId: string | null;
+  workerName: string | null;
+  day: string;
+  time: string | null;
+  kind: AppointmentKind;
+  withWhom: string;
+  location: string | null;
+};
+export type UpcomingAppointment = ScheduledAppointment & {
+  rides: { id: string; day: string; time: string | null; kind: RideKind }[];
+};
+
 export type Dashboard = {
+  // Null for someone who doesn't record appointments. `from` and `to` are
+  // the first and last day `upcoming` covers; `past` has no outcome yet.
+  schedule: { from: string; to: string; upcoming: UpcomingAppointment[]; past: ScheduledAppointment[] } | null;
   // Present only for the roles that act on them.
   followUps: { overdue: number; due: number } | null;
   reEnrollmentRequests: number | null;

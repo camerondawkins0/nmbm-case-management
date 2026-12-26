@@ -1,14 +1,16 @@
 import type { Db } from "@nmbm/db";
 import { appointments, documents, episodes, financialAssistance, housingDeposits, rides, users } from "@nmbm/db";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
+  addDays,
   APPOINTMENT_KIND_LABELS,
   APPOINTMENT_OUTCOME_LABELS,
   arrangementState,
   FINANCIAL_ASSISTANCE_KIND_LABELS,
   RIDE_KIND_LABELS,
   RIDE_OUTCOME_LABELS,
+  SCHEDULE_DAYS,
   todayInOrg,
   type appointmentCreateSchema,
   type appointmentOutcomeSchema,
@@ -294,6 +296,71 @@ export async function voidRide(db: Db, id: string, reason: string, actorId: stri
   const [updated] = await db.update(rides).set(voidFields(actorId, reason)).where(eq(rides.id, id)).returning();
   await writeAudit(db, { actorUserId: actorId, action: "ride.voided", entityType: "participant", entityId: row.participantId, detail: reason });
   return updated;
+}
+
+/* ------------------------------------------------------------------ *
+ * Appointments across a caseload, for Today: the week ahead, and what
+ * has been and gone with nobody saying how it went.
+ * ------------------------------------------------------------------ */
+
+/** `participantIds` is the caller's to have narrowed to who they can see. */
+export async function scheduleFor(db: Db, participantIds: string[]) {
+  const from = todayInOrg();
+  const to = addDays(from, SCHEDULE_DAYS - 1);
+  const rows =
+    participantIds.length === 0
+      ? []
+      : await db
+          .select({
+            id: appointments.id,
+            participantId: appointments.participantId,
+            day: appointments.appointmentDate,
+            time: appointments.startTime,
+            kind: appointments.kind,
+            withWhom: appointments.withWhom,
+            location: appointments.location,
+          })
+          .from(appointments)
+          .where(
+            and(
+              inArray(appointments.participantId, participantIds),
+              isNull(appointments.voidedAt),
+              isNull(appointments.outcome),
+              lte(appointments.appointmentDate, to),
+            ),
+          )
+          // One with no time comes first in its day, as it does on the record.
+          .orderBy(appointments.appointmentDate, sql`${appointments.startTime} ASC NULLS FIRST`, appointments.createdAt);
+  const upcoming = rows.filter((a) => a.day >= from);
+
+  // How the client is getting there. A ride with no appointment isn't one,
+  // so it stays on the record's Transportation tab.
+  const rideRows =
+    upcoming.length === 0
+      ? []
+      : await db
+          .select({ id: rides.id, appointmentId: rides.appointmentId, day: rides.rideDate, time: rides.pickupTime, kind: rides.kind })
+          .from(rides)
+          .where(
+            and(
+              inArray(rides.appointmentId, upcoming.map((a) => a.id)),
+              isNull(rides.voidedAt),
+              isNull(rides.outcome),
+              gte(rides.rideDate, from),
+            ),
+          )
+          .orderBy(rides.rideDate, sql`${rides.pickupTime} ASC NULLS FIRST`, rides.createdAt);
+
+  return {
+    // The days `upcoming` covers, both included: Today's heading says them.
+    from,
+    to,
+    upcoming: upcoming.map((a) => ({
+      ...a,
+      rides: rideRows.filter((r) => r.appointmentId === a.id).map(({ appointmentId: _, ...r }) => r),
+    })),
+    past: rows.filter((a) => a.day < from),
+  };
 }
 
 /* ------------------------------------------------------------------ *

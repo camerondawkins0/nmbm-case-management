@@ -111,6 +111,9 @@ export function arrangementState<O extends string>(day: string, outcome: O | nul
   return day > today ? "upcoming" : day === today ? "today" : "outcome_due";
 }
 
+// The days of upcoming appointments Today lists, counting today itself.
+export const SCHEDULE_DAYS = 7;
+
 const date = z.string().date();
 const clockTime = z.preprocess(
   (v) => (v === "" ? null : v),

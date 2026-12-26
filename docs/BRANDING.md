@@ -30,7 +30,7 @@ anything that carries the look comes from the system.
 | Need | Use |
 |---|---|
 | Page title, the page's buttons, the line under it | `<PageHeader title intro actions>` in `components/page-header.tsx` (`ds-display` only on pages outside the staff app) |
-| Section title | `ds-section-heading`, whatever level of heading it is; a part within a card takes `nmbm-label` |
+| Section title | `ds-section-heading`, whatever level of heading it is, naming what the section holds rather than a sentence about it; a part within a card takes `nmbm-label` |
 | Field label, small heading | `ds-field` (a `<label>` around its control), `nmbm-label` |
 | Text box, select, text area | `nmbm-control` (selects and text areas pick up their treatment from the element) |
 | The one main action on a view | `nmbm-btn nmbm-btn--primary` (gold). **One per view.** |
