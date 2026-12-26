@@ -56,21 +56,19 @@ export default async function dashboardRoutes(fastify: FastifyInstance, opts: { 
           ? (await followUpService.listReEnrollmentRequests(db, visible)).length
           : null;
 
-      // Appointments and rides, for the people who record them. Read off
-      // the list above, so it's the caller's own caseload (everyone, for a
+      // Appointments, for the people who record them. Read off the list
+      // above, so it's the caller's own caseload (everyone, for a
       // supervisor) and only clients with an open stay.
-      const records = { appointments: permissions.has("appointments.write"), rides: permissions.has("transportation.write") };
       const who = new Map(participants.map((p) => [p.id, p]));
       const withClient = <T extends { participantId: string }>(row: T) => {
         const { firstName, lastName, workerId, workerName } = who.get(row.participantId)!;
         return { ...row, firstName, lastName, workerId, workerName };
       };
-      const schedule =
-        records.appointments || records.rides
-          ? await assistanceService
-              .scheduleFor(db, [...who.keys()], records)
-              .then((s) => ({ upcoming: s.upcoming.map(withClient), outcomesDue: s.outcomesDue.map(withClient) }))
-          : null;
+      const schedule = permissions.has("appointments.write")
+        ? await assistanceService
+            .scheduleFor(db, [...who.keys()])
+            .then((s) => ({ ...s, upcoming: s.upcoming.map(withClient), past: s.past.map(withClient) }))
+        : null;
 
       return {
         schedule,

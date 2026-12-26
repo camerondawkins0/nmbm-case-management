@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
-import { SCHEDULE_DAYS_AHEAD } from "@nmbm/shared";
+import { SCHEDULE_DAYS } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
 import { staff, staffWith, admit, isoDaysAgo } from "./support/fixtures.js";
 
-// Today's appointments and rides: the next week, and past ones nobody has
-// said the outcome of.
+// Today's appointments: the week ahead, and past ones nobody has said the
+// outcome of.
 
 let app: FastifyInstance;
 let db: Db;
@@ -21,8 +21,8 @@ beforeAll(async () => {
 });
 afterAll(async () => app?.close());
 
-type Item = { id: string; participantId: string; entry: string; day: string; rides?: { id: string }[]; workerId: string; firstName: string };
-type Schedule = { upcoming: Item[]; outcomesDue: Item[] };
+type Item = { id: string; participantId: string; day: string; rides?: { id: string }[]; workerId: string; firstName: string };
+type Schedule = { from: string; to: string; upcoming: Item[]; past: Item[] };
 
 const inDays = (n: number) => isoDaysAgo(-n);
 const scheduleOf = async (as: Client): Promise<Schedule> => (await as.get("/api/dashboard")).body.schedule;
@@ -57,62 +57,64 @@ async function ride(as: Client, participantId: string, day: string, extra: objec
   return res.body.id;
 }
 
+const empty = { from: inDays(0), to: inDays(SCHEDULE_DAYS - 1), upcoming: [], past: [] };
+
 describe("what's on Today", () => {
-  it("lists today through a week ahead, soonest first, and past ones with no outcome, oldest first", async () => {
+  it("lists a week counting today, soonest first, with the days it covers, and past ones with no outcome, oldest first", async () => {
     const w = await worker();
     const p = await client(w.id);
-    const last = await book(w.as, p.participantId, inDays(SCHEDULE_DAYS_AHEAD));
-    await book(w.as, p.participantId, inDays(SCHEDULE_DAYS_AHEAD + 1));
-    await ride(w.as, p.participantId, inDays(SCHEDULE_DAYS_AHEAD + 1));
+    const last = await book(w.as, p.participantId, inDays(SCHEDULE_DAYS - 1));
+    await book(w.as, p.participantId, inDays(SCHEDULE_DAYS));
     const afternoon = await book(w.as, p.participantId, inDays(0), { startTime: "14:30" });
     const morning = await book(w.as, p.participantId, inDays(0), { startTime: "09:00" });
-    const lone = await ride(w.as, p.participantId, inDays(2));
+    const untimed = await book(w.as, p.participantId, inDays(0));
     const yesterday = await book(w.as, p.participantId, isoDaysAgo(1));
-    const old = await ride(w.as, p.participantId, isoDaysAgo(40));
+    const old = await book(w.as, p.participantId, isoDaysAgo(40));
 
-    const { upcoming, outcomesDue } = await scheduleOf(w.as);
-    expect(ids(upcoming)).toEqual([morning, afternoon, lone, last]);
-    expect(ids(outcomesDue)).toEqual([old, yesterday]);
-    expect(upcoming[0]).toMatchObject({ entry: "appointment", participantId: p.participantId, workerId: w.id, withWhom: "Sample Clinic", time: "09:00" });
-    expect(upcoming[0]!.firstName).toBeTruthy();
-    expect(outcomesDue[0]).toMatchObject({ entry: "ride", toAddress: "1 Example St" });
+    const { from, to, upcoming, past } = await scheduleOf(w.as);
+    expect([from, to]).toEqual([inDays(0), inDays(6)]);
+    expect(ids(upcoming)).toEqual([untimed, morning, afternoon, last]);
+    expect(ids(past)).toEqual([old, yesterday]);
+    expect(upcoming[1]).toMatchObject({ participantId: p.participantId, workerId: w.id, withWhom: "Sample Clinic", time: "09:00" });
+    expect(upcoming[1]!.firstName).toBeTruthy();
   });
 
   it("drops one once its outcome is recorded or it's voided, and brings back one taken back", async () => {
     const w = await worker();
     const p = await client(w.id);
     const past = await book(w.as, p.participantId, isoDaysAgo(2));
-    const pastRide = await ride(w.as, p.participantId, isoDaysAgo(2));
     const ahead = await book(w.as, p.participantId, inDays(2));
-    const aheadRide = await ride(w.as, p.participantId, inDays(3));
     const mistake = await book(w.as, p.participantId, isoDaysAgo(2));
-    const mistakenRide = await ride(w.as, p.participantId, inDays(1));
 
     await w.as.post(`/api/appointments/${past}/outcome`, { outcome: "kept" });
-    await w.as.post(`/api/rides/${pastRide}/outcome`, { outcome: "completed" });
     await w.as.post(`/api/appointments/${ahead}/outcome`, { outcome: "canceled" });
-    await w.as.post(`/api/rides/${aheadRide}/outcome`, { outcome: "canceled" });
     await w.as.post(`/api/appointments/${mistake}/void`, { reason: "Entered twice" });
-    await w.as.post(`/api/rides/${mistakenRide}/void`, { reason: "Entered twice" });
-    expect(await scheduleOf(w.as)).toEqual({ upcoming: [], outcomesDue: [] });
+    expect(await scheduleOf(w.as)).toEqual(empty);
 
     await w.as.post(`/api/appointments/${past}/outcome`, { outcome: null });
-    expect(ids((await scheduleOf(w.as)).outcomesDue)).toEqual([past]);
+    expect(ids((await scheduleOf(w.as)).past)).toEqual([past]);
   });
 
-  it("puts a ride on its appointment's line, but on its own when the appointment is off or on another day", async () => {
+  it("says the rides still to come on their appointment's line, and lists no ride by itself", async () => {
     const w = await worker();
     const p = await client(w.id);
     const appointmentId = await book(w.as, p.participantId, inDays(3), { startTime: "10:00" });
+    const other = await book(w.as, p.participantId, inDays(4));
     const there = await ride(w.as, p.participantId, inDays(3), { appointmentId });
     const dayBefore = await ride(w.as, p.participantId, inDays(2), { appointmentId });
+    await ride(w.as, p.participantId, isoDaysAgo(1), { appointmentId });
+    const off = await ride(w.as, p.participantId, inDays(3), { appointmentId });
+    await w.as.post(`/api/rides/${off}/outcome`, { outcome: "canceled" });
+    const mistake = await ride(w.as, p.participantId, inDays(3), { appointmentId });
+    await w.as.post(`/api/rides/${mistake}/void`, { reason: "Entered twice" });
+    await ride(w.as, p.participantId, inDays(1));
+    await ride(w.as, p.participantId, isoDaysAgo(1));
 
-    const before = (await scheduleOf(w.as)).upcoming;
-    expect(ids(before)).toEqual([dayBefore, appointmentId]);
-    expect(ids(before[1]!.rides!)).toEqual([there]);
-
-    await w.as.post(`/api/appointments/${appointmentId}/outcome`, { outcome: "canceled" });
-    expect(ids((await scheduleOf(w.as)).upcoming)).toEqual([dayBefore, there]);
+    const { upcoming, past } = await scheduleOf(w.as);
+    expect(ids(upcoming)).toEqual([appointmentId, other]);
+    expect(ids(upcoming[0]!.rides!)).toEqual([dayBefore, there]);
+    expect(upcoming[1]!.rides).toEqual([]);
+    expect(past).toEqual([]);
   });
 });
 
@@ -123,15 +125,15 @@ describe("whose they are", () => {
     const outsider = await worker();
     const p = await client(w.id);
     const ahead = await book(w.as, p.participantId, inDays(1));
-    const past = await book(w.as, p.participantId, isoDaysAgo(1));
+    const gone = await book(w.as, p.participantId, isoDaysAgo(1));
 
-    expect(await scheduleOf(outsider.as)).toEqual({ upcoming: [], outcomesDue: [] });
-    expect(await scheduleOf(second.as)).toEqual({ upcoming: [], outcomesDue: [] });
+    expect(await scheduleOf(outsider.as)).toEqual(empty);
+    expect(await scheduleOf(second.as)).toEqual(empty);
     expect((await director.put(`/api/participants/${p.participantId}/secondary-assignment`, { workerId: second.id })).status).toBe(200);
     for (const as of [w.as, second.as, director]) {
-      const { upcoming, outcomesDue } = await scheduleOf(as);
+      const { upcoming, past } = await scheduleOf(as);
       expect(ids(upcoming)).toContain(ahead);
-      expect(ids(outcomesDue)).toContain(past);
+      expect(ids(past)).toContain(gone);
     }
   });
 
@@ -139,33 +141,20 @@ describe("whose they are", () => {
     const w = await worker();
     const p = await client(w.id);
     const ahead = await book(w.as, p.participantId, inDays(1));
-    const past = await book(w.as, p.participantId, isoDaysAgo(1));
+    const gone = await book(w.as, p.participantId, isoDaysAgo(1));
     expect((await director.post(`/api/episodes/${p.episodeId}/close`, { closureReason: "completed" })).status).toBe(200);
-    expect(await scheduleOf(w.as)).toEqual({ upcoming: [], outcomesDue: [] });
+    expect(await scheduleOf(w.as)).toEqual(empty);
     const all = await scheduleOf(director);
     expect(ids(all.upcoming)).not.toContain(ahead);
-    expect(ids(all.outcomesDue)).not.toContain(past);
+    expect(ids(all.past)).not.toContain(gone);
   });
 
-  it("is only for people who record them, and asks each only for the outcomes they can record", async () => {
-    const w = await worker();
-    const p = await client(w.id);
-    const appointmentAhead = await book(w.as, p.participantId, inDays(1));
-    const appointmentPast = await book(w.as, p.participantId, isoDaysAgo(1));
-    const ridePast = await ride(w.as, p.participantId, isoDaysAgo(1));
-
+  it("is only for people who record appointments", async () => {
     const qa = await signIn(app, (await staff(db, "quality_assurance_coordinator")).email);
     expect(await scheduleOf(qa)).toBeNull();
-
     const drives = await signIn(app, (await staffWith(db, ["participants.read.all", "transportation.write"])).email);
-    const forDriver = await scheduleOf(drives);
-    expect(ids(forDriver.upcoming)).toContain(appointmentAhead);
-    expect(ids(forDriver.outcomesDue)).toContain(ridePast);
-    expect(ids(forDriver.outcomesDue)).not.toContain(appointmentPast);
-
+    expect(await scheduleOf(drives)).toBeNull();
     const books = await signIn(app, (await staffWith(db, ["participants.read.all", "appointments.write"])).email);
-    const forBooker = await scheduleOf(books);
-    expect(ids(forBooker.outcomesDue)).toContain(appointmentPast);
-    expect(ids(forBooker.outcomesDue)).not.toContain(ridePast);
+    expect(await scheduleOf(books)).not.toBeNull();
   });
 });

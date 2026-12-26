@@ -2,8 +2,8 @@ import { PageLoading } from "../components/page-loading.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api.js";
 import { Link } from "react-router-dom";
-import { addDays, APPOINTMENT_KIND_LABELS, formatClockTime, RIDE_KIND_LABELS, SCHEDULE_DAYS_AHEAD, todayInOrg } from "@nmbm/shared";
-import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote, ScheduleItem, UnfinishedNote } from "../lib/types.js";
+import { addDays, APPOINTMENT_KIND_LABELS, formatClockTime, RIDE_KIND_LABELS, todayInOrg } from "@nmbm/shared";
+import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote, ScheduledAppointment, UnfinishedNote, UpcomingAppointment } from "../lib/types.js";
 import { can } from "../lib/use-me.js";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, ParticipantLink, Pill } from "../components/flags.js";
 import { DateText, Timestamp } from "../components/dates.js";
@@ -65,21 +65,28 @@ export default function DashboardPage({ me }: { me: Me }) {
         <ParticipantRowItem key={row.id} row={row} kind="plan-missing" />
       )),
     },
-    // Side by side: what's coming, and what came and went unrecorded.
+    // Side by side: the week ahead, and what came and went unrecorded.
     ...(data.schedule
       ? [{
-          key: "schedule",
-          title: `Appointments and rides, next ${SCHEDULE_DAYS_AHEAD} days`,
-          empty: "Nothing scheduled in the next week.",
+          key: "upcoming-appointments",
+          title: (
+            <>
+              Upcoming Appointments{" "}
+              <span className="whitespace-nowrap font-normal text-ds-secondary">
+                <DateText value={data.schedule.from} /> to <DateText value={data.schedule.to} />
+              </span>
+            </>
+          ),
+          empty: "No upcoming appointments.",
           ahead: true,
-          rows: data.schedule.upcoming.map((item) => <ScheduleRow key={item.id} item={item} me={me} />),
+          rows: data.schedule.upcoming.map((item) => <AppointmentItem key={item.id} item={item} rides={item.rides} me={me} />),
         },
         {
-          key: "outcomes-due",
-          title: "Past appointments and rides, no outcome",
+          key: "past-appointments",
+          title: "Past Appointments",
           tone: "warn" as const,
-          empty: "Every past appointment and ride has an outcome.",
-          rows: data.schedule.outcomesDue.map((item) => <ScheduleRow key={item.id} item={item} me={me} />),
+          empty: "No past appointments waiting on an outcome.",
+          rows: data.schedule.past.map((item) => <AppointmentItem key={item.id} item={item} me={me} />),
         }]
       : []),
     ...(can(me, "notes.write")
@@ -237,7 +244,7 @@ export default function DashboardPage({ me }: { me: Me }) {
 
 type CardSpec = {
   key: string;
-  title: string;
+  title: ReactNode;
   tone?: "alert" | "warn";
   empty: string;
   // What's coming rather than what's owed: never "the most urgent".
@@ -351,38 +358,28 @@ function ReferralItem({ referral }: { referral: ReferralAwaitingOutcome }) {
   );
 }
 
-// An appointment or a ride: who, what and where, and when. Opens the tab
-// its outcome is recorded on.
-function ScheduleRow({ item, me }: { item: ScheduleItem; me: Me }) {
+// An appointment: who, with whom and where, and when. Opens the tab its
+// outcome is recorded on.
+function AppointmentItem({ item, rides = [], me }: { item: ScheduledAppointment; rides?: UpcomingAppointment["rides"]; me: Me }) {
   const today = todayInOrg();
-  const time = item.time && formatClockTime(item.time);
+  const past = item.day < today;
   return (
     <li className="ds-today-card__row ds-cols ds-cols--wide">
       <span className="min-w-0">
-        <Link
-          to={`/participants/${item.participantId}?tab=${item.entry === "ride" ? "transportation" : "appointments"}`}
-          className="ds-person hover:underline"
-        >
+        <Link to={`/participants/${item.participantId}?tab=appointments`} className="ds-person hover:underline">
           {item.firstName} {item.lastName}
         </Link>
-        {item.entry === "ride" ? (
-          <span className="block text-xs text-ds-muted">
-            Ride to {item.toAddress} · {RIDE_KIND_LABELS[item.kind]}
+        <span className="block text-xs text-ds-muted">
+          {item.withWhom} · {APPOINTMENT_KIND_LABELS[item.kind]}
+        </span>
+        {/* Where it was no longer helps anyone get there. */}
+        {item.location && !past && <span className="block text-xs text-ds-muted">{item.location}</span>}
+        {rides.map((ride) => (
+          <span key={ride.id} className="block text-xs text-ds-secondary">
+            Ride{ride.day !== item.day && <> <DateText value={ride.day} /></>}
+            {ride.time && ` at ${formatClockTime(ride.time)}`} · {RIDE_KIND_LABELS[ride.kind]}
           </span>
-        ) : (
-          <>
-            <span className="block text-xs text-ds-muted">
-              {item.withWhom} · {APPOINTMENT_KIND_LABELS[item.kind]}
-            </span>
-            {/* Where it was no longer helps anyone get there. */}
-            {item.location && item.day >= today && <span className="block text-xs text-ds-muted">{item.location}</span>}
-            {item.rides.map((ride) => (
-              <span key={ride.id} className="block text-xs text-ds-secondary">
-                {ride.time ? `Ride at ${formatClockTime(ride.time)}` : "Ride arranged"} · {RIDE_KIND_LABELS[ride.kind]}
-              </span>
-            ))}
-          </>
-        )}
+        ))}
         {/* Whose client, when it isn't the reader's own. */}
         {item.workerName && item.workerId !== me.id && (
           <span className="block text-xs text-ds-muted">Case manager: {item.workerName}</span>
@@ -396,7 +393,12 @@ function ScheduleRow({ item, me }: { item: ScheduleItem; me: Me }) {
         ) : (
           <DateText value={item.day} />
         )}
-        {time && <span className="mt-0.5 block">{time}</span>}
+        {item.time && <span className="mt-0.5 block">{formatClockTime(item.time)}</span>}
+        {past && (
+          <span className="mt-1 block">
+            <Pill tone="warn">Outcome not recorded</Pill>
+          </span>
+        )}
       </span>
     </li>
   );
