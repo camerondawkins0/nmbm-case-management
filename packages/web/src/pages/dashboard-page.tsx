@@ -2,11 +2,12 @@ import { PageLoading } from "../components/page-loading.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api.js";
 import { Link } from "react-router-dom";
-import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote } from "../lib/types.js";
+import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote, UnfinishedNote } from "../lib/types.js";
 import { can } from "../lib/use-me.js";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, ParticipantLink, Pill } from "../components/flags.js";
 import { Timestamp } from "../components/dates.js";
 import { PageHeader } from "../components/page-header.js";
+import { UnfinishedNoteText, unfinishedHref } from "../components/unfinished-notes.js";
 
 // A card shows this many rows until asked for the rest, so every card in
 // a row of the grid stays about the same size however large the caseload
@@ -19,6 +20,7 @@ const ROWS_SHOWN = 5;
 export default function DashboardPage({ me }: { me: Me }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [returned, setReturned] = useState<ReturnedNote[]>([]);
+  const [unfinished, setUnfinished] = useState<UnfinishedNote[]>([]);
   const workRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -30,6 +32,7 @@ export default function DashboardPage({ me }: { me: Me }) {
   useEffect(() => {
     if (!can(me, "notes.write")) return;
     api<ReturnedNote[]>("/api/notes/returned").then(setReturned).catch(() => setReturned([]));
+    api<UnfinishedNote[]>("/api/note-drafts").then(setUnfinished).catch(() => setUnfinished([]));
   }, [me]);
 
   if (!data) return <PageLoading />;
@@ -68,6 +71,27 @@ export default function DashboardPage({ me }: { me: Me }) {
           tone: "warn" as const,
           empty: "No notes sent back.",
           rows: returned.map((note) => <ReturnedNoteItem key={note.id} note={note} />),
+        },
+        // A contact somebody started writing up and didn't save is on no
+        // record and counts toward nothing until they do.
+        {
+          key: "notes-unfinished",
+          title: "Notes you haven't finished",
+          tone: "warn" as const,
+          empty: "No unfinished notes.",
+          rows: unfinished.map((note) => (
+            <li key={note.id} className="ds-today-card__row">
+              <div className="ds-cols ds-cols--wide">
+                <Link to={unfinishedHref(note)} className="ds-person hover:underline">
+                  {note.firstName} {note.lastName}
+                </Link>
+                <span className="text-xs text-ds-muted">
+                  last typed <Timestamp at={note.savedAt} />
+                </span>
+              </div>
+              <UnfinishedNoteText note={note} />
+            </li>
+          )),
         }]
       : []),
     {

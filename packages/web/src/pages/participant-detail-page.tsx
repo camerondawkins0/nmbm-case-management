@@ -40,6 +40,7 @@ import { TabList, TabPanel } from "../components/tabs.js";
 import { useShowMore } from "../components/show-more.js";
 import { ClinicalNoteSummary, staffKind } from "../components/clinical-note.js";
 import { newNoteHref } from "../components/note-form.js";
+import { UnfinishedNotes } from "../components/unfinished-notes.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { ClientTagsSection, TagChips } from "../components/client-tags.js";
 import { BillingSection } from "../components/billing/billing-section.js";
@@ -309,6 +310,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                   </Link>
                 )}
               </div>
+              {canAddNote && <UnfinishedNotes participantId={record.id} />}
               <ul className="ds-list mt-2">
                 {/* Each note is a row that opens it on its own page. Read in
                     place, a SOAP note ran to a screen or more, and the

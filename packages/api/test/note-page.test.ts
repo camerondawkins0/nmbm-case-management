@@ -46,7 +46,7 @@ describe("a note on its own page", () => {
       lastName: string;
       notes: { id: string }[];
     };
-    const { participant, goals, earlierVersions, ...note } = res.body as Record<string, unknown> & {
+    const { participant, goals, earlierVersions, draft, ...note } = res.body as Record<string, unknown> & {
       participant: Record<string, unknown>;
       goals: unknown[];
     };
@@ -62,6 +62,7 @@ describe("a note on its own page", () => {
     });
     expect(goals).toEqual([]);
     expect(earlierVersions).toEqual([]);
+    expect(draft).toBeNull();
   });
 
   it("answers a note on another worker's caseload exactly as a note that doesn't exist", async () => {

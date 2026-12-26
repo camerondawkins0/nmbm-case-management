@@ -50,6 +50,11 @@ accounts, and those are only as good as the settings: they are marked
   asks for new notifications every 15 seconds. That route is marked
   `background` (`plugins/auth.ts`): it neither extends the session nor
   writes it, so an unattended computer is still signed out on time.
+- **Writing a note does count.** A note is saved as it's typed, and each
+  save is activity, so nobody is signed out partway through one. A note
+  page left open with nobody typing is still signed out on time. What was
+  typed is kept as a draft on the server, never in the browser, and only
+  its author can open it.
 - **Fresh session id at sign-in**, so an id planted in a browser
   beforehand never becomes a signed-in one.
 - **Cookie.** `HttpOnly`, `SameSite=Lax`, and `Secure` in production.

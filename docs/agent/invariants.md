@@ -249,6 +249,27 @@ and they behave the same way on purpose:
 - The outcome (reached or not) is something a rule can follow, so one
   template can log a missed attempt without its session questions.
 
+## A note being written is a draft, not a note
+
+- A note, and changes to a submitted one, are saved as they're typed
+  (`note_drafts`, migration 0052; Cameron, 2026-12-26), so a closed tab,
+  a crash or the idle sign-out doesn't lose them.
+- **A draft is its author's alone.** Every read is by author; no
+  supervisor, administrator, report, export or notification reads the
+  table. It's on no record and counts toward nothing: not the no-contact
+  run, not review, not billing. Don't add a reader without asking NMBM:
+  staff write in it knowing nobody else can see it.
+- **Saving the note ends the draft in the same transaction**
+  (`claimForNote`, `endEditDraft`). A draft that already became a note is
+  refused, so a note sent twice is filed once.
+- Never filed under another sign-in: a page left open by one person and
+  submitted after another signs in is refused (`not_your_draft`).
+- Two tabs on one draft follow the builders' rule: a save names the
+  revision it was made from.
+- A discarded draft is kept with `discarded_at` and offered nowhere.
+- A save follows typing, so it moves the idle clock. The reads an open
+  page makes on a timer are `background` and don't.
+
 ## One care plan per stay, on the client's own stay (M9)
 
 The record, the caseload list and both M9 clocks read "the" plan of an
@@ -1025,7 +1046,8 @@ words staying theirs applies unchanged.
   programs with attendance, assessments with answers as option labels
   against the version's wording, follow-up calls, the documents list.
   `omitted` says what isn't there (document files, the audit log, and
-  clinical forms' answers when the exporter isn't clinical staff).
+  clinical forms' answers when the exporter isn't clinical staff). Notes
+  still being written aren't on the record, so they aren't in it.
 - Nothing is stored: the export exists in the response and whatever the
   person prints or saves. It's a POST so a browser never prefetches or
   replays it.
