@@ -1102,6 +1102,14 @@ pays anything.
 - **Where one stands is derived from its day.** Only the outcome is
   stored, with who said so. An appointment or ride whose day has passed
   with none reads "Outcome not recorded", never "Scheduled".
+- **Today lists what's coming and what's owed an answer.** The next
+  seven days, and every past appointment or ride with no outcome however
+  old, for clients on the reader's caseload (everyone's for a supervisor)
+  whose stay is open. A ride is said on its appointment's line only while
+  that appointment is still on and on the same day; otherwise it stands
+  alone, because somebody has to call it off or move it. Only people who
+  record appointments or rides get the lists, and each is asked only for
+  the outcomes they can record.
 - **Something can be canceled ahead of its day, but not kept, missed or
   completed before it.**
 - **Financial assistance is money already given**, so never a future

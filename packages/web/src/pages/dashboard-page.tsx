@@ -2,10 +2,11 @@ import { PageLoading } from "../components/page-loading.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api.js";
 import { Link } from "react-router-dom";
-import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote, UnfinishedNote } from "../lib/types.js";
+import { addDays, APPOINTMENT_KIND_LABELS, formatClockTime, RIDE_KIND_LABELS, SCHEDULE_DAYS_AHEAD, todayInOrg } from "@nmbm/shared";
+import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote, ScheduleItem, UnfinishedNote } from "../lib/types.js";
 import { can } from "../lib/use-me.js";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, ParticipantLink, Pill } from "../components/flags.js";
-import { Timestamp } from "../components/dates.js";
+import { DateText, Timestamp } from "../components/dates.js";
 import { PageHeader } from "../components/page-header.js";
 import { UnfinishedNoteText, unfinishedHref } from "../components/unfinished-notes.js";
 
@@ -64,6 +65,23 @@ export default function DashboardPage({ me }: { me: Me }) {
         <ParticipantRowItem key={row.id} row={row} kind="plan-missing" />
       )),
     },
+    // Side by side: what's coming, and what came and went unrecorded.
+    ...(data.schedule
+      ? [{
+          key: "schedule",
+          title: `Appointments and rides, next ${SCHEDULE_DAYS_AHEAD} days`,
+          empty: "Nothing scheduled in the next week.",
+          ahead: true,
+          rows: data.schedule.upcoming.map((item) => <ScheduleRow key={item.id} item={item} me={me} />),
+        },
+        {
+          key: "outcomes-due",
+          title: "Past appointments and rides, no outcome",
+          tone: "warn" as const,
+          empty: "Every past appointment and ride has an outcome.",
+          rows: data.schedule.outcomesDue.map((item) => <ScheduleRow key={item.id} item={item} me={me} />),
+        }]
+      : []),
     ...(can(me, "notes.write")
       ? [{
           key: "notes-returned",
@@ -136,8 +154,10 @@ export default function DashboardPage({ me }: { me: Me }) {
     },
   ];
 
+  // Next week's appointments don't need anything today; today's do.
   const nothingDue =
-    cards.every((card) => card.rows.length === 0) &&
+    cards.every((card) => card.ahead || card.rows.length === 0) &&
+    !data.schedule?.upcoming.some((item) => item.day === todayInOrg()) &&
     !(data.followUps && data.followUps.overdue + data.followUps.due > 0) &&
     !data.reEnrollmentRequests;
 
@@ -146,7 +166,7 @@ export default function DashboardPage({ me }: { me: Me }) {
   // and the next Tab lands inside it.
   function jumpToWork() {
     const target =
-      workRef.current?.querySelector<HTMLElement>(".ds-today-card:not(.is-empty)") ??
+      workRef.current?.querySelector<HTMLElement>(".ds-today-card:not(.is-empty):not([data-ahead])") ??
       workRef.current?.querySelector<HTMLElement>(".ds-today-card");
     if (!target) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -220,6 +240,8 @@ type CardSpec = {
   title: string;
   tone?: "alert" | "warn";
   empty: string;
+  // What's coming rather than what's owed: never "the most urgent".
+  ahead?: boolean;
   rows: ReactNode[];
 };
 
@@ -241,6 +263,7 @@ function TodayCard({ card }: { card: CardSpec }) {
       id={`today-${card.key}-card`}
       aria-labelledby={headingId}
       tabIndex={-1}
+      data-ahead={card.ahead || undefined}
       className={`ds-today-card${count === 0 ? " is-empty" : ""}`}
     >
       <header className="ds-today-card__head">
@@ -324,6 +347,57 @@ function ReferralItem({ referral }: { referral: ReferralAwaitingOutcome }) {
       <Pill tone={referral.overdue ? "warn" : "muted"}>
         {referral.daysWaiting === 0 ? "Sent today" : `${referral.daysWaiting} days waiting`}
       </Pill>
+    </li>
+  );
+}
+
+// An appointment or a ride: who, what and where, and when. Opens the tab
+// its outcome is recorded on.
+function ScheduleRow({ item, me }: { item: ScheduleItem; me: Me }) {
+  const today = todayInOrg();
+  const time = item.time && formatClockTime(item.time);
+  return (
+    <li className="ds-today-card__row ds-cols ds-cols--wide">
+      <span className="min-w-0">
+        <Link
+          to={`/participants/${item.participantId}?tab=${item.entry === "ride" ? "transportation" : "appointments"}`}
+          className="ds-person hover:underline"
+        >
+          {item.firstName} {item.lastName}
+        </Link>
+        {item.entry === "ride" ? (
+          <span className="block text-xs text-ds-muted">
+            Ride to {item.toAddress} · {RIDE_KIND_LABELS[item.kind]}
+          </span>
+        ) : (
+          <>
+            <span className="block text-xs text-ds-muted">
+              {item.withWhom} · {APPOINTMENT_KIND_LABELS[item.kind]}
+            </span>
+            {/* Where it was no longer helps anyone get there. */}
+            {item.location && item.day >= today && <span className="block text-xs text-ds-muted">{item.location}</span>}
+            {item.rides.map((ride) => (
+              <span key={ride.id} className="block text-xs text-ds-secondary">
+                {ride.time ? `Ride at ${formatClockTime(ride.time)}` : "Ride arranged"} · {RIDE_KIND_LABELS[ride.kind]}
+              </span>
+            ))}
+          </>
+        )}
+        {/* Whose client, when it isn't the reader's own. */}
+        {item.workerName && item.workerId !== me.id && (
+          <span className="block text-xs text-ds-muted">Case manager: {item.workerName}</span>
+        )}
+      </span>
+      <span className="text-xs text-ds-secondary">
+        {item.day === today ? (
+          <Pill tone="ok">Today</Pill>
+        ) : item.day === addDays(today, 1) ? (
+          <Pill tone="muted">Tomorrow</Pill>
+        ) : (
+          <DateText value={item.day} />
+        )}
+        {time && <span className="mt-0.5 block">{time}</span>}
+      </span>
     </li>
   );
 }

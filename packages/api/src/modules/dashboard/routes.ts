@@ -6,6 +6,7 @@ import * as participantService from "../participants/service.js";
 import * as carePlanRepository from "../care-plans/repository.js";
 import * as referralService from "../referrals/service.js";
 import { caseloadParticipantIds } from "../../lib/caseload.js";
+import * as assistanceService from "../client-assistance/service.js";
 import * as followUpService from "../follow-ups/service.js";
 
 // The discovery doc's own framing of care plans (M9): an overdue plan
@@ -55,7 +56,24 @@ export default async function dashboardRoutes(fastify: FastifyInstance, opts: { 
           ? (await followUpService.listReEnrollmentRequests(db, visible)).length
           : null;
 
+      // Appointments and rides, for the people who record them. Read off
+      // the list above, so it's the caller's own caseload (everyone, for a
+      // supervisor) and only clients with an open stay.
+      const records = { appointments: permissions.has("appointments.write"), rides: permissions.has("transportation.write") };
+      const who = new Map(participants.map((p) => [p.id, p]));
+      const withClient = <T extends { participantId: string }>(row: T) => {
+        const { firstName, lastName, workerId, workerName } = who.get(row.participantId)!;
+        return { ...row, firstName, lastName, workerId, workerName };
+      };
+      const schedule =
+        records.appointments || records.rides
+          ? await assistanceService
+              .scheduleFor(db, [...who.keys()], records)
+              .then((s) => ({ upcoming: s.upcoming.map(withClient), outcomesDue: s.outcomesDue.map(withClient) }))
+          : null;
+
       return {
+        schedule,
         followUps,
         reEnrollmentRequests,
         caseloadSize: participants.length,

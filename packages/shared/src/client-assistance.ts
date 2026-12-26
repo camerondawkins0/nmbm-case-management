@@ -111,6 +111,9 @@ export function arrangementState<O extends string>(day: string, outcome: O | nul
   return day > today ? "upcoming" : day === today ? "today" : "outcome_due";
 }
 
+// How far ahead Today looks: through the same weekday next week.
+export const SCHEDULE_DAYS_AHEAD = 7;
+
 const date = z.string().date();
 const clockTime = z.preprocess(
   (v) => (v === "" ? null : v),

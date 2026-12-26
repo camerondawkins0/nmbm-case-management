@@ -1,14 +1,16 @@
 import type { Db } from "@nmbm/db";
 import { appointments, documents, episodes, financialAssistance, housingDeposits, rides, users } from "@nmbm/db";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
+  addDays,
   APPOINTMENT_KIND_LABELS,
   APPOINTMENT_OUTCOME_LABELS,
   arrangementState,
   FINANCIAL_ASSISTANCE_KIND_LABELS,
   RIDE_KIND_LABELS,
   RIDE_OUTCOME_LABELS,
+  SCHEDULE_DAYS_AHEAD,
   todayInOrg,
   type appointmentCreateSchema,
   type appointmentOutcomeSchema,
@@ -295,6 +297,80 @@ export async function voidRide(db: Db, id: string, reason: string, actorId: stri
   await writeAudit(db, { actorUserId: actorId, action: "ride.voided", entityType: "participant", entityId: row.participantId, detail: reason });
   return updated;
 }
+
+/* ------------------------------------------------------------------ *
+ * The same two logs across a caseload, for Today: what's coming, and
+ * what has been and gone with nobody saying how it went.
+ * ------------------------------------------------------------------ */
+
+/** `participantIds` is the caller's to have narrowed to who they can see. */
+export async function scheduleFor(db: Db, participantIds: string[], records: { appointments: boolean; rides: boolean }) {
+  if (participantIds.length === 0) return { upcoming: [], outcomesDue: [] };
+  const today = todayInOrg();
+  const until = addDays(today, SCHEDULE_DAYS_AHEAD);
+  const [appointmentRows, rideRows] = await Promise.all([
+    db
+      .select({
+        id: appointments.id,
+        participantId: appointments.participantId,
+        day: appointments.appointmentDate,
+        time: appointments.startTime,
+        kind: appointments.kind,
+        withWhom: appointments.withWhom,
+        location: appointments.location,
+      })
+      .from(appointments)
+      .where(
+        and(
+          inArray(appointments.participantId, participantIds),
+          isNull(appointments.voidedAt),
+          isNull(appointments.outcome),
+          lte(appointments.appointmentDate, until),
+        ),
+      ),
+    db
+      .select({
+        id: rides.id,
+        participantId: rides.participantId,
+        day: rides.rideDate,
+        time: rides.pickupTime,
+        kind: rides.kind,
+        toAddress: rides.toAddress,
+        appointmentId: rides.appointmentId,
+      })
+      .from(rides)
+      .where(and(inArray(rides.participantId, participantIds), isNull(rides.voidedAt), isNull(rides.outcome), lte(rides.rideDate, until))),
+  ]);
+
+  const appointmentsAhead = new Map(appointmentRows.filter((a) => a.day >= today).map((a) => [a.id, a]));
+  // The ride to an appointment is part of the same trip, so it's said on
+  // the appointment's line. One whose appointment is off, or on another
+  // day, stands alone: somebody still has to call it off or move it.
+  const partOfTrip = (r: (typeof rideRows)[number]) =>
+    r.appointmentId !== null && appointmentsAhead.get(r.appointmentId)?.day === r.day;
+  const asAppointment = (a: (typeof appointmentRows)[number]) => ({
+    ...a,
+    entry: "appointment" as const,
+    rides: rideRows.filter((r) => r.appointmentId === a.id && partOfTrip(r)).map((r) => ({ id: r.id, time: r.time, kind: r.kind })),
+  });
+  const asRide = ({ appointmentId: _, ...r }: (typeof rideRows)[number]) => ({ ...r, entry: "ride" as const });
+
+  return {
+    upcoming: [
+      ...[...appointmentsAhead.values()].map(asAppointment),
+      ...rideRows.filter((r) => r.day >= today && !partOfTrip(r)).map(asRide),
+    ].sort(bySoonest),
+    // Each kind only to somebody who can record its outcome.
+    outcomesDue: [
+      ...(records.appointments ? appointmentRows.filter((a) => a.day < today).map(asAppointment) : []),
+      ...(records.rides ? rideRows.filter((r) => r.day < today).map(asRide) : []),
+    ].sort(bySoonest),
+  };
+}
+
+// One with no time comes first in its day, as it does on the record.
+const bySoonest = (a: { day: string; time: string | null }, b: { day: string; time: string | null }) =>
+  a.day.localeCompare(b.day) || (a.time ?? "").localeCompare(b.time ?? "");
 
 /* ------------------------------------------------------------------ *
  * Financial assistance: a log of money already given, with its receipt.
