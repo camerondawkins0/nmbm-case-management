@@ -111,9 +111,12 @@ export default async function assessmentRoutes(fastify: FastifyInstance, opts: {
     },
   );
 
+  // `background`: an open builder asks for this on a timer, to notice
+  // another tab's saves, and that mustn't keep an unattended computer
+  // signed in. Its saves are what count as activity.
   fastify.get<{ Params: { id: string } }>(
     "/api/assessment-versions/:id",
-    { preHandler: authorizeAny([...FORM_READERS]) },
+    { preHandler: authorizeAny([...FORM_READERS]), config: { background: true } },
     async (request) => service.getVersion(db, request.params.id),
   );
 
