@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "@nmbm/db";
 import { partnerReferralSubmitSchema } from "@nmbm/shared";
+import { clientAddress } from "../../lib/client-address.js";
 import { fixedWindowLimiter } from "../../lib/rate-limit.js";
 import * as service from "./service.js";
 
@@ -25,7 +26,7 @@ export default async function partnerReferralRoutes(fastify: FastifyInstance, op
   const perAddress = fixedWindowLimiter({ max: PARTNER_REQUESTS_PER_ADDRESS, windowMs: WINDOW_MS });
 
   async function throttle(request: FastifyRequest, reply: FastifyReply) {
-    const allowed = perAddress.hit(request.ip);
+    const allowed = perAddress.hit(clientAddress(request));
     if (allowed !== true) {
       request.log.warn({ route: "partner-referrals" }, "per-address limit reached");
       return reply
