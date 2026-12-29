@@ -33,6 +33,8 @@ import type {
   QuestionOption,
   QuestionType,
   ShowIf,
+  NoteDraftContent,
+  NoteDraftStatus,
   Payer,
   CarePlanStatus,
   ContactResult,
@@ -184,6 +186,32 @@ export type NoteDetail = ParticipantNote & {
   };
   goals: CarePlanGoal[];
   earlierVersions: NoteRevision[];
+  // The reader's own unfinished changes to it, when they're its author.
+  draft: NoteDraft | null;
+};
+
+// A note, or changes to one, saved while being written (note-form.tsx).
+export type NoteDraft = DraftSaveFields & {
+  id: string;
+  participantId: string;
+  noteId: string | null;
+  status: NoteDraftStatus;
+  submittedNoteId: string | null;
+  content: NoteDraftContent;
+};
+
+export type UnfinishedNote = {
+  id: string;
+  // The submitted note it changes; null for a new one.
+  noteId: string | null;
+  participantId: string;
+  firstName: string;
+  lastName: string;
+  savedAt: string;
+  serviceDate: string;
+  contactResult: ContactResult;
+  templateName: string | null;
+  excerpt: string;
 };
 
 // A goal under the care plan. Closed with an outcome, or voided with a
@@ -800,7 +828,28 @@ export type ReturnedNote = {
   lastName: string;
 };
 
+/** An appointment on Today, with whose it is. */
+export type ScheduledAppointment = {
+  id: string;
+  participantId: string;
+  firstName: string;
+  lastName: string;
+  workerId: string | null;
+  workerName: string | null;
+  day: string;
+  time: string | null;
+  kind: AppointmentKind;
+  withWhom: string;
+  location: string | null;
+};
+export type UpcomingAppointment = ScheduledAppointment & {
+  rides: { id: string; day: string; time: string | null; kind: RideKind }[];
+};
+
 export type Dashboard = {
+  // Null for someone who doesn't record appointments. `from` and `to` are
+  // the first and last day `upcoming` covers; `past` has no outcome yet.
+  schedule: { from: string; to: string; upcoming: UpcomingAppointment[]; past: ScheduledAppointment[] } | null;
   // Present only for the roles that act on them.
   followUps: { overdue: number; due: number } | null;
   reEnrollmentRequests: number | null;

@@ -4,7 +4,7 @@ Everything this system is built on that NMBM or the developer didn't
 write: the libraries in the code, the fonts, and the outside services it
 runs on. The development agreement asks for this inventory, and for any
 third-party component to be disclosed. Checked against
-`package-lock.json` on 2026-12-17; regenerate the counts after any
+`package-lock.json` on 2026-12-26; regenerate the counts after any
 dependency change (commands at the end).
 
 ## Licenses in short
@@ -16,9 +16,9 @@ none costs anything. The fonts are under the SIL Open Font License, which
 allows using and bundling them freely. No paid software license is
 needed to run the app.
 
-Of the 500 packages in the lockfile, 220 are listed as production
-dependencies: 183 MIT, 15 ISC, 12 Apache-2.0, 5 BSD, 4 BlueOak-1.0.0 and 1
-Unlicense, plus the app's own four packages. The other 280 are build and
+Of the 374 packages in the lockfile, 147 are listed as production
+dependencies: 118 MIT, 10 Apache-2.0, 7 ISC, 6 BlueOak-1.0.0, 5 BSD and 1
+Unlicense, plus the app's own four packages. The other 227 are build and
 test tools that never reach production. Twelve of the MIT ones are an
 optional part of PDF.js for servers (`@napi-rs/canvas`), which the app
 doesn't use and the production image doesn't install.
@@ -29,17 +29,17 @@ Runtime (shipped with the app):
 
 | Library | Version | License | What it does |
 |---|---|---|---|
-| fastify | 4.29.1 | MIT | The web server |
-| @fastify/cookie | 9.4.0 | MIT | Reads and sets the session cookie |
-| @fastify/session | 10.9.0 | MIT | Sessions |
-| @fastify/static | 7.0.4 | MIT | Serves the web app's files |
-| google-auth-library | 9.15.1 | Apache-2.0 | Checks Google's sign-in answer |
-| @google-cloud/storage | 7.22.0 | Apache-2.0 | Signed links for document uploads; reading documents |
-| drizzle-orm | 0.33.0 | Apache-2.0 | Database queries |
-| postgres | 3.4.9 | Unlicense | The Postgres driver |
-| zod | 3.25.76 | MIT | Checks every request's input |
+| fastify, fastify-plugin | 5.12.10, 6.0.1 | MIT | The web server |
+| @fastify/cookie | 11.1.6 | MIT | Reads and sets the session cookie |
+| @fastify/session | 11.2.2 | MIT | Sessions |
+| @fastify/static | 11.0.0 | MIT | Serves the web app's files |
+| google-auth-library | 11.4.1 | Apache-2.0 | Checks Google's sign-in answer |
+| @google-cloud/storage | 9.1.0 | Apache-2.0 | Signed links for document uploads; reading documents |
+| drizzle-orm | 0.45.4 | Apache-2.0 | Database queries |
+| postgres | 3.4.11 | Unlicense | The Postgres driver |
+| zod | 4.6.7 | MIT | Checks every request's input |
 | react, react-dom | 18.3.1 | MIT | The web app |
-| react-router-dom | 6.30.6 | MIT | Pages and links in the web app |
+| react-router-dom | 7.18.8 | MIT | Pages and links in the web app |
 | pdfjs-dist | 6.5.438 | Apache-2.0 | Shows PDFs inside the app |
 
 Build and test only:
@@ -47,11 +47,11 @@ Build and test only:
 | Tool | Version | License |
 |---|---|---|
 | typescript | 5.9.3 | Apache-2.0 |
-| vite, @vitejs/plugin-react | 5.4.21, 4.7.0 | MIT |
-| tailwindcss, postcss, autoprefixer | 3.4.19, 8.5.26, 10.5.4 | MIT |
-| vitest | 2.1.9 | MIT |
-| drizzle-kit | 0.24.2 | MIT |
-| tsx | 4.23.13 | MIT |
+| vite, @vitejs/plugin-react | 8.4.6, 6.4.0 | MIT |
+| tailwindcss, postcss, autoprefixer | 3.4.19, 8.5.35, 10.7.1 | MIT |
+| vitest | 5.1.2 | MIT |
+| drizzle-kit | 0.31.11 | MIT |
+| tsx | 4.23.16 | MIT |
 | @types/node, @types/react, @types/react-dom | | MIT |
 
 PDF.js comes with files under their own licenses, and the ones the app
@@ -60,7 +60,7 @@ PDFium), the OpenJPEG decoder (BSD) and Adobe's character maps (BSD). It
 also comes with Liberation Sans, which is GPL; the build leaves that out
 (`packages/web/vite.config.ts`).
 
-Known security advisories against some of these are listed in
+Known security advisories against any of these are listed in
 `docs/KNOWN_ISSUES.md`.
 
 ## Fonts
@@ -76,8 +76,10 @@ itself (no request to Google Fonts or anyone else):
 
 ## Container image
 
-The app runs in a container built from `node:20-bookworm-slim` (Node.js,
+The app runs in a container built from `node:24-bookworm-slim` (Node.js,
 MIT; Debian 12, a mix of open-source licenses). Rebuilt on every deploy.
+Node 24 gets security fixes until April 2028; move to a newer one before
+then.
 
 ## Outside services
 

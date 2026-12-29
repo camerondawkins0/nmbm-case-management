@@ -62,9 +62,12 @@ export default async function configRoutes(fastify: FastifyInstance, opts: { db:
   // A built template's version, for showing a note written on it: the
   // questions its answers belong to. Template wording only, nothing about
   // anyone, so whoever can read notes can read it.
+  // `background`: an open builder asks for this on a timer, to notice
+  // another tab's saves, and that mustn't keep an unattended computer
+  // signed in. Its saves are what count as activity.
   fastify.get<{ Params: { id: string } }>(
     "/api/note-template-versions/:id",
-    { preHandler: authorizeAny([...CAN_READ_PARTICIPANTS, "admin.settings.manage"]) },
+    { preHandler: authorizeAny([...CAN_READ_PARTICIPANTS, "admin.settings.manage"]), config: { background: true } },
     async (request) => {
       if (!isUuid(request.params.id)) throw notFound("Template version not found");
       return builder.getVersion(db, request.params.id);

@@ -4,7 +4,7 @@
 # are exactly the ones the new code was built against.
 
 # ---- build: everything, dev dependencies included -------------------------
-FROM node:20-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 
 # Manifests first, so the npm install layer is reused until a dependency
@@ -14,7 +14,7 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/db/package.json packages/db/
 COPY packages/api/package.json packages/api/
 COPY packages/web/package.json packages/web/
-# `npm ls` afterward because npm 10 can report "Exit handler never
+# `npm ls` afterward because npm can report "Exit handler never
 # called!" after a failed download and still exit 0 — the build would
 # then fail two steps later with a baffling "tsc: not found".
 RUN npm ci --no-audit --no-fund && npm ls --all >/dev/null
@@ -23,7 +23,7 @@ COPY packages ./packages
 RUN npm run build
 
 # ---- runtime: production dependencies and compiled output only ------------
-FROM node:20-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 

@@ -40,6 +40,7 @@ import { TabList, TabPanel } from "../components/tabs.js";
 import { useShowMore } from "../components/show-more.js";
 import { ClinicalNoteSummary, staffKind } from "../components/clinical-note.js";
 import { newNoteHref } from "../components/note-form.js";
+import { UnfinishedNotes } from "../components/unfinished-notes.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { ClientTagsSection, TagChips } from "../components/client-tags.js";
 import { BillingSection } from "../components/billing/billing-section.js";
@@ -109,7 +110,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
 
   useEffect(load, [load]);
 
-  // Arriving from "Notes returned to you": the note isn't on the page
+  // Arriving from "Returned notes": the note isn't on the page
   // until the record has loaded, so the browser can't jump to it alone.
   useEffect(() => {
     if (!record || !window.location.hash.startsWith("#note-")) return;
@@ -302,13 +303,14 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
           <div className="ds-col">
             <section className="flex flex-col">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="ds-section-heading">Contact history</h2>
+                <h2 className="ds-section-heading">Contact History</h2>
                 {canAddNote && (
                   <Link to={newNoteHref(record.id, {})} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
                     Add a note
                   </Link>
                 )}
               </div>
+              {canAddNote && <UnfinishedNotes participantId={record.id} />}
               <ul className="ds-list mt-2">
                 {/* Each note is a row that opens it on its own page. Read in
                     place, a SOAP note ran to a screen or more, and the
@@ -547,13 +549,13 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 reassign control says the same for those who can. */}
             {!(can(me, "participants.assign") && isOpen) && (
               <section className="nmbm-card nmbm-card--dense">
-                <h2 className="ds-section-heading">Case manager</h2>
+                <h2 className="ds-section-heading">Case Manager</h2>
                 <p className="mt-2 text-sm">
                   {isOpen ? (record.workerName ?? "Nobody assigned") : "None: the case is closed."}
                 </p>
                 {isOpen && (
                   <>
-                    <h2 className="ds-section-heading mt-4">Secondary case manager</h2>
+                    <h2 className="ds-section-heading mt-4">Secondary Case Manager</h2>
                     <p className="mt-2 text-sm">{record.secondaryWorkerName ?? "None"}</p>
                   </>
                 )}
@@ -665,7 +667,7 @@ function CloseEpisodeForm({ onClose }: { onClose: (reason: EpisodeClosureReason)
   return (
     <div className="nmbm-card nmbm-card--dense mt-6">
       <h2 className="ds-section-heading">
-        Close this episode
+        Close This Episode
       </h2>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <select
@@ -732,7 +734,7 @@ function AssignmentControl({
   return (
     <div className="nmbm-card nmbm-card--dense mt-6">
       <h2 className="ds-section-heading">
-        Assigned worker
+        Assigned Worker
       </h2>
       <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
         <span className="text-ds-secondary">{currentWorker ?? "Nobody assigned"}</span>
@@ -807,7 +809,7 @@ function SecondaryAssignmentControl({
 
   return (
     <div className="nmbm-card nmbm-card--dense mt-6">
-      <h2 className="ds-section-heading">Secondary case manager</h2>
+      <h2 className="ds-section-heading">Secondary Case Manager</h2>
       <p className="mt-1 text-xs text-ds-muted">Optional. Sees and works the case alongside the case manager.</p>
       <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
         <span className="text-ds-secondary">{current?.name ?? "None"}</span>
@@ -1069,7 +1071,7 @@ function FollowUpSection({
   const [open, setOpen] = useState<number | null>(null);
   return (
     <section className="nmbm-card nmbm-card--dense mt-6">
-      <h2 className="ds-section-heading">Follow-up calls</h2>
+      <h2 className="ds-section-heading">Follow-up Calls</h2>
       <p className="mt-1 text-xs text-ds-muted">Counted from the case closing on <DateText value={schedule.endDate} />.</p>
       <ol className="mt-3 flex flex-col gap-2">
         {schedule.milestones.map((m) => (

@@ -230,11 +230,11 @@ export default function CohortPage({ me }: { me: Me }) {
       {manage && open && (
         <section className="nmbm-card nmbm-card--dense mt-8 grid gap-6 sm:grid-cols-2">
           <div>
-            <h2 className="ds-section-heading">Add a class date</h2>
+            <h2 className="ds-section-heading">Add a Class Date</h2>
             <AddClassDate cohortId={data.cohort.id} act={act} />
           </div>
           <div>
-            <h2 className="ds-section-heading">Add someone to the roster</h2>
+            <h2 className="ds-section-heading">Add to Roster</h2>
             <EnrollPanel
               cohortId={data.cohort.id}
               rosterIds={new Set(data.roster.map((p) => p.participantId))}
@@ -247,7 +247,7 @@ export default function CohortPage({ me }: { me: Me }) {
       {can(me, "attendance.record") && (
         <section className="nmbm-card nmbm-card--dense mt-8">
           <h2 className="ds-section-heading">
-            Take attendance
+            Take Attendance
           </h2>
 
           {!takingFor && (

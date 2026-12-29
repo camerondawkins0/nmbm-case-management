@@ -60,7 +60,7 @@ export function ConsentsSection({
     <section className="nmbm-card nmbm-card--dense mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="ds-section-heading">
-          Consent forms
+          Consent Forms
         </h2>
         {/* A form is recorded against an enrollment, so a closed record
             can't take a new one — but revoking stays available below:

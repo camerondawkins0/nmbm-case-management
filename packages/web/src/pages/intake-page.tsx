@@ -424,7 +424,7 @@ export default function IntakePage({ me }: { me: Me }) {
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="ds-section-heading">Intake form</h2>
+                <h2 className="ds-section-heading">Intake Form</h2>
                 <p className="text-xs text-ds-muted">
                   {intakeForm?.description ??
                     "Sections and questions appear as earlier answers are given. Consents agreed to go on the record."}

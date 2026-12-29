@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from "react";
-import type { AnswerValue, Answers, ContactResult } from "@nmbm/shared";
-import { noteAnswerProblems, noteTemplateDefaults, todayInOrg } from "@nmbm/shared";
+import { useEffect, useState } from "react";
+import type { AnswerValue, Answers, ContactResult, NoteDraftContent } from "@nmbm/shared";
+import { isAnswered, noteAnswerProblems, noteTemplateDefaults, todayInOrg } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { DateText } from "./dates.js";
-import type { CarePlanGoal, NoteDetail } from "../lib/types.js";
+import type { CarePlanGoal, NoteDetail, NoteDraft } from "../lib/types.js";
+import { useDraftAutosave } from "../lib/draft-autosave.js";
+import { AutosaveStatus, NOTE_WORDS } from "./autosave-status.js";
 import { groupServices, useConfigLists, useNoteTemplates, type NoteTemplate } from "../lib/config.js";
 import {
   ClinicalNoteFields,
@@ -42,8 +44,16 @@ export function startFromSearch(params: URLSearchParams): NoteFormStart {
   return start;
 }
 
+// Back to an unfinished new note.
+export const draftHref = (participantId: string, draftId: string) => `/participants/${participantId}/notes/new?draft=${draftId}`;
+
 // Writing a note, and its author changing one already submitted (`note`):
 // one form, so everything that can be written can be changed.
+//
+// What's typed is saved as it's typed (lib/draft-autosave.ts), as a draft
+// only its author sees, so a closed tab or the idle sign-out doesn't lose
+// it. Saving the note is still the button's: a draft is on nobody's
+// record, and counts toward nothing.
 export function NoteForm({
   participantId,
   episodeId,
@@ -55,7 +65,11 @@ export function NoteForm({
   note = null,
   initial = {},
   heading = null,
-  cancel = null,
+  draftId,
+  draft,
+  onDraftSaved,
+  onReload,
+  onClose,
 }: {
   participantId: string;
   episodeId: string;
@@ -70,13 +84,29 @@ export function NoteForm({
   initial?: NoteFormStart;
   // None on the new-note page, whose own heading says it already.
   heading?: string | null;
-  cancel?: ReactNode;
+  // A new note's draft, named by the page before anything is saved. A
+  // changed note's goes by the note.
+  draftId?: string;
+  // What was autosaved before, to carry on from.
+  draft: NoteDraft | null;
+  // The first autosave: the page can now be reloaded without losing it.
+  onDraftSaved?: () => void;
+  // Read the draft again: another tab has gone past this one.
+  onReload: () => void;
+  // Leaving without saving the note, with whatever there is to say about it.
+  onClose: (message?: string) => void;
 }) {
-  const [contactResult, setContactResult] = useState<ContactResult>(note?.contactResult ?? "contacted");
-  const [body, setBody] = useState(note?.body ?? "");
-  const [serviceDate, setServiceDate] = useState(note?.serviceDate ?? initial.serviceDate ?? todayInOrg());
-  const [serviceId, setServiceId] = useState(note?.serviceId ?? initial.serviceId ?? "");
-  const [goalId, setGoalId] = useState(note?.goalId ?? initial.goalId ?? "");
+  const kept = draft?.content ?? null;
+  const [contactResult, setContactResult] = useState<ContactResult>(kept?.contactResult ?? note?.contactResult ?? "contacted");
+  const [body, setBody] = useState(kept?.body ?? note?.body ?? "");
+  const [serviceDate, setServiceDate] = useState(kept?.serviceDate ?? note?.serviceDate ?? initial.serviceDate ?? todayInOrg());
+  const [serviceId, setServiceId] = useState(kept?.serviceId ?? note?.serviceId ?? initial.serviceId ?? "");
+  const [goalId, setGoalId] = useState(() => {
+    // A goal closed since the draft was saved isn't offered any more, and
+    // the server would refuse a note that still named it.
+    if (kept) return kept.goalId === (note?.goalId ?? "") || goals.some((g) => g.id === kept.goalId) ? kept.goalId : "";
+    return note?.goalId ?? initial.goalId ?? "";
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // NMBM's note services and templates (Settings). Services don't show until
@@ -91,7 +121,7 @@ export function NoteForm({
   const keptService = note?.serviceId && note.serviceId === serviceId && !serviceGroup ? note : null;
   const offered = useNoteTemplates(participantId);
   const templates = offered ?? [];
-  const [templateId, setTemplateId] = useState(note?.templateId ?? initial.templateId ?? "");
+  const [templateId, setTemplateId] = useState(kept?.templateId ?? note?.templateId ?? initial.templateId ?? "");
   // A template chosen over text already typed waits for a yes: a visit
   // note is hard to write twice.
   const [pending, setPending] = useState<NoteTemplate | null>(null);
@@ -122,7 +152,7 @@ export function NoteForm({
   const chosen = onOriginal ? original : (templates.find((t) => t.id === templateId) ?? null);
   const form = chosen?.form ?? null;
   const [clinical, setClinical] = useState<ClinicalDraft>(() =>
-    note?.clinicalContent ? draftFromContent(note.clinicalContent) : emptyClinicalDraft(lastDiagnosis),
+    kept ? { ...emptyClinicalDraft(), ...kept.clinical } : note?.clinicalContent ? draftFromContent(note.clinicalContent) : emptyClinicalDraft(lastDiagnosis),
   );
   const textTemplates = templates.filter((t) => !t.form && t.id !== original?.id);
   const formTemplates = templates.filter((t) => t.form && t.id !== original?.id);
@@ -130,7 +160,7 @@ export function NoteForm({
   // templates (each question has its own id), and only the chosen
   // template's are sent.
   const builtItems = chosen?.built ? (chosen.items ?? []) : null;
-  const [answers, setAnswers] = useState<Answers>(note?.templateAnswers ?? {});
+  const [answers, setAnswers] = useState<Answers>(kept?.answers ?? note?.templateAnswers ?? {});
   const builtAnswers = builtItems
     ? Object.fromEntries(Object.entries(answers).filter(([id]) => builtItems.some((i) => i.stableId === id)))
     : {};
@@ -139,6 +169,88 @@ export function NoteForm({
   // current stay's.
   const sameStay = !note || note.episodeId === note.participant.episodeId;
   const keptGoal = note?.goalId ? { id: note.goalId, title: note.goalTitle } : null;
+
+  const draftUrl = note ? `/api/notes/${note.id}/draft` : `/api/note-drafts/${draftId}`;
+  const content: NoteDraftContent = { templateId, contactResult, serviceDate, serviceId, goalId, body, clinical, answers };
+  const payload = note ? { content } : { participantId, content };
+  const payloadJson = JSON.stringify(payload);
+  const [onServer, setOnServer] = useState(draft !== null);
+  const autosave = useDraftAutosave({
+    saveUrl: draftUrl,
+    // A new note is nowhere to be read until its first save.
+    versionUrl: note || onServer ? draftUrl : null,
+    payload,
+    problem: null,
+    reload: onReload,
+  });
+  // Opening the page, or picking a template, isn't writing: a draft starts
+  // at the first thing typed or answered, or looking at a template and
+  // leaving would list an empty note as unfinished. Changing a submitted
+  // note, any change is one worth keeping.
+  const defaults: Answers = Object.assign({}, ...templates.map((t) => noteTemplateDefaults(t.items ?? [])));
+  const written =
+    note !== null ||
+    (body.trim() !== "" && !templates.some((t) => t.body === body)) ||
+    Object.entries(answers).some(([id, v]) => isAnswered(v) && JSON.stringify(v) !== JSON.stringify(defaults[id])) ||
+    JSON.stringify(clinical) !== JSON.stringify(emptyClinicalDraft(lastDiagnosis));
+  const { reset } = autosave;
+  useEffect(() => {
+    // From here on, changes to this are saved.
+    reset({ status: "draft", revision: draft?.revision ?? 0, savedAt: draft?.savedAt ?? null, savedByName: null }, payload);
+    // Once, as the form opens: the page gives a reloaded draft a new form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!onServer && !written) reset({ status: "draft", revision: 0, savedAt: null, savedByName: null }, payload);
+    // `payload` is new on every render; its JSON is what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payloadJson, onServer, written, reset]);
+  const firstSaved = !onServer && autosave.state.kind === "saved" && autosave.state.savedAt !== null;
+  useEffect(() => {
+    if (!firstSaved) return;
+    setOnServer(true);
+    onDraftSaved?.();
+  }, [firstSaved, onDraftSaved]);
+
+  const [discarding, setDiscarding] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  async function finishLater() {
+    setLeaving(true);
+    try {
+      await autosave.flush();
+      onClose();
+    } catch {
+      // Not saved, and the line beside the button says why. Staying put is
+      // the only way not to lose it.
+      setLeaving(false);
+    }
+  }
+
+  async function discardDraft() {
+    setLeaving(true);
+    setError(null);
+    const held = await autosave.pause();
+    try {
+      if (held.revision > 0) {
+        // A changed note's draft is found by the note; throwing it away
+        // goes by its own id.
+        const id = note ? (await api<NoteDraft>(draftUrl)).id : draftId;
+        await api(`/api/note-drafts/${id}/discard`, { method: "POST" });
+      }
+      onClose(note ? "Your unsaved changes were discarded." : "Draft discarded.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not discard the draft");
+      held.resume();
+      setLeaving(false);
+      setDiscarding(false);
+    }
+  }
+
+  // The template a draft was started from can be retired, or kept to other
+  // roles, before it's finished. Only once some templates have loaded: a
+  // failed load isn't a retired template.
+  const templateGone = kept !== null && templates.length > 0 && templateId !== "" && !chosen;
 
   function answer(id: string, value: AnswerValue | null) {
     setAnswers((a) => {
@@ -211,14 +323,17 @@ export function NoteForm({
     }
     setSaving(true);
     setError(null);
-    const content = form ? { clinical: clinicalPayload(form, clinical) } : builtItems ? { answers: builtAnswers } : { body };
+    // Nothing autosaves past this point, or a save landing after the note
+    // would leave a draft of it behind.
+    const held = await autosave.pause();
+    const said = form ? { clinical: clinicalPayload(form, clinical) } : builtItems ? { answers: builtAnswers } : { body };
     if (note) {
       try {
         const saved = await api<{ status: NoteDetail["status"]; changed: boolean; billingVoided: boolean }>(`/api/notes/${note.id}`, {
           method: "PATCH",
           body: JSON.stringify({
             contactResult,
-            ...content,
+            ...said,
             // Named only when it changes: left out, a built note stays on
             // the version it was written on.
             ...(onOriginal ? {} : { templateId }),
@@ -229,8 +344,9 @@ export function NoteForm({
         });
         onSaved(savedMessage(note, saved), note.id);
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : "Could not save the note");
+        setError(saveError(err));
         setSaving(false);
+        held.resume();
       }
       return;
     }
@@ -243,7 +359,8 @@ export function NoteForm({
             participantId,
             episodeId,
             contactResult,
-            ...content,
+            ...said,
+            draftId,
             templateId,
             serviceDate,
             serviceId: serviceId || null,
@@ -271,7 +388,8 @@ export function NoteForm({
     } catch (err) {
       // Kept on screen with what was typed: a visit note is hard to
       // write twice.
-      setError(err instanceof ApiError ? err.message : "Could not save the note");
+      setError(saveError(err));
+      held.resume();
     } finally {
       setSaving(false);
     }
@@ -298,8 +416,9 @@ export function NoteForm({
         {(templates.length > 0 || original) && (
           <label className="ds-field">
             Template
-            <select required={!original} value={templateId} onChange={(e) => chooseTemplate(e.target.value)} className="nmbm-control">
-              {original ? <option value={original.id}>{original.name}</option> : <option value="">Choose a template…</option>}
+            <select required={!original || !chosen} value={chosen ? templateId : ""} onChange={(e) => chooseTemplate(e.target.value)} className="nmbm-control">
+              {(!original || !chosen) && <option value="">Choose a template…</option>}
+              {original && <option value={original.id}>{original.name}</option>}
               {textTemplates.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -319,6 +438,12 @@ export function NoteForm({
         )}
       </div>
       {chosen?.description && <p className="mt-1 text-sm text-ds-muted">{chosen.description}</p>}
+      {templateGone && (
+        <p className="nmbm-alert nmbm-alert--warn mt-3 text-sm" role="note">
+          The template you started this from isn't offered to you for this client any more. Choose another to finish it: text you typed is kept,
+          but answers to the old template's own questions don't carry over.
+        </p>
+      )}
       {pending && (
         <div className="nmbm-alert nmbm-alert--warn mt-3 flex-wrap items-center" role="alert">
           <p className="flex-1">Replace what you've written with the “{pending.name}” template?</p>
@@ -458,12 +583,50 @@ export function NoteForm({
       {error && <p className="mt-1 text-sm text-state-alert">{error}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="submit" disabled={saving || (chosen?.built && !chosen.items)} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">
-          {saving ? "Saving…" : !note ? "Save" : note.status === "needs_revision" ? "Resubmit for review" : "Save changes"}
+          {saving ? "Saving…" : !note ? "Save note" : note.status === "needs_revision" ? "Resubmit for review" : "Save changes"}
         </button>
-        {cancel}
+        {onServer ? (
+          <>
+            <button type="button" disabled={saving || leaving} onClick={() => void finishLater()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
+              Finish later
+            </button>
+            <button type="button" disabled={saving || leaving} onClick={() => setDiscarding(true)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
+              Discard draft
+            </button>
+          </>
+        ) : (
+          <button type="button" disabled={saving || leaving} onClick={() => void finishLater()} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
+            Cancel
+          </button>
+        )}
+      </div>
+      {discarding && (
+        <div className="nmbm-alert nmbm-alert--warn mt-3 flex-wrap items-center" role="alert">
+          <p className="flex-1">
+            {note ? "Discard these changes? The note stays as it was." : "Discard this draft? You won't be able to get it back."}
+          </p>
+          <span className="flex gap-2">
+            <button type="button" disabled={leaving} onClick={() => void discardDraft()} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
+              Discard
+            </button>
+            <button type="button" disabled={leaving} onClick={() => setDiscarding(false)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
+              Keep writing
+            </button>
+          </span>
+        </div>
+      )}
+      <div className="mt-2">
+        <AutosaveStatus autosave={autosave} words={NOTE_WORDS} />
       </div>
     </form>
   );
+}
+
+function saveError(err: unknown) {
+  if (!(err instanceof ApiError)) return "Could not save the note";
+  // The usual advice, to copy it all first, isn't needed here.
+  if (err.status === 401) return "Your session has ended. Sign in again in a new tab, then come back here and save the note.";
+  return err.message;
 }
 
 // What saving a change did, for the note's page to say.

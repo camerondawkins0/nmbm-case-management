@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
 import { assessmentFormVersions, auditLog, intakeFormVersions, noteTemplateVersions } from "@nmbm/db";
 import { and, eq, sql } from "drizzle-orm";
+import { DEFAULT_SESSION_IDLE_MINUTES } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
 import { retireIntakeForms, staff, staffWith, unique } from "./support/fixtures.js";
 
@@ -17,6 +18,7 @@ import { retireIntakeForms, staff, staffWith, unique } from "./support/fixtures.
 let app: FastifyInstance;
 let db: Db;
 let builder: Client;
+let builderEmail: string;
 let builderName: string;
 let colleague: Client;
 let colleagueName: string;
@@ -26,6 +28,7 @@ beforeAll(async () => {
   ({ app, db } = await startApp());
   const can = ["assessments.manage", "intake.manage", "admin.settings.manage"] as const;
   const a = await staffWith(db, [...can]);
+  builderEmail = a.email;
   builderName = a.displayName;
   builder = await signIn(app, a.email);
   const b = await staffWith(db, [...can]);
@@ -39,6 +42,8 @@ afterAll(async () => {
   if (db) await retireIntakeForms(db);
   await app?.close();
 });
+
+afterEach(() => vi.useRealTimers());
 
 type Kind = {
   name: string;
@@ -124,6 +129,22 @@ const draftAudits = (k: Kind, ownerId: string) =>
     .where(and(eq(auditLog.action, k.auditAction), eq(auditLog.entityType, k.auditEntity), eq(auditLog.entityId, ownerId)));
 
 describe.each(KINDS)("autosaving $name", (k) => {
+  // An open builder looks for other tabs' saves every half minute. That
+  // once kept a computer nobody was at signed in for the whole 10 hours.
+  it("signs out a builder left open, however often it looks for other saves, but not one being typed in", async () => {
+    const { draftId } = await k.create();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const later = (minutes: number) => vi.setSystemTime(new Date(Date.now() + minutes * 60_000));
+    const left = await signIn(app, builderEmail);
+    const typing = await signIn(app, builderEmail);
+    later(DEFAULT_SESSION_IDLE_MINUTES - 10);
+    expect((await left.get(k.versionUrl(draftId))).status).toBe(200);
+    expect((await save(typing, k, draftId, "Still here", 0)).status).toBe(200);
+    later(20);
+    expect((await left.get(k.versionUrl(draftId))).status).toBe(401);
+    expect((await save(typing, k, draftId, "And still", 1)).status).toBe(200);
+  });
+
   it("starts a draft at revision 0 and moves it on by one a save, saying who saved it and when", async () => {
     const { draftId } = await k.create();
     const fresh = await builder.get(k.versionUrl(draftId));

@@ -74,7 +74,7 @@ export function ReferralsSection({
     <section className="nmbm-card nmbm-card--dense mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="ds-section-heading">
-          Referrals out
+          Referrals Out
         </h2>
         {writable && !adding && (
           <button

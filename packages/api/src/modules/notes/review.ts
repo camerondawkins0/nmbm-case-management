@@ -9,6 +9,7 @@ import { assertNoteService, assertNoteTemplate, serviceNameSql } from "../config
 import { followNoteEdit } from "../billing/service.js";
 import { assertServiceDate, goalNeeded, noteContent, notifyReviewers, templateContent } from "./service.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
+import { endEditDraft } from "./drafts.js";
 import { keepVisible } from "../../lib/caseload.js";
 import { conflict, badRequest, forbidden, notFound } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
@@ -216,6 +217,10 @@ export async function editNote(db: Db, id: string, authorId: string, held: Set<P
       input.serviceId === undefined || input.serviceId === note.serviceId ? note.serviceId : await assertNoteService(tx, input.serviceId);
     const goalId = input.goalId === undefined ? note.goalId : await assertNoteGoal(tx, input.goalId, note.episodeId, note.goalId);
     const content = await editedContent(tx, note, input, contactResult, goalId, held);
+
+    // Past every refusal, so what was autosaved of these changes is done
+    // with, whether or not they came to anything.
+    await endEditDraft(tx, id, authorId);
 
     const next = { contactResult, serviceDate, serviceId, goalId, ...content };
     // A built or clinical note's text is written from its answers or

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "@nmbm/db";
 import { partnerReferralSubmitSchema } from "@nmbm/shared";
+import { clientAddress } from "../../lib/client-address.js";
 import { fixedWindowLimiter } from "../../lib/rate-limit.js";
 import * as service from "./service.js";
 
@@ -25,7 +26,7 @@ export default async function partnerReferralRoutes(fastify: FastifyInstance, op
   const perAddress = fixedWindowLimiter({ max: PARTNER_REQUESTS_PER_ADDRESS, windowMs: WINDOW_MS });
 
   async function throttle(request: FastifyRequest, reply: FastifyReply) {
-    const allowed = perAddress.hit(request.ip);
+    const allowed = perAddress.hit(clientAddress(request));
     if (allowed !== true) {
       request.log.warn({ route: "partner-referrals" }, "per-address limit reached");
       return reply
@@ -57,11 +58,12 @@ export default async function partnerReferralRoutes(fastify: FastifyInstance, op
         for (const issue of parsed.error.issues) {
           // A bad id in the ticked list is a problem with the list as a whole.
           const field = issue.path[0] === "needIds" ? "needs" : String(issue.path[0] ?? "form");
-          // Zod's own wording for these two quotes the value it got.
+          // The general wording for these two (shared/zod-wording.ts) lists
+          // codes or types. The consent tick is a value too, with its own.
           fields[field] ??=
-            issue.code === "invalid_enum_value"
+            issue.code === "invalid_value" && field !== "consent"
               ? "Choose one from the list"
-              : issue.code === "invalid_type" && issue.received !== "undefined"
+              : issue.code === "invalid_type" && issue.message.startsWith("Expected ")
                 ? "Check this one"
                 : issue.message;
         }

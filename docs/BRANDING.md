@@ -30,7 +30,7 @@ anything that carries the look comes from the system.
 | Need | Use |
 |---|---|
 | Page title, the page's buttons, the line under it | `<PageHeader title intro actions>` in `components/page-header.tsx` (`ds-display` only on pages outside the staff app) |
-| Section title | `ds-section-heading`, whatever level of heading it is; a part within a card takes `nmbm-label` |
+| Section title | `ds-section-heading`, whatever level of heading it is, naming what the section holds rather than a sentence about it; a part within a card takes `nmbm-label` |
 | Field label, small heading | `ds-field` (a `<label>` around its control), `nmbm-label` |
 | Text box, select, text area | `nmbm-control` (selects and text areas pick up their treatment from the element) |
 | The one main action on a view | `nmbm-btn nmbm-btn--primary` (gold). **One per view.** |
@@ -94,6 +94,17 @@ and the justification is uniform.
 `packages/api/test/web-layout.test.ts` fails on a `<table>` or a
 `ds-display` title written outside the shared components, unless it is
 named there with a reason.
+
+## Section titles
+
+A section title names what the section holds; it isn't a sentence about it
+(Cameron, 2026-12-26). "Expiring Authorizations", not "Ending within 30
+days — ask for a renewal". A limit or an instruction goes on a muted line
+under the title. Each main word is capitalized ("Clients with Findings");
+page titles, tabs, buttons and field labels capitalize the first word only.
+A title that comes from a label, such as a settings list, goes through
+`sectionTitle()` in `lib/labels.ts`. Titles NMBM write themselves (form
+sections, programs) are shown as written.
 
 ## Dates
 

@@ -249,6 +249,27 @@ and they behave the same way on purpose:
 - The outcome (reached or not) is something a rule can follow, so one
   template can log a missed attempt without its session questions.
 
+## A note being written is a draft, not a note
+
+- A note, and changes to a submitted one, are saved as they're typed
+  (`note_drafts`, migration 0052; Cameron, 2026-12-26), so a closed tab,
+  a crash or the idle sign-out doesn't lose them.
+- **A draft is its author's alone.** Every read is by author; no
+  supervisor, administrator, report, export or notification reads the
+  table. It's on no record and counts toward nothing: not the no-contact
+  run, not review, not billing. Don't add a reader without asking NMBM:
+  staff write in it knowing nobody else can see it.
+- **Saving the note ends the draft in the same transaction**
+  (`claimForNote`, `endEditDraft`). A draft that already became a note is
+  refused, so a note sent twice is filed once.
+- Never filed under another sign-in: a page left open by one person and
+  submitted after another signs in is refused (`not_your_draft`).
+- Two tabs on one draft follow the builders' rule: a save names the
+  revision it was made from.
+- A discarded draft is kept with `discarded_at` and offered nowhere.
+- A save follows typing, so it moves the idle clock. The reads an open
+  page makes on a timer are `background` and don't.
+
 ## One care plan per stay, on the client's own stay (M9)
 
 The record, the caseload list and both M9 clocks read "the" plan of an
@@ -672,7 +693,15 @@ the Permissions page (`admin.roles.manage`) changes it.
 - Sessions live in Postgres, so every instance shares them and a deploy
   signs nobody out. The table is keyed by a SHA-256 of the session id,
   never the id — whoever can read the database still can't become a
-  signed-in user. Anonymous requests never write a row.
+  signed-in user. Anonymous requests never write a row. A session is
+  saved only if it's still there and still the one the request read
+  (`compareAndSet`), so a request still running at sign-out can't undo it.
+- **A visitor's address is the one Cloud Run saw** (`lib/client-address.ts`),
+  the last entry of X-Forwarded-For. Everything before it is written by
+  the visitor, and counting by that let anyone past the per-address limits
+  on partner links and kiosk codes. Never read `x-forwarded-for` directly.
+- **A failed query's values stay out of the error** (`db/query-errors.ts`).
+  Drizzle's own wrapper puts them in the message, and errors are logged.
 
 ## A document is on the record only once it's in storage (M15/M30)
 
@@ -1025,7 +1054,8 @@ words staying theirs applies unchanged.
   programs with attendance, assessments with answers as option labels
   against the version's wording, follow-up calls, the documents list.
   `omitted` says what isn't there (document files, the audit log, and
-  clinical forms' answers when the exporter isn't clinical staff).
+  clinical forms' answers when the exporter isn't clinical staff). Notes
+  still being written aren't on the record, so they aren't in it.
 - Nothing is stored: the export exists in the response and whatever the
   person prints or saves. It's a POST so a browser never prefetches or
   replays it.
@@ -1080,6 +1110,13 @@ pays anything.
 - **Where one stands is derived from its day.** Only the outcome is
   stored, with who said so. An appointment or ride whose day has passed
   with none reads "Outcome not recorded", never "Scheduled".
+- **Today lists the week's appointments and the past ones owed an
+  outcome.** Seven days counting today, their first and last day in the
+  heading, and every past appointment with no outcome however old, for
+  clients on the reader's caseload (everyone's for a supervisor) whose
+  stay is open. A ride still to come is said on its appointment's line;
+  one with no appointment is on the record's Transportation tab only.
+  Only people who record appointments get the lists.
 - **Something can be canceled ahead of its day, but not kept, missed or
   completed before it.**
 - **Financial assistance is money already given**, so never a future
@@ -1434,9 +1471,11 @@ offering retires it). A template's form is fixed when it's made.
 - Never the person who did it, never a deactivated account.
 - One row per person, kind and record: the same thing again brings it
   back unread. The history is the audit log's.
-- The poll is a `background` route. It must never move the idle clock or
-  save the session, or an open tab would keep a shared computer signed in
-  until the 10-hour limit, and could bring back a session just ended.
+- The poll is a `background` route, as is anything a page asks for on a
+  timer (the builders' and the note form's look for other tabs' saves).
+  It must never move the idle clock or save the session, or an open tab
+  would keep a shared computer signed in until the 10-hour limit, and
+  could bring back a session just ended.
 
 ## A report outlives its email (M31)
 

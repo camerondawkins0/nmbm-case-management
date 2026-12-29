@@ -48,7 +48,7 @@ steps:
     args: [run, -d, --name=testdb, --network=cloudbuild, -e, POSTGRES_USER=nmbm, -e, POSTGRES_PASSWORD=nmbm, -e, POSTGRES_DB=nmbm, postgres:16]
 
   - id: test
-    name: node:20-bookworm-slim
+    name: node:24-bookworm-slim
     entrypoint: bash
     env: [TEST_DATABASE_URL=postgres://nmbm:nmbm@testdb:5432/nmbm]
     args:

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Db } from "@nmbm/db";
 import { formFileSchema, kioskStartSchema, participantIntakeSubmitSchema, saveAnswersSchema } from "@nmbm/shared";
+import { clientAddress } from "../../lib/client-address.js";
 import type { StorageProvider } from "../../lib/storage.js";
 import { writeAudit } from "../../plugins/audit.js";
 import * as kiosk from "./kiosk.js";
@@ -33,7 +34,7 @@ export default async function kioskRoutes(fastify: FastifyInstance, opts: { db: 
       await request.session.destroy();
     }
     const { code } = kioskStartSchema.parse(request.body);
-    const { access: value, idleMinutes } = await kiosk.redeem(db, code, request.ip);
+    const { access: value, idleMinutes } = await kiosk.redeem(db, code, clientAddress(request));
     reply.setCookie(COOKIE, value, {
       path: PATH,
       httpOnly: true,

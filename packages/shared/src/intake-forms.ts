@@ -265,7 +265,7 @@ export const intakeDocumentSchema = z.object({
   itemId: z.string().uuid(),
   filename: z.string().trim().min(1).max(200),
   contentType: z.enum(DOCUMENT_CONTENT_TYPES, {
-    errorMap: () => ({ message: "Upload a PDF or a photo (JPEG, PNG, HEIC or WebP)" }),
+    error: "Upload a PDF or a photo (JPEG, PNG, HEIC or WebP)",
   }),
   sizeBytes: z.number().int().positive().max(DOCUMENT_MAX_BYTES, { message: "Files can be up to 10 MB" }),
 });

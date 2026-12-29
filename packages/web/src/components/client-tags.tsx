@@ -143,7 +143,7 @@ export function ClientTagsSection({
   return (
     <section className="nmbm-card nmbm-card--dense">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="ds-section-heading">Contracts and programs</h2>
+        <h2 className="ds-section-heading">Contracts and Programs</h2>
         {editable && !adding && options.length > 0 && (
           <button type="button" onClick={() => setAdding(true)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm">
             Add a tag

@@ -20,12 +20,12 @@ export function registerSameOriginCheck(fastify: FastifyInstance) {
     } catch {
       // "null" (a sandboxed frame, a file) or garbage: not this site.
     }
-    // hostname follows X-Forwarded-Host only when TRUST_PROXY is set,
+    // host follows X-Forwarded-Host only when TRUST_PROXY is set,
     // as it is behind Cloud Run. Through URL so a default port written
     // out on one side ("host:443") still matches.
     let expected: string | null = null;
     try {
-      expected = new URL(`${request.protocol}://${request.hostname}`).host;
+      expected = new URL(`${request.protocol}://${request.host}`).host;
     } catch {
       // A Host header that isn't a host can't match anything.
     }

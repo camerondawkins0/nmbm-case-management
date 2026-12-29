@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema/index.js";
+import "./query-errors.js";
 
 // Drizzle 0.33 doesn't expose the underlying connection, and an open
 // pool keeps the process alive — a test run that never exits, or a

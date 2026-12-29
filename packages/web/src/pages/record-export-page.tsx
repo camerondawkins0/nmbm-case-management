@@ -112,7 +112,7 @@ export default function RecordExportPage() {
       <div className="ds-centered">
         <Breadcrumbs trail={trail} />
         <PageHeader
-          title="Export the full record"
+          title="Full record export"
           intro={
             <>
               Everything on this person's record, as one document to print, save as a PDF or send on. Sending a whole
@@ -201,7 +201,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Case managers" empty={doc.caseManagers.length === 0}>
+      <Section title="Case Managers" empty={doc.caseManagers.length === 0}>
         <ul className="text-sm">
           {doc.caseManagers.map((c, i) => (
             <li key={i}>
@@ -211,7 +211,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Secondary case managers" empty={doc.secondaryCaseManagers.length === 0}>
+      <Section title="Secondary Case Managers" empty={doc.secondaryCaseManagers.length === 0}>
         <ul className="text-sm">
           {doc.secondaryCaseManagers.map((c, i) => (
             <li key={i}>
@@ -221,7 +221,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Contracts and programs (tags)" empty={doc.tags.length === 0}>
+      <Section title="Contracts and Programs" empty={doc.tags.length === 0}>
         <ul className="text-sm">
           {doc.tags.map((t, i) => (
             <li key={i}>
@@ -242,7 +242,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Referred to NMBM by" empty={doc.referralsIn.length === 0}>
+      <Section title="Referred to NMBM" empty={doc.referralsIn.length === 0}>
         <ul className="flex flex-col gap-1 text-sm">
           {doc.referralsIn.map((r) => (
             <li key={r.id}>
@@ -252,7 +252,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Contact notes" empty={doc.notes.length === 0}>
+      <Section title="Contact Notes" empty={doc.notes.length === 0}>
         <ul className="flex flex-col gap-3 text-sm">
           {[...doc.notes].reverse().map((n) => (
             <li key={n.id} className="break-inside-avoid">
@@ -275,7 +275,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Care plans" empty={doc.carePlans.length === 0}>
+      <Section title="Care Plans" empty={doc.carePlans.length === 0}>
         <ul className="flex flex-col gap-3 text-sm">
           {doc.carePlans.map((c, i) => (
             <li key={i} className="break-inside-avoid">
@@ -314,7 +314,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Forms and assessments" empty={doc.assessments.length === 0}>
+      <Section title="Forms and Assessments" empty={doc.assessments.length === 0}>
         {doc.assessments.map((a) => (
           <div key={a.id} className="mb-4 break-inside-avoid">
             <p className="text-sm font-medium">
@@ -351,7 +351,7 @@ export default function RecordExportPage() {
       >
         <div className="flex flex-col gap-3 text-sm">
           <div>
-            <h3 className="font-medium">Housing situation</h3>
+            <h3 className="font-medium">Housing Situation</h3>
             <ul>
               {doc.housing.statuses.map((s) => (
                 <li key={s.id}>
@@ -363,7 +363,7 @@ export default function RecordExportPage() {
             </ul>
           </div>
           <div>
-            <h3 className="font-medium">Community Supports authorizations</h3>
+            <h3 className="font-medium">Community Supports Authorizations</h3>
             <ul>
               {doc.housing.authorizations.map((a) => (
                 <li key={a.id}>
@@ -381,7 +381,7 @@ export default function RecordExportPage() {
             </ul>
           </div>
           <div>
-            <h3 className="font-medium">Housing services</h3>
+            <h3 className="font-medium">Housing Services</h3>
             <ul>
               {[...doc.housing.services].reverse().map((v) => (
                 <li key={v.id} className="break-inside-avoid">
@@ -454,7 +454,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Financial assistance" empty={doc.financialAssistance.entries.length === 0}>
+      <Section title="Financial Assistance" empty={doc.financialAssistance.entries.length === 0}>
         <ul className="text-sm">
           {doc.financialAssistance.entries.map((f) => (
             <li key={f.id} className="break-inside-avoid">
@@ -470,7 +470,7 @@ export default function RecordExportPage() {
         <p className="mt-1 text-sm">Total: {money(doc.financialAssistance.total)}, not counting voided entries.</p>
       </Section>
 
-      <Section title="Consent forms" empty={doc.consents.length === 0}>
+      <Section title="Consent Forms" empty={doc.consents.length === 0}>
         <ul className="text-sm">
           {doc.consents.map((c) => (
             <li key={c.id}>
@@ -481,7 +481,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Referrals made by NMBM" empty={doc.referralsOut.length === 0}>
+      <Section title="Referrals Out" empty={doc.referralsOut.length === 0}>
         <ul className="text-sm">
           {doc.referralsOut.map((r) => (
             <li key={r.id}>
@@ -492,7 +492,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Programs and attendance" empty={doc.programs.length === 0}>
+      <Section title="Programs and Attendance" empty={doc.programs.length === 0}>
         {doc.programs.map((g, i) => (
           <div key={i} className="mb-3 break-inside-avoid text-sm">
             <p className="font-medium">
@@ -515,7 +515,7 @@ export default function RecordExportPage() {
         ))}
       </Section>
 
-      <Section title="Follow-up calls" empty={doc.followUpCalls.length === 0}>
+      <Section title="Follow-up Calls" empty={doc.followUpCalls.length === 0}>
         <ul className="text-sm">
           {doc.followUpCalls.map((c, i) => (
             <li key={i}>
@@ -527,7 +527,7 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
-      <Section title="Documents on file" empty={doc.documents.length === 0}>
+      <Section title="Documents on File" empty={doc.documents.length === 0}>
         <ul className="text-sm">
           {doc.documents.map((d, i) => (
             <li key={i}>

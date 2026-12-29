@@ -49,7 +49,15 @@ accounts, and those are only as good as the settings: they are marked
 - **The notifications check doesn't count as activity.** An open page
   asks for new notifications every 15 seconds. That route is marked
   `background` (`plugins/auth.ts`): it neither extends the session nor
-  writes it, so an unattended computer is still signed out on time.
+  writes it, so an unattended computer is still signed out on time. The
+  form, intake and note template builders, and a note being written, look
+  for other tabs' saves every 30 seconds; those reads are marked the same
+  way.
+- **Writing a note does count.** A note is saved as it's typed, and each
+  save is activity, so nobody is signed out partway through one. A note
+  page left open with nobody typing is still signed out on time. What was
+  typed is kept as a draft on the server, never in the browser, and only
+  its author can open it.
 - **Fresh session id at sign-in**, so an id planted in a browser
   beforehand never becomes a signed-in one.
 - **Cookie.** `HttpOnly`, `SameSite=Lax`, and `Secure` in production.
@@ -204,8 +212,8 @@ them. Rotate one by adding a new version and redeploying.
   Cloud Build runs them again and won't deploy if they fail. Changes
   reach production only by a pull request from `dev` to `main`.
 - **Vulnerability checks.** GitHub CI runs `npm audit` on the packages
-  the app ships with. Findings are listed in `docs/KNOWN_ISSUES.md` until
-  they're fixed.
+  the app ships with, and fails on a high or critical one. Findings are
+  listed in `docs/KNOWN_ISSUES.md` until they're fixed.
 - **Nothing runs as root.** The production image runs as a non-root user.
 
 ## No client data on personal devices or accounts

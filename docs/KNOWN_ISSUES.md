@@ -21,28 +21,15 @@ pull request that fixes it.
 
 ## Security advisories in libraries
 
-`npm audit --omit=dev` on 2026-12-17 reports 19 advisories in libraries
-the app ships with: 2 critical, 7 high and 10 moderate. None has been seen exploited here, and several are in
-features the app doesn't use, but they should be fixed. Fixing them means
-upgrading those libraries, which changes what the project installs, so
-it is done as its own pull request with the full test suite, not quietly.
-The check now runs on every push (`ci.yml`, "audit"), reported but not
-yet blocking.
+None on 2026-12-26: `npm audit` reports 0, for the libraries the app
+ships with and for the build tools. The list changes as advisories are
+published. CI runs the check on what ships on every push and fails on a
+high or critical one; anything that can't be fixed yet is listed here.
 
-| Severity | Library (version here) | Advisory, in short | Fix |
-|---|---|---|---|
-| Critical | cross-spawn (indirect) | Command and argument injection when spawning on Windows. The app runs on Linux, which limits it | Update the lockfile |
-| Critical | proxy-addr (indirect) | IP spoofing through IPv4-mapped IPv6 addresses in a trusted subnet. Fix this one first: the per-address limits on partner links and the kiosk rely on the client's address | Update the lockfile |
-| High | drizzle-orm 0.33.0 | SQL injection through identifiers (table or column names). The app never builds identifiers from user input, which limits it | 0.45.2 or later; check migrations still generate |
-| High | fastify 4.29.1, find-my-way, fast-uri | Several request-parsing and denial-of-service issues | Fastify 5 (a breaking upgrade); every 4.x is affected |
-| High | @fastify/static 7.0.4 | Path handling | 11.0.0 (breaking; needs Fastify 5) |
-| High | react-router 6.30.6 | Open redirect | Latest 6.x or 7 |
-| High | zod 3.25.76 | Memory exhaustion validating oversized constrained collections | Zod 4 (a breaking upgrade); every 3.x is affected |
-| Moderate | @google-cloud/storage 7.22.0 and its gaxios, retry-request, teeny-request, uuid, fast-xml-parser | Mostly indirect | Latest 7.x |
-| Moderate | glob, minimatch, semver (indirect) | ReDoS | Update the lockfile |
-
-Run `npm audit --omit=dev` for the current list; it changes as advisories
-are published.
+`drizzle-kit` (writes migration drafts on a developer's machine; never
+ships) still asks for an old esbuild with an advisory. The `overrides`
+entry in `package.json` gives it a fixed one. Drop the entry once
+drizzle-kit no longer needs it.
 
 ## Limits of the app as built
 
@@ -62,6 +49,11 @@ are published.
 - **Nobody is told automatically.** The dashboard and compliance page
   show what's overdue, but the system sends no email or text. Staff have
   to open it.
+- **A row Postgres refuses can still reach the log.** When a database
+  check fails in a way the app didn't expect, Postgres's own error quotes
+  the row in its detail line, and the server logs the error. The log is
+  Google Cloud's, under NMBM's BAA, and only the project's administrators
+  can read it. Leaving that line out of the log is a small change.
 - **The audit log can't be exported from the app.** It is searchable on
   the Audit page and complete in the database (`docs/DATA_EXPORT.md`
   covers a full export).

@@ -255,6 +255,17 @@ describe("requests that don't come from the app", () => {
       headers: { cookie: owner.cookie!, origin: "http://localhost", host: "localhost" },
     });
     expect(sameSite.statusCode).toBe(201);
+    // The port is part of what makes a site: the app's own in development,
+    // and somebody else's page on another port of the same machine.
+    const onPort = (origin: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/feedback",
+        payload: { category: "question", subject: "x", description: "x" },
+        headers: { cookie: owner.cookie!, origin, host: "localhost:5173" },
+      });
+    expect((await onPort("http://localhost:5173")).statusCode).toBe(201);
+    expect((await onPort("http://localhost:9999")).statusCode).toBe(403);
     // Reads aren't affected: a link from elsewhere still opens the app.
     const read = await app.inject({ method: "GET", url: "/api/me", headers: { cookie: owner.cookie!, origin: "https://evil.example" } });
     expect(read.statusCode).toBe(200);

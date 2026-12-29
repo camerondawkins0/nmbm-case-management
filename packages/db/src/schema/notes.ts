@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, timestamp, boolean, date, jsonb } from "drizzle-orm/pg-core";
-import type { Answers, ClinicalNoteContent, ClinicalNoteForm } from "@nmbm/shared";
+import { pgTable, uuid, text, timestamp, boolean, date, integer, jsonb } from "drizzle-orm/pg-core";
+import type { Answers, ClinicalNoteContent, ClinicalNoteForm, NoteDraftContent } from "@nmbm/shared";
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
@@ -81,4 +81,23 @@ export const noteRevisions = pgTable("note_revisions", {
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   replacedById: uuid("replaced_by_id").notNull().references(() => users.id),
   replacedAt: timestamp("replaced_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// A note while it's being written (migration 0052), saved as its author
+// types. Its author's alone, and not part of the record until they save
+// it as a note: nothing else may read this table (modules/notes/drafts.ts).
+export const noteDrafts = pgTable("note_drafts", {
+  // Chosen by the page, so there's no separate request to start one.
+  id: uuid("id").primaryKey(),
+  authorId: uuid("author_id").notNull().references(() => users.id),
+  participantId: uuid("participant_id").notNull().references(() => participants.id),
+  // The submitted note being changed; null for a new one.
+  noteId: uuid("note_id").references(() => notes.id),
+  content: jsonb("content").$type<NoteDraftContent>().notNull(),
+  revision: integer("revision").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  submittedNoteId: uuid("submitted_note_id").references(() => notes.id),
+  discardedAt: timestamp("discarded_at", { withTimezone: true }),
 });

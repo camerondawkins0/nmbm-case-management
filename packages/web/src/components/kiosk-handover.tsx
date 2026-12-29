@@ -40,7 +40,7 @@ export function KioskHandover({
   return (
     <div className="mt-3 nmbm-alert nmbm-alert--warn">
       <div className="min-w-0 flex-1">
-        <h3 className="ds-section-heading">Kiosk code</h3>
+        <h3 className="ds-section-heading">Kiosk Code</h3>
         <p
           className="mt-2 whitespace-nowrap font-mono text-3xl font-semibold tracking-[0.25em] text-ds-ink"
           aria-label={issued.code.split("").join(" ")}

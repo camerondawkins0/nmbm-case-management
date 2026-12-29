@@ -28,7 +28,7 @@ export function PlacementsPanel({ participantId, me }: { participantId: string; 
     <section aria-labelledby="placements-heading" className="nmbm-card nmbm-card--dense mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="placements-heading" className="ds-section-heading">
-          Interim housing
+          Interim Housing
         </h2>
         {can(me, "housing.beds.view") && (
           <Link to="/housing" className="ds-link text-sm">

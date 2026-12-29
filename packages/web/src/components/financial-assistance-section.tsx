@@ -75,7 +75,7 @@ export function FinancialAssistanceSection({
     <section aria-labelledby="assistance-heading" className="nmbm-card nmbm-card--dense">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="assistance-heading" className="ds-section-heading">
-          Financial assistance
+          Financial Assistance
         </h2>
         {writes && record.episodeStatus === "open" && log.open !== "new" && (
           <button className="nmbm-btn nmbm-btn--dark nmbm-btn--sm" onClick={() => log.setOpen("new")}>

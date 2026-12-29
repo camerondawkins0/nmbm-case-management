@@ -141,7 +141,7 @@ export function BillingSection({
     <section aria-labelledby="billing-heading" className="nmbm-card nmbm-card--dense mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="billing-heading" className="ds-section-heading">
-          Health plan billing
+          Health Plan Billing
         </h2>
         <span className="text-sm text-ds-ink">
           {current ? (
@@ -475,7 +475,7 @@ export function NoteBillingSection({
   return (
     <section aria-labelledby="note-billing-heading" className="nmbm-card nmbm-card--dense mt-6">
       <h2 id="note-billing-heading" className="ds-section-heading">
-        Health plan billing
+        Health Plan Billing
       </h2>
       {notice && <p className="mt-2 text-sm text-state-ok">{notice}</p>}
       {error && <p className="mt-2 text-sm text-state-alert">{error}</p>}

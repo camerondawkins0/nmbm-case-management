@@ -52,7 +52,7 @@ export function FeedbackEmailsPanel() {
 
   return (
     <section className="nmbm-card nmbm-card--dense max-w-3xl">
-      <h2 className="ds-section-heading">Feedback emails</h2>
+      <h2 className="ds-section-heading">Feedback Emails</h2>
       <p className="mt-1 text-sm text-ds-muted">
         When someone sends a report from "Report an issue", these addresses get an email with who sent it, the category, the
         subject and everything they wrote. Replying to it writes to that person.

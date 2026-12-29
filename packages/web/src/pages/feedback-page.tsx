@@ -56,7 +56,7 @@ export default function FeedbackPage() {
 
   return (
     <div>
-      <PageHeader title="Report an issue or leave feedback" />
+      <PageHeader title="Issues and feedback" />
       {/* The form and what you've sent before, side by side. */}
       <div className="ds-split ds-split--even mt-6">
         <form onSubmit={handleSubmit} className="nmbm-card nmbm-card--dense flex flex-col gap-4">
@@ -112,7 +112,7 @@ export default function FeedbackPage() {
 
         {mine.length === 0 ? (
           <section>
-            <h2 className="ds-section-heading">Your reports</h2>
+            <h2 className="ds-section-heading">Your Reports</h2>
             <p className="mt-3 text-sm text-ds-muted">
               Nothing sent yet. What you send shows here, with where it's got to.
             </p>
@@ -120,7 +120,7 @@ export default function FeedbackPage() {
         ) : (
           <section>
             <h2 className="ds-section-heading">
-              Your reports
+              Your Reports
             </h2>
             <ul className="mt-3 flex flex-col gap-2">
               {mine.map((item) => (

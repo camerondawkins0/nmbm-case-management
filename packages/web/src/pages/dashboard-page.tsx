@@ -2,11 +2,13 @@ import { PageLoading } from "../components/page-loading.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api.js";
 import { Link } from "react-router-dom";
-import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote } from "../lib/types.js";
+import { addDays, APPOINTMENT_KIND_LABELS, formatClockTime, RIDE_KIND_LABELS, todayInOrg } from "@nmbm/shared";
+import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote, ScheduledAppointment, UnfinishedNote, UpcomingAppointment } from "../lib/types.js";
 import { can } from "../lib/use-me.js";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, ParticipantLink, Pill } from "../components/flags.js";
-import { Timestamp } from "../components/dates.js";
+import { DateText, Timestamp } from "../components/dates.js";
 import { PageHeader } from "../components/page-header.js";
+import { UnfinishedNoteText, unfinishedHref } from "../components/unfinished-notes.js";
 
 // A card shows this many rows until asked for the rest, so every card in
 // a row of the grid stays about the same size however large the caseload
@@ -19,6 +21,7 @@ const ROWS_SHOWN = 5;
 export default function DashboardPage({ me }: { me: Me }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [returned, setReturned] = useState<ReturnedNote[]>([]);
+  const [unfinished, setUnfinished] = useState<UnfinishedNote[]>([]);
   const workRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -30,6 +33,7 @@ export default function DashboardPage({ me }: { me: Me }) {
   useEffect(() => {
     if (!can(me, "notes.write")) return;
     api<ReturnedNote[]>("/api/notes/returned").then(setReturned).catch(() => setReturned([]));
+    api<UnfinishedNote[]>("/api/note-drafts").then(setUnfinished).catch(() => setUnfinished([]));
   }, [me]);
 
   if (!data) return <PageLoading />;
@@ -46,7 +50,7 @@ export default function DashboardPage({ me }: { me: Me }) {
   const cards: CardSpec[] = [
     {
       key: "missed-contact",
-      title: "Missed contact",
+      title: "Missed Contact",
       tone: "alert",
       empty: "No one has missed contact.",
       rows: [...data.noContactWarnings].sort(byNoContactUrgency).map((row) => (
@@ -55,31 +59,76 @@ export default function DashboardPage({ me }: { me: Me }) {
     },
     {
       key: "plan-missing",
-      title: "Care plan not written yet",
+      title: "Care Plans Due",
       empty: "Every care plan is written.",
       rows: [...data.carePlansMissing].sort(byCompletionDue).map((row) => (
         <ParticipantRowItem key={row.id} row={row} kind="plan-missing" />
       )),
     },
+    // Side by side: the week ahead, and what came and went unrecorded.
+    ...(data.schedule
+      ? [{
+          key: "upcoming-appointments",
+          title: (
+            <>
+              Upcoming Appointments{" "}
+              <span className="whitespace-nowrap font-normal text-ds-secondary">
+                <DateText value={data.schedule.from} /> to <DateText value={data.schedule.to} />
+              </span>
+            </>
+          ),
+          empty: "No upcoming appointments.",
+          ahead: true,
+          rows: data.schedule.upcoming.map((item) => <AppointmentItem key={item.id} item={item} rides={item.rides} me={me} />),
+        },
+        {
+          key: "past-appointments",
+          title: "Past Appointments",
+          tone: "warn" as const,
+          empty: "No past appointments waiting on an outcome.",
+          rows: data.schedule.past.map((item) => <AppointmentItem key={item.id} item={item} me={me} />),
+        }]
+      : []),
     ...(can(me, "notes.write")
       ? [{
           key: "notes-returned",
-          title: "Notes returned to you",
+          title: "Returned Notes",
           tone: "warn" as const,
           empty: "No notes sent back.",
           rows: returned.map((note) => <ReturnedNoteItem key={note.id} note={note} />),
+        },
+        // A contact somebody started writing up and didn't save is on no
+        // record and counts toward nothing until they do.
+        {
+          key: "notes-unfinished",
+          title: "Unfinished Notes",
+          tone: "warn" as const,
+          empty: "No unfinished notes.",
+          rows: unfinished.map((note) => (
+            <li key={note.id} className="ds-today-card__row">
+              <div className="ds-cols ds-cols--wide">
+                <Link to={unfinishedHref(note)} className="ds-person hover:underline">
+                  {note.firstName} {note.lastName}
+                </Link>
+                <span className="text-xs text-ds-muted">
+                  last typed <Timestamp at={note.savedAt} />
+                </span>
+              </div>
+              <UnfinishedNoteText note={note} />
+            </li>
+          )),
         }]
       : []),
     {
       key: "plans-returned",
-      title: "Care plans returned for revision",
+      title: "Returned Care Plans",
       empty: "No care plans sent back.",
       rows: data.carePlansReturned.map((row) => <ParticipantRowItem key={row.id} row={row} kind="returned" />),
     },
     ...(can(me, "care_plans.approve")
       ? [{
           key: "awaiting-approval",
-          title: "Waiting for your approval",
+          title: "Care Plans Awaiting Approval",
           empty: "No care plans waiting for you.",
           rows: data.awaitingReview.map((plan) => (
             <li key={plan.id} className="ds-today-card__row ds-cols ds-cols--wide">
@@ -93,7 +142,7 @@ export default function DashboardPage({ me }: { me: Me }) {
       : []),
     {
       key: "review-due",
-      title: "Care plan review due",
+      title: "Care Plan Reviews Due",
       empty: "No reviews due.",
       rows: [...data.carePlanReviewsDue].sort(byReviewDue).map((row) => (
         <ParticipantRowItem key={row.id} row={row} kind="review-due" />
@@ -104,7 +153,7 @@ export default function DashboardPage({ me }: { me: Me }) {
     // participant record nobody reopens.
     {
       key: "referrals",
-      title: "Referrals waiting on an outcome",
+      title: "Referrals Awaiting Outcome",
       empty: "Every referral has an outcome.",
       rows: [...data.referralsAwaitingOutcome]
         .sort((a, b) => b.daysWaiting - a.daysWaiting)
@@ -112,8 +161,10 @@ export default function DashboardPage({ me }: { me: Me }) {
     },
   ];
 
+  // Next week's appointments don't need anything today; today's do.
   const nothingDue =
-    cards.every((card) => card.rows.length === 0) &&
+    cards.every((card) => card.ahead || card.rows.length === 0) &&
+    !data.schedule?.upcoming.some((item) => item.day === todayInOrg()) &&
     !(data.followUps && data.followUps.overdue + data.followUps.due > 0) &&
     !data.reEnrollmentRequests;
 
@@ -122,7 +173,7 @@ export default function DashboardPage({ me }: { me: Me }) {
   // and the next Tab lands inside it.
   function jumpToWork() {
     const target =
-      workRef.current?.querySelector<HTMLElement>(".ds-today-card:not(.is-empty)") ??
+      workRef.current?.querySelector<HTMLElement>(".ds-today-card:not(.is-empty):not([data-ahead])") ??
       workRef.current?.querySelector<HTMLElement>(".ds-today-card");
     if (!target) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -165,7 +216,7 @@ export default function DashboardPage({ me }: { me: Me }) {
         )}
         {!!data.reEnrollmentRequests && (
           <Link to="/follow-ups" className="ds-stat ds-stat--warn">
-            <span className="ds-stat__label">Asked to come back</span>
+            <span className="ds-stat__label">Readmission requests</span>
             <span className="ds-stat__value">{data.reEnrollmentRequests}</span>
             <span className="ds-stat__note">
               former client{data.reEnrollmentRequests > 1 ? "s" : ""} waiting to be readmitted
@@ -193,9 +244,11 @@ export default function DashboardPage({ me }: { me: Me }) {
 
 type CardSpec = {
   key: string;
-  title: string;
+  title: ReactNode;
   tone?: "alert" | "warn";
   empty: string;
+  // What's coming rather than what's owed: never "the most urgent".
+  ahead?: boolean;
   rows: ReactNode[];
 };
 
@@ -217,6 +270,7 @@ function TodayCard({ card }: { card: CardSpec }) {
       id={`today-${card.key}-card`}
       aria-labelledby={headingId}
       tabIndex={-1}
+      data-ahead={card.ahead || undefined}
       className={`ds-today-card${count === 0 ? " is-empty" : ""}`}
     >
       <header className="ds-today-card__head">
@@ -300,6 +354,52 @@ function ReferralItem({ referral }: { referral: ReferralAwaitingOutcome }) {
       <Pill tone={referral.overdue ? "warn" : "muted"}>
         {referral.daysWaiting === 0 ? "Sent today" : `${referral.daysWaiting} days waiting`}
       </Pill>
+    </li>
+  );
+}
+
+// An appointment: who, with whom and where, and when. Opens the tab its
+// outcome is recorded on.
+function AppointmentItem({ item, rides = [], me }: { item: ScheduledAppointment; rides?: UpcomingAppointment["rides"]; me: Me }) {
+  const today = todayInOrg();
+  const past = item.day < today;
+  return (
+    <li className="ds-today-card__row ds-cols ds-cols--wide">
+      <span className="min-w-0">
+        <Link to={`/participants/${item.participantId}?tab=appointments`} className="ds-person hover:underline">
+          {item.firstName} {item.lastName}
+        </Link>
+        <span className="block text-xs text-ds-muted">
+          {item.withWhom} · {APPOINTMENT_KIND_LABELS[item.kind]}
+        </span>
+        {/* Where it was no longer helps anyone get there. */}
+        {item.location && !past && <span className="block text-xs text-ds-muted">{item.location}</span>}
+        {rides.map((ride) => (
+          <span key={ride.id} className="block text-xs text-ds-secondary">
+            Ride{ride.day !== item.day && <> <DateText value={ride.day} /></>}
+            {ride.time && ` at ${formatClockTime(ride.time)}`} · {RIDE_KIND_LABELS[ride.kind]}
+          </span>
+        ))}
+        {/* Whose client, when it isn't the reader's own. */}
+        {item.workerName && item.workerId !== me.id && (
+          <span className="block text-xs text-ds-muted">Case manager: {item.workerName}</span>
+        )}
+      </span>
+      <span className="text-xs text-ds-secondary">
+        {item.day === today ? (
+          <Pill tone="ok">Today</Pill>
+        ) : item.day === addDays(today, 1) ? (
+          <Pill tone="muted">Tomorrow</Pill>
+        ) : (
+          <DateText value={item.day} />
+        )}
+        {item.time && <span className="mt-0.5 block">{formatClockTime(item.time)}</span>}
+        {past && (
+          <span className="mt-1 block">
+            <Pill tone="warn">Outcome not recorded</Pill>
+          </span>
+        )}
+      </span>
     </li>
   );
 }

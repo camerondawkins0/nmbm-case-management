@@ -94,3 +94,14 @@ export const EXPORT_PURPOSE_LABELS: Record<RecordExportPurpose, string> = {
   other: "Other",
 };
 
+
+// Section titles capitalize each main word; labels don't, and a few titles
+// are a label (a settings list, a limit, a report's subject). Titled here
+// rather than in the label, which is also written into messages and the
+// audit log.
+const MINOR_WORDS = new Set(["a", "an", "and", "by", "for", "from", "in", "of", "on", "or", "per", "the", "to", "with"]);
+export const sectionTitle = (label: string) =>
+  label
+    .split(" ")
+    .map((word, i) => (i > 0 && MINOR_WORDS.has(word) ? word : word.replace(/^(\(?)([a-z])/, (_, open, first) => open + first.toUpperCase())))
+    .join(" ");

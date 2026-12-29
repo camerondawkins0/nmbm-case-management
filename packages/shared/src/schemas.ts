@@ -141,6 +141,10 @@ export const noteCreateSchema = z.object({
   // Which of the care plan's goals the contact was for. Never required:
   // plenty of contacts aren't about any one goal.
   goalId: z.string().uuid().nullish(),
+  // The draft this was autosaved as while it was written, if it was. It
+  // ends with the note, and one that already became a note is refused, so
+  // a note sent twice is filed once.
+  draftId: z.string().uuid().optional(),
 });
 export type NoteCreate = z.infer<typeof noteCreateSchema>;
 

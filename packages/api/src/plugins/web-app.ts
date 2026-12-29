@@ -19,11 +19,11 @@ export async function registerWebApp(fastify: FastifyInstance, dir = process.env
       root: dir,
       index: false,
       wildcard: false,
-      setHeaders(res, path) {
+      setHeaders(reply, path) {
         // Vite names built assets by content hash, so they never change
         // under the same name. index.html must always be re-checked, or a
         // deploy wouldn't reach people until their cache expired.
-        res.setHeader(
+        reply.header(
           "cache-control",
           path.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
         );
