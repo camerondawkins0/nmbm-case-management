@@ -2,6 +2,7 @@ import { PageLoading } from "../components/page-loading.js";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
+import { useClientTab } from "../lib/tab-title.js";
 import { can } from "../lib/use-me.js";
 import type {
   AssignableWorker,
@@ -38,6 +39,7 @@ import { PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { TabList, TabPanel } from "../components/tabs.js";
 import { useShowMore } from "../components/show-more.js";
+import { HistoryFilters, useHistoryFilter } from "../components/history-filters.js";
 import { ClinicalNoteSummary, staffKind } from "../components/clinical-note.js";
 import { newNoteHref, type NewNoteState } from "../components/note-form.js";
 import { UnfinishedNotes } from "../components/unfinished-notes.js";
@@ -101,7 +103,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   }, [arrived?.notice, location.pathname, location.search, navigate]);
   // Arriving at one note from a link shows them all, so the note is there to
   // scroll to however old it is.
-  const contacts = useShowMore(record?.notes ?? [], 10, window.location.hash.startsWith("#note-"));
+  const history = useHistoryFilter(record?.notes ?? [], params, setParams);
+  const contacts = useShowMore(history.found, 10, window.location.hash.startsWith("#note-"));
 
   const load = useCallback(() => {
     if (!id) return;
@@ -114,6 +117,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   }, [id, me.id]);
 
   useEffect(load, [load]);
+  useClientTab(record?.clientId, RECORD_TABS.find((t) => t.id === tab)!.label);
 
   // Arriving from "Returned notes": the note isn't on the page
   // until the record has loaded, so the browser can't jump to it alone.
@@ -320,6 +324,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
             <section className="flex flex-col">
               <h2 className="ds-section-heading">Contact History</h2>
               {canAddNote && <UnfinishedNotes participantId={record.id} />}
+              <HistoryFilters history={history} />
               <ul className="ds-list mt-2">
                 {/* Each note is a row that opens it on its own page. Read in
                     place, a SOAP note ran to a screen or more, and the
@@ -385,6 +390,9 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 ))}
                 {record.notes.length === 0 && (
                   <li className="px-4 py-3 text-sm text-ds-muted">No contact logged yet.</li>
+                )}
+                {record.notes.length > 0 && history.found.length === 0 && (
+                  <li className="px-4 py-3 text-sm text-ds-muted">No notes match these filters.</li>
                 )}
               </ul>
               {contacts.toggle}

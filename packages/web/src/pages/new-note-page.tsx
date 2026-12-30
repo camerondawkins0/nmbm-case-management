@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { useClientTab } from "../lib/tab-title.js";
 import { can } from "../lib/use-me.js";
 import type { Me, NoteDraft, ParticipantDetail } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
@@ -65,6 +66,8 @@ export default function NewNotePage({ me }: { me: Me }) {
   useEffect(() => {
     if (resumed && resumed === draftId) loadDraft(true);
   }, [resumed, draftId, loadDraft]);
+
+  useClientTab(record?.clientId, "New note");
 
   const nameDraft = useCallback(() => {
     if (id) navigate(draftHref(id, draftId), { replace: true, state: from });

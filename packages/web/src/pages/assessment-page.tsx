@@ -11,6 +11,7 @@ import {
   type Answers,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { useClientTab } from "../lib/tab-title.js";
 import { can } from "../lib/use-me.js";
 import { ASSESSMENT_MODE_LABELS } from "../lib/labels.js";
 import type { AssessmentDetail, FormFile, IssuedKioskCode, IssuedLink, Me, ParticipantDetail } from "../lib/types.js";
@@ -70,6 +71,8 @@ export default function AssessmentPage({ me }: { me: Me }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useClientTab(participant?.clientId, "Form");
 
   const flush = useCallback(async () => {
     if (dirty.current.size === 0) return true;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { PARTICIPANT_LABEL_PLURAL, ageOn, intakeSubmissionProblems, type Answers } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { useClientTab } from "../lib/tab-title.js";
 import type { IntakeFormInUse, IntakeRecord, IntakeUpload, ParticipantDetail, ParticipantIntake } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
@@ -63,6 +64,7 @@ export default function RecordIntakePage() {
     loadForms().catch((e) => setError(e instanceof ApiError ? e.message : "Could not load the intake form"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+  useClientTab(record?.clientId, "Intake form");
   useEffect(() => setProblems([]), [answers, files, signatures, formId]);
 
   if (error && (!record || !forms)) return <p className="nmbm-alert nmbm-alert--alert">{error}</p>;

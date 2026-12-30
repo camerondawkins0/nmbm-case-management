@@ -4,6 +4,8 @@ import {
   APPOINTMENT_KINDS,
   APPOINTMENT_OUTCOME_LABELS,
   APPOINTMENT_OUTCOMES,
+  nextFreeWeek,
+  sameAppointmentOn,
   todayInOrg,
   type AppointmentKind,
   type AppointmentOutcome,
@@ -13,7 +15,7 @@ import type { AppointmentRow, Me, ParticipantDetail } from "../lib/types.js";
 import { COL, DataTable, type Column } from "./data-table.js";
 import { Pill } from "./flags.js";
 import { useShowMore } from "./show-more.js";
-import { DayAndTime, LogFailed, LogForm, RowForm, RowTrail, stillOpen, useRecordLog, VoidForm } from "./record-log.js";
+import { DayAndTime, LogFailed, LogForm, RepeatFields, RowForm, RowTrail, stillOpen, useRecordLog, useRepeat, VoidForm, type AddBody } from "./record-log.js";
 
 const STATE: Record<AppointmentRow["state"], { tone: "ok" | "warn" | "alert" | "muted"; label: string }> = {
   upcoming: { tone: "muted", label: "Coming up" },
@@ -42,6 +44,12 @@ export function AppointmentsSection({ record, me, onChanged }: { record: Partici
   // Still wanting something: to come, or gone by with nothing said. Soonest
   // first, so what's overdue for an answer is at the top.
   const scheduled = rows.filter((r) => stillOpen(r.state)).reverse();
+  const adds = writes && record.episodeStatus === "open";
+  const add = (body: AddBody) =>
+    log.send("POST", `/api/participants/${record.id}/appointments`, body, body.repeat ? `${body.repeat.times} appointments added.` : "Appointment added.");
+  // The days already down for the same appointment, so repeating it starts
+  // after them.
+  const daysOf = (a: AppointmentRow) => rows.filter((r) => sameAppointmentOn([r], a, r.appointmentDate)).map((r) => r.appointmentDate);
   const past = useShowMore(rows.filter((r) => !stillOpen(r.state)));
 
   const table = (list: AppointmentRow[]) => (
@@ -75,6 +83,11 @@ export function AppointmentsSection({ record, me, onChanged }: { record: Partici
                     <button type="button" className="ds-text-btn" onClick={() => log.setOpen(`edit:${a.id}`)}>
                       Edit
                     </button>
+                    {adds && (
+                      <button type="button" className="ds-text-btn" onClick={() => log.setOpen(`repeat:${a.id}`)}>
+                        Repeat
+                      </button>
+                    )}
                     <button type="button" className="ds-text-btn" onClick={() => log.setOpen(`void:${a.id}`)}>
                       Void
                     </button>
@@ -92,6 +105,17 @@ export function AppointmentsSection({ record, me, onChanged }: { record: Partici
                   error={log.error}
                   onCancel={() => log.setOpen(null)}
                   onSubmit={(body) => log.send("PATCH", `/api/appointments/${a.id}`, body, "Appointment changed.")}
+                />
+              )}
+              {/* A new one like this, a week on: everything but the day is typed already. */}
+              {form === "repeat" && (
+                <AppointmentForm
+                  like={a}
+                  firstDay={nextFreeWeek(a.appointmentDate, daysOf(a), todayInOrg())}
+                  busy={log.busy}
+                  error={log.error}
+                  onCancel={() => log.setOpen(null)}
+                  onSubmit={add}
                 />
               )}
               {form === "outcome" && (
@@ -125,7 +149,7 @@ export function AppointmentsSection({ record, me, onChanged }: { record: Partici
         <h2 id="appointments-heading" className="ds-section-heading">
           Appointments
         </h2>
-        {writes && record.episodeStatus === "open" && log.open !== "new" && (
+        {adds && log.open !== "new" && (
           <button className="nmbm-btn nmbm-btn--dark nmbm-btn--sm" onClick={() => log.setOpen("new")}>
             Add an appointment
           </button>
@@ -137,7 +161,7 @@ export function AppointmentsSection({ record, me, onChanged }: { record: Partici
             busy={log.busy}
             error={log.error}
             onCancel={() => log.setOpen(null)}
-            onSubmit={(body) => log.send("POST", `/api/participants/${record.id}/appointments`, body, "Appointment added.")}
+            onSubmit={add}
           />
         </div>
       )}
@@ -195,26 +219,33 @@ export function OutcomeForm({
   );
 }
 
+// Changing one (`appointment`), or adding one: from nothing, or from one
+// that's already here (`like`).
 function AppointmentForm({
   appointment,
+  like = appointment,
+  firstDay,
   busy,
   error,
   onCancel,
   onSubmit,
 }: {
   appointment?: AppointmentRow;
+  like?: AppointmentRow;
+  firstDay?: string;
   busy: boolean;
   error: string | null;
   onCancel: () => void;
-  onSubmit: (body: object) => void;
+  onSubmit: (body: AddBody) => void;
 }) {
-  const [kind, setKind] = useState<AppointmentKind>(appointment?.kind ?? "medical");
-  const [appointmentDate, setDate] = useState(appointment?.appointmentDate ?? todayInOrg());
-  const [startTime, setTime] = useState(appointment?.startTime ?? "");
-  const [withWhom, setWith] = useState(appointment?.withWhom ?? "");
-  const [location, setLocation] = useState(appointment?.location ?? "");
-  const [note, setNote] = useState(appointment?.note ?? "");
+  const [kind, setKind] = useState<AppointmentKind>(like?.kind ?? "medical");
+  const [appointmentDate, setDate] = useState(appointment?.appointmentDate ?? firstDay ?? todayInOrg());
+  const [startTime, setTime] = useState(like?.startTime ?? "");
+  const [withWhom, setWith] = useState(like?.withWhom ?? "");
+  const [location, setLocation] = useState(like?.location ?? "");
+  const [note, setNote] = useState(like?.note ?? "");
   const [outcome, setOutcome] = useState<AppointmentOutcome | "">("");
+  const repeat = useRepeat();
   // Logging one that has already been: say how it went in the same go.
   const asksOutcome = !appointment && appointmentDate <= todayInOrg();
   return (
@@ -223,7 +254,16 @@ function AppointmentForm({
       error={error}
       onCancel={onCancel}
       onSubmit={() =>
-        onSubmit({ kind, appointmentDate, startTime, withWhom, location, note, ...(asksOutcome && outcome ? { outcome } : {}) })
+        onSubmit({
+          kind,
+          appointmentDate,
+          startTime,
+          withWhom,
+          location,
+          note,
+          ...(asksOutcome && outcome ? { outcome } : {}),
+          ...(appointment ? {} : { repeat: repeat.read }),
+        })
       }
     >
       <label className="ds-field">
@@ -246,7 +286,7 @@ function AppointmentForm({
       </label>
       {asksOutcome && (
         <label className="ds-field">
-          What happened
+          {repeat.every ? "What happened at the first" : "What happened"}
           <select className="nmbm-control" value={outcome} onChange={(e) => setOutcome(e.target.value as AppointmentOutcome | "")}>
             <option value="">Not known yet</option>
             {APPOINTMENT_OUTCOMES.map((o) => (
@@ -269,6 +309,7 @@ function AppointmentForm({
         Note (optional)
         <textarea rows={2} className="nmbm-control" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
       </label>
+      {!appointment && <RepeatFields first={appointmentDate} repeat={repeat} />}
     </LogForm>
   );
 }

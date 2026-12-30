@@ -42,6 +42,7 @@ describe("a note on its own page", () => {
     const res = await chw.get(`/api/notes/${noteId}`);
     expect(res.status).toBe(200);
     const record = (await chw.get(`/api/participants/${participantId}`)).body as {
+      clientId: string;
       firstName: string;
       lastName: string;
       notes: { id: string }[];
@@ -54,6 +55,7 @@ describe("a note on its own page", () => {
     expect(note).toEqual(record.notes.find((n) => n.id === noteId));
     expect(participant).toMatchObject({
       id: participantId,
+      clientId: record.clientId,
       firstName: record.firstName,
       lastName: record.lastName,
       episodeId,

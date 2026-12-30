@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { moneySchema } from "./housing.js";
+import { addDays } from "./participant-details.js";
 
 // Appointments, transportation and financial assistance (asked for by
 // NMBM's staff through the feedback page, December 2026): three logs on
@@ -114,6 +115,51 @@ export function arrangementState<O extends string>(day: string, outcome: O | nul
 // The days of upcoming appointments Today lists, counting today itself.
 export const SCHEDULE_DAYS = 7;
 
+// The same appointment or ride week after week, typed once. Each one is an
+// entry of its own from then on, with its own outcome, and nothing ties
+// them together: a clinic that moves one week moves only that one. So a
+// long run is a lot to put right one at a time, which is why there's a
+// most: three months of weeks, and repeated again when those are used up.
+export const REPEAT_MOST = 12;
+export const REPEAT_WEEKS = [1, 2] as const;
+export const REPEAT_LABELS: Record<(typeof REPEAT_WEEKS)[number], string> = { 1: "Every week", 2: "Every 2 weeks" };
+/** `times` counts the first one. */
+export type Repeat = { everyWeeks: (typeof REPEAT_WEEKS)[number]; times: number };
+export const repeatSchema = z.object({
+  everyWeeks: z.union([z.literal(1), z.literal(2)]),
+  times: z.number().int().min(2).max(REPEAT_MOST),
+});
+
+/** The days a repeat falls on, the first included. */
+export function repeatDays(first: string, repeat: Repeat | null | undefined): string[] {
+  if (!repeat) return [first];
+  return Array.from({ length: repeat.times }, (_, i) => addDays(first, i * 7 * repeat.everyWeeks));
+}
+
+/** The next of a day's weeks still to come, with nothing down for it already. */
+export function nextFreeWeek(day: string, taken: string[], today: string): string {
+  let next = addDays(day, 7);
+  while (next < today || taken.includes(next)) next = addDays(next, 7);
+  return next;
+}
+
+type AppointmentLike = { kind: AppointmentKind; withWhom: string; startTime: string | null };
+/**
+ * Another week's turn of the same appointment: the same type with the same
+ * people, on that day. The one at the same time, when there are two.
+ */
+export function sameAppointmentOn<T extends AppointmentLike & { appointmentDate: string; outcome: AppointmentOutcome | null; voidedAt: unknown }>(
+  list: T[],
+  like: AppointmentLike,
+  day: string,
+): T | null {
+  const name = (s: string) => s.trim().toLowerCase();
+  const found = list.filter(
+    (a) => a.appointmentDate === day && !a.voidedAt && a.outcome !== "canceled" && a.kind === like.kind && name(a.withWhom) === name(like.withWhom),
+  );
+  return found.find((a) => a.startTime === like.startTime) ?? found[0] ?? null;
+}
+
 const date = z.string().date();
 const clockTime = z.preprocess(
   (v) => (v === "" ? null : v),
@@ -135,8 +181,12 @@ const appointmentFields = z.object({
   location: optionalText(300),
   note: optionalText(2000),
 });
-// Logged after the fact, the outcome comes with it.
-export const appointmentCreateSchema = appointmentFields.extend({ outcome: z.enum(APPOINTMENT_OUTCOMES).nullish() });
+// Logged after the fact, the outcome comes with it: the first one's, when
+// it repeats.
+export const appointmentCreateSchema = appointmentFields.extend({
+  outcome: z.enum(APPOINTMENT_OUTCOMES).nullish(),
+  repeat: repeatSchema.nullish(),
+});
 export const appointmentUpdateSchema = appointmentFields.partial();
 // Null takes back an outcome recorded by mistake.
 export const appointmentOutcomeSchema = z.object({ outcome: z.enum(APPOINTMENT_OUTCOMES).nullable() });
@@ -155,7 +205,7 @@ const rideFields = z.object({
   appointmentId: z.string().uuid().nullish(),
   note: optionalText(2000),
 });
-export const rideCreateSchema = rideFields.extend({ outcome: z.enum(RIDE_OUTCOMES).nullish() });
+export const rideCreateSchema = rideFields.extend({ outcome: z.enum(RIDE_OUTCOMES).nullish(), repeat: repeatSchema.nullish() });
 export const rideUpdateSchema = rideFields.partial();
 // What it came to is known when it's over, so the price can be put right
 // with the outcome. Left out, it stays as it was.

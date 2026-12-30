@@ -42,6 +42,9 @@ const listSelection = {
   carePlanGoals: carePlans.goals,
   carePlanReviewNote: carePlans.reviewNote,
   consecutiveNoContacts: vNoContactCounts.consecutiveNoContacts,
+  // The last day anyone reached them this stay. An attempt that failed
+  // isn't a contact, and an earlier stay's says nothing about this one.
+  lastContactDate: sql<string | null>`(select max(n.service_date)::text from "notes" n where n.episode_id = "episodes"."id" and n.contact_result = 'contacted')`,
 };
 
 function baseListQuery(db: Db) {
@@ -175,6 +178,10 @@ const noteSelection = {
   // with its service in front.
   serviceId: notes.serviceId,
   serviceName: serviceNameSql(sql`"notes"."service_id"`),
+  // For a subcategory, the service it's under: what the contact history's
+  // filter by service takes it in with.
+  serviceParentId: sql<string | null>`(select s.parent_id from "config_list_items" s where s.id = "notes"."service_id")`,
+  serviceParentName: sql<string | null>`(select sp.label from "config_list_items" s join "config_list_items" sp on sp.id = s.parent_id where s.id = "notes"."service_id")`,
   // The goal it was for, by name, with its category's name: a goal on
   // an earlier stay's plan still reads on that stay's notes.
   goalId: notes.goalId,
