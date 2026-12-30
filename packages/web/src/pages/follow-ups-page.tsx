@@ -4,6 +4,7 @@ import { api } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
 import type { FollowUpQueue, FollowUpQueueItem, Me, ReEnrollmentRequest } from "../lib/types.js";
 import { CLOSURE_REASON_LABELS } from "../lib/labels.js";
+import { PhoneLink } from "../components/contact-links.js";
 import { Pill } from "../components/flags.js";
 import { FollowUpCallForm } from "../components/follow-up-call-form.js";
 import { DateText, Timestamp } from "../components/dates.js";
@@ -70,6 +71,7 @@ export default function FollowUpsPage({ me }: { me: Me }) {
                 <Link to={`/participants/${r.participantId}`} className="ds-person hover:underline">
                   {r.firstName} {r.lastName}
                 </Link>
+                <CallNumber phone={r.phone} />
                 <span className="block text-xs text-ds-muted">born <DateText value={r.dateOfBirth} /></span>
                 {r.note && <p className="mt-1 text-ds-secondary">{r.note}</p>}
                 <p className="mt-1 text-xs text-ds-muted">
@@ -132,6 +134,7 @@ function QueueSection({
                   <Link to={`/participants/${item.participantId}`} className="ds-person hover:underline">
                     {item.firstName} {item.lastName}
                   </Link>
+                  <CallNumber phone={item.phone} />
                   <p className="mt-1 text-xs text-ds-muted">
                     Closed <DateText value={item.endDate} />
                     {item.closureReason && ` — ${CLOSURE_REASON_LABELS[item.closureReason]}`}
@@ -171,4 +174,10 @@ function QueueSection({
       </ul>
     </section>
   );
+}
+
+// The number to ring, or that there isn't one, so nobody opens the record
+// to look for it.
+function CallNumber({ phone }: { phone: string | null }) {
+  return <span className="block">{phone ? <PhoneLink value={phone} /> : <span className="text-xs text-ds-muted">No phone number on file</span>}</span>;
 }

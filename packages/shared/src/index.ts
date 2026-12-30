@@ -27,3 +27,6 @@ export * from "./compliance.js";
 export * from "./client-assistance.js";
 export * from "./notifications.js";
 export * from "./case-managers.js";
+export * from "./contact-history.js";
+export * from "./sorting.js";
+export * from "./greeting.js";

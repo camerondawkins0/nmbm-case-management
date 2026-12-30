@@ -1,4 +1,5 @@
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Fragment, type ReactNode } from "react";
+import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { useMe } from "./lib/use-me.js";
 import { AppShell } from "./components/app-shell.js";
 import LoginPage from "./pages/login-page.js";
@@ -72,6 +73,15 @@ export default function App() {
   return <StaffApp />;
 }
 
+// A fresh page for each client. The search on every page goes straight from
+// one record to the next, and React would keep the same page for both: the
+// first client's record stays up, with whatever was half typed on it, until
+// the second's arrives, and that typing would then be saved to the second.
+function PerClient({ children }: { children: ReactNode }) {
+  const { id } = useParams<{ id: string }>();
+  return <Fragment key={id}>{children}</Fragment>;
+}
+
 function StaffApp() {
   const session = useMe();
   const location = useLocation();
@@ -121,11 +131,11 @@ function StaffApp() {
           }
         />
         <Route path="/participants/new" element={<IntakePage me={me} />} />
-        <Route path="/participants/:id" element={<ParticipantDetailPage me={me} />} />
-        <Route path="/participants/:id/export" element={<RecordExportPage />} />
-        <Route path="/participants/:id/intake" element={<RecordIntakePage />} />
+        <Route path="/participants/:id" element={<PerClient><ParticipantDetailPage me={me} /></PerClient>} />
+        <Route path="/participants/:id/export" element={<PerClient><RecordExportPage /></PerClient>} />
+        <Route path="/participants/:id/intake" element={<PerClient><RecordIntakePage /></PerClient>} />
         <Route path="/intakes/:id" element={<IntakeViewPage />} />
-        <Route path="/participants/:id/notes/new" element={<NewNotePage me={me} />} />
+        <Route path="/participants/:id/notes/new" element={<PerClient><NewNotePage me={me} /></PerClient>} />
         <Route path="/referrals-in" element={<IncomingReferralsPage />} />
         <Route path="/referrals-in/:id" element={<IncomingReferralPage />} />
         <Route path="/care-plans/review" element={<CarePlanReviewPage />} />

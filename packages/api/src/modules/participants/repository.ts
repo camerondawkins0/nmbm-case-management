@@ -42,6 +42,9 @@ const listSelection = {
   carePlanGoals: carePlans.goals,
   carePlanReviewNote: carePlans.reviewNote,
   consecutiveNoContacts: vNoContactCounts.consecutiveNoContacts,
+  // The last day anyone reached them this stay. An attempt that failed
+  // isn't a contact, and an earlier stay's says nothing about this one.
+  lastContactDate: sql<string | null>`(select max(n.service_date)::text from "notes" n where n.episode_id = "episodes"."id" and n.contact_result = 'contacted')`,
 };
 
 function baseListQuery(db: Db) {
@@ -175,6 +178,10 @@ const noteSelection = {
   // with its service in front.
   serviceId: notes.serviceId,
   serviceName: serviceNameSql(sql`"notes"."service_id"`),
+  // For a subcategory, the service it's under: what the contact history's
+  // filter by service takes it in with.
+  serviceParentId: sql<string | null>`(select s.parent_id from "config_list_items" s where s.id = "notes"."service_id")`,
+  serviceParentName: sql<string | null>`(select sp.label from "config_list_items" s join "config_list_items" sp on sp.id = s.parent_id where s.id = "notes"."service_id")`,
   // The goal it was for, by name, with its category's name: a goal on
   // an earlier stay's plan still reads on that stay's notes.
   goalId: notes.goalId,
@@ -309,6 +316,16 @@ export async function search(db: Db, input: ParticipantSearch, opts: { byExterna
     if (number !== null) ways.push(eq(participants.clientNumber, number));
     conditions.push(or(...ways)!);
   }
+  return findRows(db, and(...conditions)).limit(limit);
+}
+
+// The same rows by id, for the clients somebody opened last. Candidates
+// too: the caller filters them exactly as it does a search.
+export async function findRowsByIds(db: Db, ids: string[]) {
+  return ids.length === 0 ? [] : findRows(db, inArray(participants.id, ids));
+}
+
+function findRows(db: Db, where: SQL | undefined) {
   // Outer references are qualified by hand: in a single-table query
   // Drizzle renders ${participants.id} as a bare "id", which is ambiguous
   // (or worse, silently rebinds) inside these subqueries.
@@ -325,9 +342,8 @@ export async function search(db: Db, input: ParticipantSearch, opts: { byExterna
       workerName: sql<string | null>`(select u.display_name from "assignments" a join "users" u on u.id = a.worker_id where a.participant_id = "participants"."id" and a.ended_at is null limit 1)`,
     })
     .from(participants)
-    .where(and(...conditions))
-    .orderBy(participants.lastName, participants.firstName)
-    .limit(limit);
+    .where(where)
+    .orderBy(participants.lastName, participants.firstName);
 }
 
 // The duplicate check at intake: same date of birth and the same first

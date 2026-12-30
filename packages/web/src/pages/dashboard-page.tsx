@@ -1,13 +1,24 @@
 import { PageLoading } from "../components/page-loading.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "../lib/api.js";
+import { api, ApiError } from "../lib/api.js";
 import { Link } from "react-router-dom";
-import { addDays, APPOINTMENT_KIND_LABELS, formatClockTime, RIDE_KIND_LABELS, todayInOrg } from "@nmbm/shared";
+import {
+  addDays,
+  APPOINTMENT_KIND_LABELS,
+  APPOINTMENT_OUTCOME_LABELS,
+  formatClockTime,
+  greetingAt,
+  RIDE_KIND_LABELS,
+  todayInOrg,
+  type AppointmentOutcome,
+} from "@nmbm/shared";
 import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote, ScheduledAppointment, UnfinishedNote, UpcomingAppointment } from "../lib/types.js";
 import { can } from "../lib/use-me.js";
 import { CarePlanPills, MolinaLetterPill, NoContactPill, ParticipantLink, Pill } from "../components/flags.js";
 import { DateText, Timestamp } from "../components/dates.js";
 import { PageHeader } from "../components/page-header.js";
+import { OutcomeForm } from "../components/appointments-section.js";
+import { newNoteHref, type NewNoteState } from "../components/note-form.js";
 import { UnfinishedNoteText, unfinishedHref } from "../components/unfinished-notes.js";
 
 // A card shows this many rows until asked for the rest, so every card in
@@ -22,7 +33,12 @@ export default function DashboardPage({ me }: { me: Me }) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [returned, setReturned] = useState<ReturnedNote[]>([]);
   const [unfinished, setUnfinished] = useState<UnfinishedNote[]>([]);
+  // Outcomes recorded since the page opened. Their rows stay where they
+  // are, saying so and offering the note, instead of vanishing from under
+  // the pointer; the next visit to the page leaves them out.
+  const [outcomes, setOutcomes] = useState<Record<string, AppointmentOutcome>>({});
   const workRef = useRef<HTMLDivElement>(null);
+  const greeting = useGreeting();
 
   useEffect(() => {
     api<Dashboard>("/api/dashboard").then(setData).catch(() => setData(null));
@@ -37,6 +53,21 @@ export default function DashboardPage({ me }: { me: Me }) {
   }, [me]);
 
   if (!data) return <PageLoading />;
+
+  const keepOutcome = (id: string, outcome: AppointmentOutcome | null) =>
+    setOutcomes(({ [id]: _, ...rest }) => (outcome ? { ...rest, [id]: outcome } : rest));
+  const settled = (items: ScheduledAppointment[]) => items.filter((item) => outcomes[item.id]).length;
+  const appointment = (item: ScheduledAppointment & { rides?: UpcomingAppointment["rides"] }) => (
+    <AppointmentItem
+      key={item.id}
+      item={item}
+      rides={item.rides}
+      me={me}
+      outcome={outcomes[item.id] ?? null}
+      onOutcome={(outcome) => keepOutcome(item.id, outcome)}
+    />
+  );
+  const notes = can(me, "notes.write");
 
   const firstName = me.displayName.split(" ")[0];
 
@@ -54,7 +85,7 @@ export default function DashboardPage({ me }: { me: Me }) {
       tone: "alert",
       empty: "No one has missed contact.",
       rows: [...data.noContactWarnings].sort(byNoContactUrgency).map((row) => (
-        <ParticipantRowItem key={row.id} row={row} kind="no-contact" />
+        <ParticipantRowItem key={row.id} row={row} kind="no-contact" notes={notes} />
       )),
     },
     {
@@ -62,7 +93,7 @@ export default function DashboardPage({ me }: { me: Me }) {
       title: "Care Plans Due",
       empty: "Every care plan is written.",
       rows: [...data.carePlansMissing].sort(byCompletionDue).map((row) => (
-        <ParticipantRowItem key={row.id} row={row} kind="plan-missing" />
+        <ParticipantRowItem key={row.id} row={row} kind="plan-missing" notes={notes} />
       )),
     },
     // Side by side: the week ahead, and what came and went unrecorded.
@@ -79,14 +110,16 @@ export default function DashboardPage({ me }: { me: Me }) {
           ),
           empty: "No upcoming appointments.",
           ahead: true,
-          rows: data.schedule.upcoming.map((item) => <AppointmentItem key={item.id} item={item} rides={item.rides} me={me} />),
+          rows: data.schedule.upcoming.map(appointment),
+          settled: settled(data.schedule.upcoming),
         },
         {
           key: "past-appointments",
           title: "Past Appointments",
           tone: "warn" as const,
           empty: "No past appointments waiting on an outcome.",
-          rows: data.schedule.past.map((item) => <AppointmentItem key={item.id} item={item} me={me} />),
+          rows: data.schedule.past.map(appointment),
+          settled: settled(data.schedule.past),
         }]
       : []),
     ...(can(me, "notes.write")
@@ -123,7 +156,7 @@ export default function DashboardPage({ me }: { me: Me }) {
       key: "plans-returned",
       title: "Returned Care Plans",
       empty: "No care plans sent back.",
-      rows: data.carePlansReturned.map((row) => <ParticipantRowItem key={row.id} row={row} kind="returned" />),
+      rows: data.carePlansReturned.map((row) => <ParticipantRowItem key={row.id} row={row} kind="returned" notes={notes} />),
     },
     ...(can(me, "care_plans.approve")
       ? [{
@@ -145,7 +178,7 @@ export default function DashboardPage({ me }: { me: Me }) {
       title: "Care Plan Reviews Due",
       empty: "No reviews due.",
       rows: [...data.carePlanReviewsDue].sort(byReviewDue).map((row) => (
-        <ParticipantRowItem key={row.id} row={row} kind="review-due" />
+        <ParticipantRowItem key={row.id} row={row} kind="review-due" notes={notes} />
       )),
     },
     // M17: a referral sent and never chased is the failure this is meant
@@ -157,14 +190,14 @@ export default function DashboardPage({ me }: { me: Me }) {
       empty: "Every referral has an outcome.",
       rows: [...data.referralsAwaitingOutcome]
         .sort((a, b) => b.daysWaiting - a.daysWaiting)
-        .map((referral) => <ReferralItem key={referral.id} referral={referral} />),
+        .map((referral) => <ReferralItem key={referral.id} referral={referral} notes={notes} />),
     },
   ];
 
   // Next week's appointments don't need anything today; today's do.
   const nothingDue =
-    cards.every((card) => card.ahead || card.rows.length === 0) &&
-    !data.schedule?.upcoming.some((item) => item.day === todayInOrg()) &&
+    cards.every((card) => card.ahead || waiting(card) === 0) &&
+    !data.schedule?.upcoming.some((item) => item.day === todayInOrg() && !outcomes[item.id]) &&
     !(data.followUps && data.followUps.overdue + data.followUps.due > 0) &&
     !data.reEnrollmentRequests;
 
@@ -186,7 +219,7 @@ export default function DashboardPage({ me }: { me: Me }) {
 
   return (
     <div>
-      <PageHeader title={<>Good morning, {firstName}</>} />
+      <PageHeader title={<>{greeting}, {firstName}</>} />
       <div className="ds-stats mt-6">
         <Link to="/participants" className="ds-stat">
           <span className="ds-stat__label">On your caseload</span>
@@ -242,6 +275,16 @@ export default function DashboardPage({ me }: { me: Me }) {
   );
 }
 
+// Looked at again every minute: people leave Today open from morning on.
+function useGreeting() {
+  const [greeting, setGreeting] = useState(() => greetingAt());
+  useEffect(() => {
+    const timer = setInterval(() => setGreeting(greetingAt()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return greeting;
+}
+
 type CardSpec = {
   key: string;
   title: ReactNode;
@@ -250,7 +293,11 @@ type CardSpec = {
   // What's coming rather than what's owed: never "the most urgent".
   ahead?: boolean;
   rows: ReactNode[];
+  // How many of the rows have been dealt with since the page opened: still
+  // listed, no longer counted.
+  settled?: number;
 };
+const waiting = (card: CardSpec) => card.rows.length - (card.settled ?? 0);
 
 // One piece of work: a heading with how many, the first few rows, and
 // the rest on request. Cards in the same row of the grid share their top
@@ -263,7 +310,8 @@ function TodayCard({ card }: { card: CardSpec }) {
   const headingId = `today-${card.key}`;
   // The count chip only takes the card's color when there is something
   // in it; an empty card's "0" stays quiet.
-  const countTone = count > 0 && card.tone ? ` ds-count--${card.tone}` : "";
+  const left = waiting(card);
+  const countTone = left > 0 && card.tone ? ` ds-count--${card.tone}` : "";
 
   return (
     <section
@@ -276,7 +324,7 @@ function TodayCard({ card }: { card: CardSpec }) {
       <header className="ds-today-card__head">
         <h2 id={headingId} className="ds-section-heading">
           {card.title}
-          <span className={`ds-count${countTone}`}>{count}</span>
+          <span className={`ds-count${countTone}`}>{left}</span>
         </h2>
       </header>
       {count === 0 ? (
@@ -303,15 +351,22 @@ type RowKind = "no-contact" | "plan-missing" | "review-due" | "returned";
 // Someone with two problems legitimately appears in two cards — they are
 // two pieces of work. Each row shows only the reason it is filed under,
 // so the same person doesn't repeat an identical wall of pills twice.
-function ParticipantRowItem({ row, kind }: { row: ParticipantRow; kind: RowKind }) {
+function ParticipantRowItem({ row, kind, notes }: { row: ParticipantRow; kind: RowKind; notes: boolean }) {
   return (
     <li className="ds-today-card__row ds-cols ds-cols--wide">
-      <ParticipantLink
-        id={row.id}
-        firstName={row.firstName}
-        lastName={row.lastName}
-        tab={kind === "no-contact" ? undefined : "care-plan"}
-      />
+      <span className="min-w-0">
+        <ParticipantLink
+          id={row.id}
+          firstName={row.firstName}
+          lastName={row.lastName}
+          tab={kind === "no-contact" ? undefined : "care-plan"}
+        />
+        {notes && (
+          <span className="mt-1 block">
+            <NoteLink participantId={row.id} client={`${row.firstName} ${row.lastName}`} />
+          </span>
+        )}
+      </span>
       <div className="flex flex-wrap items-center gap-1.5">
         {kind === "no-contact" && (
           <>
@@ -322,6 +377,21 @@ function ParticipantRowItem({ row, kind }: { row: ParticipantRow; kind: RowKind 
         {kind !== "no-contact" && <CarePlanPills flags={row.flags.carePlan} />}
       </div>
     </li>
+  );
+}
+
+// Everyone on Today is on the reader's caseload with an open stay, so
+// anyone who writes notes can write one here; the page it opens checks.
+function NoteLink({ participantId, client, serviceDate }: { participantId: string; client: string; serviceDate?: string }) {
+  return (
+    <Link
+      to={newNoteHref(participantId, { serviceDate })}
+      state={{ back: "/" } satisfies NewNoteState}
+      aria-label={`Add a note for ${client}`}
+      className="ds-text-btn"
+    >
+      Add a note
+    </Link>
   );
 }
 
@@ -342,7 +412,7 @@ function ReturnedNoteItem({ note }: { note: ReturnedNote }) {
   );
 }
 
-function ReferralItem({ referral }: { referral: ReferralAwaitingOutcome }) {
+function ReferralItem({ referral, notes }: { referral: ReferralAwaitingOutcome; notes: boolean }) {
   return (
     <li className="ds-today-card__row ds-cols ds-cols--wide">
       <span className="min-w-0">
@@ -350,6 +420,11 @@ function ReferralItem({ referral }: { referral: ReferralAwaitingOutcome }) {
           {referral.firstName} {referral.lastName}
         </Link>
         <span className="block text-xs text-ds-muted">{referral.serviceType}, {referral.partnerName}</span>
+        {notes && (
+          <span className="mt-1 block">
+            <NoteLink participantId={referral.participantId} client={`${referral.firstName} ${referral.lastName}`} />
+          </span>
+        )}
       </span>
       <Pill tone={referral.overdue ? "warn" : "muted"}>
         {referral.daysWaiting === 0 ? "Sent today" : `${referral.daysWaiting} days waiting`}
@@ -358,48 +433,115 @@ function ReferralItem({ referral }: { referral: ReferralAwaitingOutcome }) {
   );
 }
 
-// An appointment: who, with whom and where, and when. Opens the tab its
-// outcome is recorded on.
-function AppointmentItem({ item, rides = [], me }: { item: ScheduledAppointment; rides?: UpcomingAppointment["rides"]; me: Me }) {
+// An appointment: who, with whom and where, and when. From its day on, what
+// happened is recorded here, and the note about it starts with its date.
+function AppointmentItem({
+  item,
+  rides = [],
+  me,
+  outcome,
+  onOutcome,
+}: {
+  item: ScheduledAppointment;
+  rides?: UpcomingAppointment["rides"];
+  me: Me;
+  outcome: AppointmentOutcome | null;
+  onOutcome: (outcome: AppointmentOutcome | null) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const client = `${item.firstName} ${item.lastName}`;
+
+  async function record(next: AppointmentOutcome | null) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/appointments/${item.id}/outcome`, { method: "POST", body: JSON.stringify({ outcome: next }) });
+      onOutcome(next);
+      setAsking(false);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const today = todayInOrg();
   const past = item.day < today;
+  const happened = item.day <= today;
   return (
-    <li className="ds-today-card__row ds-cols ds-cols--wide">
-      <span className="min-w-0">
-        <Link to={`/participants/${item.participantId}?tab=appointments`} className="ds-person hover:underline">
-          {item.firstName} {item.lastName}
-        </Link>
-        <span className="block text-xs text-ds-muted">
-          {item.withWhom} · {APPOINTMENT_KIND_LABELS[item.kind]}
+    <li className="ds-today-card__row">
+      <div className="ds-cols ds-cols--wide">
+        <span className="min-w-0">
+          <Link to={`/participants/${item.participantId}?tab=appointments`} className="ds-person hover:underline">
+            {item.firstName} {item.lastName}
+          </Link>
+          <span className="block text-xs text-ds-muted">
+            {item.withWhom} · {APPOINTMENT_KIND_LABELS[item.kind]}
+          </span>
+          {/* Where it was no longer helps anyone get there. */}
+          {item.location && !past && <span className="block text-xs text-ds-muted">{item.location}</span>}
+          {rides.map((ride) => (
+            <span key={ride.id} className="block text-xs text-ds-secondary">
+              Ride{ride.day !== item.day && <> <DateText value={ride.day} /></>}
+              {ride.time && ` at ${formatClockTime(ride.time)}`} · {RIDE_KIND_LABELS[ride.kind]}
+            </span>
+          ))}
+          {/* Whose client, when it isn't the reader's own. */}
+          {item.workerName && item.workerId !== me.id && (
+            <span className="block text-xs text-ds-muted">Case manager: {item.workerName}</span>
+          )}
+          <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+            {happened && !asking && (
+              <button
+                type="button"
+                className="ds-text-btn"
+                aria-label={`${outcome ? "Change" : "Record"} the outcome of ${client}'s appointment`}
+                onClick={() => setAsking(true)}
+              >
+                {outcome ? "Change outcome" : "Record outcome"}
+              </button>
+            )}
+            {can(me, "notes.write") && (
+              <NoteLink participantId={item.participantId} client={client} serviceDate={happened ? item.day : undefined} />
+            )}
+          </span>
         </span>
-        {/* Where it was no longer helps anyone get there. */}
-        {item.location && !past && <span className="block text-xs text-ds-muted">{item.location}</span>}
-        {rides.map((ride) => (
-          <span key={ride.id} className="block text-xs text-ds-secondary">
-            Ride{ride.day !== item.day && <> <DateText value={ride.day} /></>}
-            {ride.time && ` at ${formatClockTime(ride.time)}`} · {RIDE_KIND_LABELS[ride.kind]}
-          </span>
-        ))}
-        {/* Whose client, when it isn't the reader's own. */}
-        {item.workerName && item.workerId !== me.id && (
-          <span className="block text-xs text-ds-muted">Case manager: {item.workerName}</span>
-        )}
-      </span>
-      <span className="text-xs text-ds-secondary">
-        {item.day === today ? (
-          <Pill tone="ok">Today</Pill>
-        ) : item.day === addDays(today, 1) ? (
-          <Pill tone="muted">Tomorrow</Pill>
-        ) : (
-          <DateText value={item.day} />
-        )}
-        {item.time && <span className="mt-0.5 block">{formatClockTime(item.time)}</span>}
-        {past && (
-          <span className="mt-1 block">
-            <Pill tone="warn">Outcome not recorded</Pill>
-          </span>
-        )}
-      </span>
+        <span className="text-xs text-ds-secondary">
+          {item.day === today ? (
+            <Pill tone="ok">Today</Pill>
+          ) : item.day === addDays(today, 1) ? (
+            <Pill tone="muted">Tomorrow</Pill>
+          ) : (
+            <DateText value={item.day} />
+          )}
+          {item.time && <span className="mt-0.5 block">{formatClockTime(item.time)}</span>}
+          {(past || outcome) && (
+            <span className="mt-1 block" role="status">
+              {outcome ? (
+                <Pill tone={outcome === "kept" ? "ok" : outcome === "missed" ? "alert" : "muted"}>{APPOINTMENT_OUTCOME_LABELS[outcome]}</Pill>
+              ) : (
+                <Pill tone="warn">Outcome not recorded</Pill>
+              )}
+            </span>
+          )}
+        </span>
+      </div>
+      {asking && (
+        <div className="mt-2">
+          <OutcomeForm
+            appointment={{ appointmentDate: item.day, outcome }}
+            busy={busy}
+            error={error}
+            onCancel={() => {
+              setError(null);
+              setAsking(false);
+            }}
+            onSubmit={(next) => void record(next)}
+          />
+        </div>
+      )}
     </li>
   );
 }

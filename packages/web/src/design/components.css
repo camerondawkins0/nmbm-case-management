@@ -717,6 +717,16 @@ button.ds-stat { width: 100%; text-align: left; font: inherit; cursor: pointer; 
    than grey, so the gold-and-black pill stays the only strong mark. */
 .ds-side__head { padding-bottom: var(--space-4); margin-bottom: var(--space-2); border-bottom: 1px solid var(--app-line); }
 .ds-side__nav { padding-top: var(--space-1); }
+/* The client search, above the links it saves going through: outlined like
+   the box it opens. Its icon keeps the rail's 22px edge. */
+.ds-side__find { padding: var(--space-1) 16px var(--space-2) 10px; }
+.ds-side__find .ds-side__link { box-shadow: inset 0 0 0 1px var(--border-control); }
+.ds-side__find .ds-side__link:focus-visible { box-shadow: var(--focus-ring); }
+.ds-topbar__find { margin-left: auto; }
+.ds-topbar .ds-topbar__find + .ds-bell { margin-left: 0; }
+/* Room for the results, so the dialog doesn't grow and shrink as they
+   come and go. */
+.ds-find { min-height: min(22rem, 60dvh); padding: 3px; }
 .ds-side__link:hover:not(.is-active) { background: color-mix(in srgb, var(--gold) 9%, var(--surface)); color: var(--ink); }
 .ds-avatar { margin-left: -4px; background: color-mix(in srgb, var(--gold) 22%, var(--surface-raised)); border-color: color-mix(in srgb, var(--gold) 40%, var(--app-line)); }
 [data-theme="high-contrast"] .ds-side__link:hover:not(.is-active) { background: none; }
@@ -928,6 +938,11 @@ time.ds-num { white-space: nowrap; }
 .ds-table td { padding: 12px var(--space-3); }
 .ds-table tr > :first-child { padding-left: var(--space-4); }
 .ds-table tr > :last-child { padding-right: var(--space-4); }
+/* A heading that sorts: the heading's own look, and which way it runs. */
+.ds-table__sort { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
+.ds-table__sort:hover, th[aria-sort] .ds-table__sort { color: var(--ink); }
+.ds-table__sort-mark { display: inline-block; width: 1em; margin-left: 4px; font-size: 9px; text-align: center; opacity: .55; }
+th[aria-sort] .ds-table__sort-mark { opacity: 1; }
 .ds-table--tight th, .ds-table--tight td { padding-left: var(--space-2); padding-right: var(--space-2); }
 /* Where the columns don't fit, a card per row: what the row is about, then
    each value with its column's name. On a phone the names are one column as

@@ -132,6 +132,11 @@ theme. Below 768px it is a drawer opened from a bar at the top. Review
 queues and admin pages are labeled groups. The person's name opens a
 panel with the theme picker. Sign out is never inside a panel.
 
+"Find a client" sits above the links, and in the phone's top bar. It opens
+a dialog (`components/find-client.tsx`) with the search and the last five
+clients opened. The browser keeps only their record ids, per staff account
+(`lib/recent-clients.ts`); names come from the server each time.
+
 The design system's AppShell is a top bar, so the sidebar reuses its parts
 (logo, product name, nav link and active colors, name and roles) laid out
 in a column. The panel is built from the system's tokens, because the
@@ -149,6 +154,15 @@ That is measured on the record itself (a container query), not the
 window, because the sidebar takes a different share when collapsed.
 Long lists (contacts, housing work) show the latest 10 with a button for
 the rest (`components/show-more.tsx`).
+
+"Add a note" is in the record's header, above the tabs, so it is there on
+every tab. A note put down unsaved goes back to the page it was started
+from (the tab, or Today); a saved one goes to the record's overview.
+
+Phone numbers, email addresses and street addresses are links
+(`components/contact-links.tsx`). "Get directions" opens Google Maps with
+the street address only, and only when pressed: no name, no unit or shelter
+line, and no referrer.
 
 ## Themes
 

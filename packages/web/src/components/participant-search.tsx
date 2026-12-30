@@ -67,7 +67,16 @@ export function useParticipantSearch(query: { q?: string; dob?: string } | null)
   return results;
 }
 
-export function SearchResults({ results, compact = false }: { results: SearchResult[]; compact?: boolean }) {
+export function SearchResults({
+  results,
+  compact = false,
+  onOpen,
+}: {
+  results: SearchResult[];
+  compact?: boolean;
+  /** Pressing a name, for a list that should get out of the way. */
+  onOpen?: () => void;
+}) {
   if (results.length === 0) {
     return <p className="py-3 text-sm text-ds-muted">No matching records you can open.</p>;
   }
@@ -76,7 +85,7 @@ export function SearchResults({ results, compact = false }: { results: SearchRes
       {results.map((r) => (
         <li key={r.id} className={`ds-cols ds-cols--wide px-4 ${compact ? "py-2" : "py-3"} text-sm`}>
           <span>
-            <Link to={`/participants/${r.id}`} className="ds-person hover:underline">
+            <Link to={`/participants/${r.id}`} onClick={onOpen} className="ds-person hover:underline">
               {r.firstName} {r.lastName}
             </Link>
             <span className="block text-xs text-ds-muted">

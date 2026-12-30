@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { CONSENT_TYPE_LABELS, PARTICIPANT_LABEL_PLURAL, intakeAnswerText } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { useClientTab } from "../lib/tab-title.js";
 import type { IntakeItem, IntakeRecord, ParticipantDetail } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
@@ -18,15 +19,18 @@ export default function IntakeViewPage() {
   const { id } = useParams();
   const [intake, setIntake] = useState<IntakeRecord | null>(null);
   const [name, setName] = useState<string | null>(null);
+  const [clientId, setClientId] = useState<string | null>(null);
+  useClientTab(clientId, "Intake form");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api<IntakeRecord>(`/api/intakes/${id}`)
       .then((i) => {
         setIntake(i);
-        return api<ParticipantDetail>(`/api/participants/${i.participantId}`).then((r) =>
-          setName(`${r.firstName} ${r.lastName}`),
-        );
+        return api<ParticipantDetail>(`/api/participants/${i.participantId}`).then((r) => {
+          setName(`${r.firstName} ${r.lastName}`);
+          setClientId(r.clientId);
+        });
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load the intake"));
   }, [id]);

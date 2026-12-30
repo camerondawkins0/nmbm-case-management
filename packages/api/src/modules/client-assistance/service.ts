@@ -7,9 +7,12 @@ import {
   APPOINTMENT_KIND_LABELS,
   APPOINTMENT_OUTCOME_LABELS,
   arrangementState,
+  daysBetween,
   FINANCIAL_ASSISTANCE_KIND_LABELS,
   RIDE_KIND_LABELS,
   RIDE_OUTCOME_LABELS,
+  repeatDays,
+  sameAppointmentOn,
   SCHEDULE_DAYS,
   todayInOrg,
   type appointmentCreateSchema,
@@ -17,6 +20,7 @@ import {
   type appointmentUpdateSchema,
   type financialAssistanceCreateSchema,
   type financialAssistanceUpdateSchema,
+  type Repeat,
   type rideCreateSchema,
   type rideOutcomeSchema,
   type rideUpdateSchema,
@@ -75,6 +79,11 @@ function outcomeFits(outcome: string | null | undefined, day: string) {
     throw unprocessable("That day hasn't come yet. Record what happened once it has");
   }
 }
+
+// The trail's words for the rest of a run, after its first day: one line
+// for the lot, as it was one thing somebody did.
+const repeated = (days: string[], repeat: Repeat | null | undefined) =>
+  repeat ? `, then every ${repeat.everyWeeks === 1 ? "week" : `${repeat.everyWeeks} weeks`} to ${days.at(-1)}, ${days.length} in all` : "";
 
 // What an edit changed. Dates and money are written into the trail old and
 // new, since the row keeps only the latest; anything typed (an address, a
@@ -136,22 +145,36 @@ export async function appointmentsFor(db: Db, participantId: string) {
   }));
 }
 
+/** Adds one, or a run of them; answers with the first. */
 export async function addAppointment(db: Db, participantId: string, input: In<typeof appointmentCreateSchema>, actorId: string) {
   const episode = await openEpisode(db, participantId);
-  const { outcome, ...fields } = input;
+  const { outcome, repeat, ...fields } = input;
   outcomeFits(outcome, input.appointmentDate);
-  const [row] = await db
-    .insert(appointments)
-    .values({ ...fields, ...outcomeFields(outcome, actorId), participantId, episodeId: episode.id, recordedById: actorId })
-    .returning();
-  await writeAudit(db, {
-    actorUserId: actorId,
-    action: "appointment.recorded",
-    entityType: "participant",
-    entityId: participantId,
-    detail: `${APPOINTMENT_KIND_LABELS[input.kind]}, ${input.appointmentDate}${outcome ? `, ${APPOINTMENT_OUTCOME_LABELS[outcome].toLowerCase()}` : ""}`,
+  const days = repeatDays(input.appointmentDate, repeat);
+  return db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    const rows = await tx
+      .insert(appointments)
+      .values(
+        days.map((appointmentDate, i) => ({
+          ...fields,
+          ...outcomeFields(i === 0 ? outcome : null, actorId),
+          appointmentDate,
+          participantId,
+          episodeId: episode.id,
+          recordedById: actorId,
+        })),
+      )
+      .returning();
+    await writeAudit(tx, {
+      actorUserId: actorId,
+      action: "appointment.recorded",
+      entityType: "participant",
+      entityId: participantId,
+      detail: `${APPOINTMENT_KIND_LABELS[input.kind]}, ${input.appointmentDate}${outcome ? `, ${APPOINTMENT_OUTCOME_LABELS[outcome].toLowerCase()}` : ""}${repeated(days, repeat)}`,
+    });
+    return rows[0];
   });
-  return row;
 }
 
 export async function updateAppointment(db: Db, id: string, input: In<typeof appointmentUpdateSchema>, actorId: string) {
@@ -237,23 +260,54 @@ async function assertOwnAppointment(db: Db, participantId: string, appointmentId
   if (!row || row.voidedAt) throw unprocessable("Choose one of this client's appointments");
 }
 
+// Which appointment each ride of a run is for: the first is for the one
+// chosen, and a later week's for that week's turn of it. Linked to the first
+// they'd all sit on its line on Today, on a day it isn't. A week with no
+// such appointment gets a ride for none.
+async function appointmentsForRun(db: Db, participantId: string, appointmentId: string | null | undefined, days: string[]) {
+  if (!appointmentId || days.length === 1) return days.map((_, i) => (i === 0 ? (appointmentId ?? null) : null));
+  const own = await db.select().from(appointments).where(eq(appointments.participantId, participantId));
+  const chosen = own.find((a) => a.id === appointmentId)!;
+  return days.map((day, i) =>
+    i === 0 ? appointmentId : (sameAppointmentOn(own, chosen, addDays(chosen.appointmentDate, daysBetween(days[0]!, day)))?.id ?? null),
+  );
+}
+
+/** Adds one, or a run of them; answers with the first. */
 export async function addRide(db: Db, participantId: string, input: In<typeof rideCreateSchema>, actorId: string) {
   const episode = await openEpisode(db, participantId);
-  const { outcome, ...fields } = input;
+  const { outcome, repeat, ...fields } = input;
   outcomeFits(outcome, input.rideDate);
   await assertOwnAppointment(db, participantId, input.appointmentId);
-  const [row] = await db
-    .insert(rides)
-    .values({ ...fields, ...outcomeFields(outcome, actorId), participantId, episodeId: episode.id, recordedById: actorId })
-    .returning();
-  await writeAudit(db, {
-    actorUserId: actorId,
-    action: "ride.recorded",
-    entityType: "participant",
-    entityId: participantId,
-    detail: `${RIDE_KIND_LABELS[input.kind]}, ${input.rideDate}${input.price ? `, $${input.price}` : ""}`,
+  const days = repeatDays(input.rideDate, repeat);
+  const linked = await appointmentsForRun(db, participantId, input.appointmentId, days);
+  return db.transaction(async (raw) => {
+    const tx = raw as unknown as Db;
+    const rows = await tx
+      .insert(rides)
+      .values(
+        days.map((rideDate, i) => ({
+          ...fields,
+          ...outcomeFields(i === 0 ? outcome : null, actorId),
+          rideDate,
+          appointmentId: linked[i],
+          // A booking's confirmation number is that booking's alone.
+          driverOrConfirmation: i === 0 ? fields.driverOrConfirmation : null,
+          participantId,
+          episodeId: episode.id,
+          recordedById: actorId,
+        })),
+      )
+      .returning();
+    await writeAudit(tx, {
+      actorUserId: actorId,
+      action: "ride.recorded",
+      entityType: "participant",
+      entityId: participantId,
+      detail: `${RIDE_KIND_LABELS[input.kind]}, ${input.rideDate}${input.price ? `, $${input.price}${repeat ? " each" : ""}` : ""}${repeated(days, repeat)}`,
+    });
+    return rows[0];
   });
-  return row;
 }
 
 export async function updateRide(db: Db, id: string, input: In<typeof rideUpdateSchema>, actorId: string) {

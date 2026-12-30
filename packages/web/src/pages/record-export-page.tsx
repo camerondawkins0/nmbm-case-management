@@ -24,6 +24,7 @@ import {
   RIDE_OUTCOME_LABELS,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { useClientTab } from "../lib/tab-title.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import {
   ASSESSMENT_MODE_LABELS,
@@ -63,13 +64,15 @@ export default function RecordExportPage() {
   const [doc, setDoc] = useState<RecordExport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Only for the breadcrumb, before the export (which has the name) is made.
-  const [clientName, setClientName] = useState<string | null>(null);
+  // For the breadcrumb, before the export (which has the name) is made, and
+  // for the tab, whose title is what the browser names a saved PDF.
+  const [client, setClient] = useState<{ clientId: string; firstName: string; lastName: string } | null>(null);
+  useClientTab(client?.clientId, "Export");
   useEffect(() => {
     if (!id) return;
-    api<{ firstName: string; lastName: string }>(`/api/participants/${id}`)
-      .then((r) => setClientName(`${r.firstName} ${r.lastName}`))
-      .catch(() => setClientName(null));
+    api<{ clientId: string; firstName: string; lastName: string }>(`/api/participants/${id}`)
+      .then(setClient)
+      .catch(() => setClient(null));
   }, [id]);
 
   async function create(e: React.FormEvent) {
@@ -103,7 +106,7 @@ export default function RecordExportPage() {
 
   const trail = [
     { label: PARTICIPANT_LABEL_PLURAL, to: "/participants" },
-    { label: doc ? `${doc.participant.firstName} ${doc.participant.lastName}` : clientName ?? "Record", to: `/participants/${id}` },
+    { label: doc ? `${doc.participant.firstName} ${doc.participant.lastName}` : client ? `${client.firstName} ${client.lastName}` : "Record", to: `/participants/${id}` },
     { label: "Export" },
   ];
 

@@ -93,6 +93,8 @@ export type ParticipantRow = {
   episodeId: string | null;
   episodeStatus: string | null;
   startDate: string | null;
+  // The last day anyone reached them this stay; null when nobody has yet.
+  lastContactDate: string | null;
   carePlanId: string | null;
   carePlanGoals: string | null;
   carePlanReviewNote: string | null;
@@ -125,6 +127,9 @@ export type ParticipantNote = {
   serviceDate: string;
   // The note service it was for, by its current name; null before services were listed.
   serviceName: string | null;
+  // When that's a subcategory, the service it's under.
+  serviceParentId: string | null;
+  serviceParentName: string | null;
   // The care plan goal it was for, if any, with that goal's category.
   goalId: string | null;
   goalTitle: string | null;
@@ -177,6 +182,7 @@ export type NoteRevision = {
 export type NoteDetail = ParticipantNote & {
   participant: {
     id: string;
+    clientId: string;
     firstName: string;
     lastName: string;
     dateOfBirth: string | null;
@@ -529,6 +535,7 @@ export type FollowUpQueueItem = {
   firstName: string;
   lastName: string;
   dateOfBirth: string;
+  phone: string | null;
   months: 3 | 5 | 9 | 12;
   dueDate: string;
   lapsesOn: string;
@@ -549,6 +556,7 @@ export type ReEnrollmentRequest = {
   firstName: string;
   lastName: string;
   dateOfBirth: string;
+  phone: string | null;
   milestoneMonths: number;
   note: string | null;
   calledAt: string;
