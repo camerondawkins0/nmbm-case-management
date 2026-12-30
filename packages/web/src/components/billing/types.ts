@@ -3,6 +3,7 @@ import type {
   EcmInvoiceStatus,
   EcmModality,
   EcmOutreachOutcome,
+  EcmPopulation,
   EcmStaffType,
   EncounterState,
   CsLineState,
@@ -29,7 +30,11 @@ export type EcmEnrollment = {
   contractId: string;
   contractName: string;
   payer: Payer | null;
+  population: EcmPopulation | null;
+  // As typed, from before there was a list.
   populationOfFocus: string | null;
+  planNotifiedOn: string | null;
+  endNotifiedOn: string | null;
   enrollmentDate: string;
   disenrollmentDate: string | null;
   disenrollmentReason: string | null;
@@ -83,6 +88,8 @@ export type CsLine = {
   authorizationNumber: string | null;
   renderedByName: string | null;
   minutes: number | null;
+  // The contact note the work is, if it was written as one.
+  noteId: string | null;
   hcpcsCodeId: string;
   hcpcsCode: string;
   modifier: string | null;

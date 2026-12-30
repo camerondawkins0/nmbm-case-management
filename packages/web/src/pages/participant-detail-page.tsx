@@ -16,7 +16,7 @@ import type {
 import { KioskHandover } from "../components/kiosk-handover.js";
 import { LinkHandover } from "../components/participant-link.js";
 import type { EpisodeClosureReason } from "@nmbm/shared";
-import { CarePlanPills, MolinaLetterPill, NoContactPill, Pill } from "../components/flags.js";
+import { CarePlanPills, ContactPill, MolinaLetterPill, NoContactPill, Pill } from "../components/flags.js";
 import { CarePlanSection } from "../components/care-plan-section.js";
 import { CategoryTag } from "../components/care-plan-goals.js";
 import { ConsentsSection } from "../components/consents-section.js";
@@ -35,7 +35,7 @@ import { AppointmentsSection } from "../components/appointments-section.js";
 import { TransportationSection } from "../components/transportation-section.js";
 import { FinancialAssistanceSection } from "../components/financial-assistance-section.js";
 import { PlacementsPanel } from "../components/interim-housing/placements-panel.js";
-import { PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
+import { OUTREACH_HOURS, PARTICIPANT_LABEL_PLURAL, todayInOrg } from "@nmbm/shared";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { TabList, TabPanel } from "../components/tabs.js";
 import { useShowMore } from "../components/show-more.js";
@@ -46,6 +46,9 @@ import { UnfinishedNotes } from "../components/unfinished-notes.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { ClientTagsSection, TagChips } from "../components/client-tags.js";
 import { BillingSection } from "../components/billing/billing-section.js";
+import { SupportPeopleSection } from "../components/support-people.js";
+import { ClientCompliance } from "../components/compliance-report.js";
+import { FirstOutreach, OutreachAnswerText } from "../components/first-outreach.js";
 import { PageHeader } from "../components/page-header.js";
 import { Dialog } from "../components/dialog.js";
 import { rememberClient } from "../lib/recent-clients.js";
@@ -63,6 +66,7 @@ const RECORD_TABS = [
   { id: "forms", label: "Forms & documents" },
   { id: "referrals", label: "Referrals & programs" },
   { id: "case", label: "Case" },
+  { id: "compliance", label: "Compliance" },
 ] as const;
 
 export default function ParticipantDetailPage({ me }: { me: Me }) {
@@ -87,6 +91,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   // with it, so the two are tracked separately.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // The button refused can be well down a long tab, and this is at the top.
+  const errorShown = useCallback((el: HTMLElement | null) => el?.scrollIntoView({ block: "center" }), []);
   // Moved on when a receipt goes up from another tab, so Documents reads its
   // list again.
   const [documentsVersion, setDocumentsVersion] = useState(0);
@@ -132,6 +138,10 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   const { noContact, carePlan } = record.flags;
   const isOpen = record.episodeStatus === "open";
   const lastEpisode = record.episodes[0];
+  const canLogOutreach = can(me, "notes.write") && record.canWrite && isOpen;
+  const outreachWaiting = record.referralsIn.find(
+    (r) => r.episodeId === record.episodeId && (r.outreach?.state === "due" || r.outreach?.state === "missed"),
+  )?.outreach;
   // The new-note page checks again, and the server on saving.
   const canAddNote = can(me, "notes.write") && record.canWrite && isOpen && !!record.episodeId;
 
@@ -265,9 +275,27 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
         </p>
       )}
       {actionError && (
-        <p className="nmbm-alert nmbm-alert--alert mt-4">
+        <p key={actionError} ref={errorShown} role="alert" className="nmbm-alert nmbm-alert--alert mt-4">
           {actionError}
         </p>
+      )}
+
+      {/* The plans' 72 hours: asked here until somebody has reached out, so
+          the case manager sees it whichever tab they open. */}
+      {isOpen && outreachWaiting && (
+        <div className={`nmbm-alert ${outreachWaiting.state === "missed" ? "nmbm-alert--alert" : "nmbm-alert--warn"} mt-6`}>
+          <div className="nmbm-alert__body">
+            <p className="font-medium">Was this client reached out to within {OUTREACH_HOURS} hours?</p>
+            <p className="mt-1">
+              <OutreachAnswerText outreach={outreachWaiting} now={new Date()} />{" "}
+              {tab !== "referrals" && (
+                <button type="button" className="ds-text-btn" onClick={() => chooseTab("referrals")}>
+                  Log an attempt
+                </button>
+              )}
+            </p>
+          </div>
+        </div>
       )}
 
       {/* M6: the prompt appears where the worker already is, rather than
@@ -310,7 +338,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
         </div>
       )}
 
-      <TabList tabs={[...RECORD_TABS]} active={tab} onChange={chooseTab} idPrefix="record" label="Record sections" />
+      {/* A closed case isn't checked: nothing on it is due. */}
+      <TabList tabs={RECORD_TABS.filter((t) => isOpen || t.id !== "compliance")} active={tab} onChange={chooseTab} idPrefix="record" label="Record sections" />
 
       {/* Overview: the day-to-day of a case. The contact history leads,
           because it's what a worker opens the record to see; writing a note
@@ -340,9 +369,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                         ) : (
                           <span className="ds-contact-row__text">{note.body}</span>
                         )}
-                        <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
-                          {note.contactResult === "contacted" ? "Reached" : "No contact"}
-                        </Pill>
+                        <ContactPill result={note.contactResult} />
                       </span>
                       {/* The care plan goal it was for, when the writer said. */}
                       {note.goalId && (
@@ -439,7 +466,18 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
       <TabPanel id="housing" active={tab} idPrefix="record">
         <div className="ds-col">
             <PlacementsPanel participantId={record.id} me={me} />
-            <HousingSection record={record} me={me} onChanged={setNotice} onError={setActionError} />
+            <HousingSection
+              record={record}
+              me={me}
+              onChanged={(message) => {
+                setActionError(null);
+                setNotice(message);
+              }}
+              onError={(message) => {
+                setNotice(null);
+                setActionError(message);
+              }}
+            />
         </div>
       </TabPanel>
 
@@ -513,8 +551,29 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                   {record.referralsIn.map((r) => (
                     <li key={r.id}>
                       <span className="font-medium text-ds-ink">{r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]}</span>
-                      <span className="text-xs text-ds-muted"> · received <DateText value={r.receivedDate} /></span>
+                      <span className="text-xs text-ds-muted">
+                        {" "}
+                        · received {r.receivedAt ? <Timestamp at={r.receivedAt} withTime /> : <DateText value={r.receivedDate} />}
+                      </span>
                       <p className="text-ds-secondary">{r.reason}</p>
+                      {(r.outreach || r.attempts.length > 0) && (
+                        <FirstOutreach
+                          outreach={r.outreach}
+                          attempts={r.attempts}
+                          priority={r.priority}
+                          logUrl={canLogOutreach ? `/api/participants/${record.id}/referrals-in/${r.id}/outreach` : null}
+                          reason={
+                            canLogOutreach
+                              ? { url: `/api/participants/${record.id}/referrals-in/${r.id}/late-reason`, method: "POST" }
+                              : null
+                          }
+                          canVoid={(a) => canLogOutreach && (a.recordedById === me.id || can(me, "incoming_referrals.manage"))}
+                          onChanged={(message) => {
+                            setNotice(message);
+                            load();
+                          }}
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -557,6 +616,11 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
             )}
           </div>
         </div>
+      </TabPanel>
+
+      <TabPanel id="compliance" active={tab} idPrefix="record">
+        {/* Read when it's opened, so it follows what was just put right. */}
+        {tab === "compliance" && <ClientCompliance participantId={record.id} me={me} onTab={chooseTab} />}
       </TabPanel>
 
       <TabPanel id="case" active={tab} idPrefix="record">
@@ -646,6 +710,17 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 }}
               />
             )}
+            <SupportPeopleSection
+              participantId={record.id}
+              support={record.supportPeople}
+              consents={record.consents}
+              editable={can(me, "participants.update") && record.canWrite}
+              onChanged={(message) => {
+                setActionError(null);
+                setNotice(message);
+                load();
+              }}
+            />
           </div>
           <div className="ds-col">
             <ClientTagsSection

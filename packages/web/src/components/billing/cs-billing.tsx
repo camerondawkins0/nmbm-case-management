@@ -24,6 +24,7 @@ const primary = "nmbm-btn nmbm-btn--dark nmbm-btn--sm";
 export const CS_STATE_TONE: Record<CsLineState, "ok" | "warn" | "alert" | "muted" | "gold"> = {
   ready: "ok",
   no_contract: "alert",
+  awaiting_note: "warn",
   invoiced: "gold",
   voided: "muted",
 };

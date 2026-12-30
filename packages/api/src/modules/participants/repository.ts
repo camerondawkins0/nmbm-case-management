@@ -41,6 +41,7 @@ const listSelection = {
   carePlanReviewDue: carePlans.nextReviewDue,
   carePlanGoals: carePlans.goals,
   carePlanReviewNote: carePlans.reviewNote,
+  carePlanCoverage: carePlans.coverage,
   consecutiveNoContacts: vNoContactCounts.consecutiveNoContacts,
   // The last day anyone reached them this stay. An attempt that failed
   // isn't a contact, and an earlier stay's says nothing about this one.
@@ -196,6 +197,8 @@ const noteSelection = {
   // answers, shown question by question; `body` is the same as text.
   templateVersionId: notes.templateVersionId,
   templateAnswers: notes.templateAnswers,
+  // The time, how it was made, what it covered and who was there.
+  contactDetails: notes.contactDetails,
   templateId: notes.templateId,
   templateName: sql<string | null>`(select t.name from "note_templates" t where t.id = "notes"."template_id")`,
   createdAt: notes.createdAt,
@@ -207,6 +210,15 @@ const noteSelection = {
   status: notes.status,
   reviewNote: notes.reviewNote,
   approvedAt: notes.approvedAt,
+  // Housing work (housing/work-notes.ts): what was done, and the
+  // authorization it's logged under. None, with minutes, is waiting, unless
+  // somebody took it off.
+  workMinutes: notes.workMinutes,
+  workMethod: notes.workMethod,
+  housingOffReason: notes.housingOffReason,
+  housingAuthorizationId: sql<string | null>`(select hs.authorization_id from "housing_services" hs where hs.note_id = "notes"."id" and hs.voided_at is null)`,
+  housingAuthorizationNumber: sql<string | null>`(select ca.authorization_number from "housing_services" hs join "cs_authorizations" ca on ca.id = hs.authorization_id where hs.note_id = "notes"."id" and hs.voided_at is null)`,
+  housingCounts: sql<boolean>`exists (select 1 from "config_list_items" s where s.id = "notes"."service_id" and s.housing_services is not null)`,
 };
 
 function noteQuery(db: Db) {
@@ -245,6 +257,8 @@ const detailsSelection = {
   emergencyContactName: participants.emergencyContactName,
   emergencyContactPhone: participants.emergencyContactPhone,
   emergencyContactRelationship: participants.emergencyContactRelationship,
+  primaryCareName: participants.primaryCareName,
+  primaryCarePhone: participants.primaryCarePhone,
   updatedAt: participants.detailsUpdatedAt,
 };
 

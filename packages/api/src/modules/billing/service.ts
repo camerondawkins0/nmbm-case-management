@@ -16,6 +16,7 @@ import {
   type EcmEncounterInput,
   type EcmEncounterUpdate,
   type EcmEnrollmentInput,
+  type EcmEnrollmentUpdate,
   type EcmEventType,
   type EcmInvoiceInput,
   type EcmInvoiceStatus,
@@ -25,6 +26,7 @@ import {
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { toCsv } from "../../lib/csv.js";
+import { lockClient } from "../../lib/client-lock.js";
 import * as repo from "./repository.js";
 import * as cs from "./community-supports.js";
 
@@ -137,16 +139,10 @@ export async function setStaffNpi(db: Db, userId: string, npi: string | null, ac
 
 // --- Enrollment -----------------------------------------------------------
 
-// Holds the client's row for the rest of the transaction, so two people
-// enrolling the same client at once take turns and the overlap check
-// sees the other's.
-async function lockClient(t: Db, participantId: string) {
-  await t.execute(sql`select 1 from "participants" where "id" = ${participantId}::uuid for update`);
-}
-
 export async function enroll(db: Db, participantId: string, input: EcmEnrollmentInput, actorId: string) {
   const contract = await repo.findContract(db, input.contractId);
   if (!contract) throw notFound("Contract not found");
+  assertToldAlready(input.planNotifiedOn);
   if (!contract.active) throw unprocessable(`${contract.name} has been retired, so nobody new is enrolled under it`);
   return db.transaction(async (raw) => {
     const t = tx(raw);
@@ -179,7 +175,8 @@ export async function enroll(db: Db, participantId: string, input: EcmEnrollment
       .values({
         participantId,
         contractId: input.contractId,
-        populationOfFocus: input.populationOfFocus ?? null,
+        population: input.population ?? null,
+        planNotifiedOn: input.planNotifiedOn ?? null,
         enrollmentDate: input.enrollmentDate,
         recordedById: actorId,
       })
@@ -202,13 +199,14 @@ export async function enroll(db: Db, participantId: string, input: EcmEnrollment
 export async function disenroll(
   db: Db,
   enrollmentId: string,
-  input: { disenrollmentDate: string; disenrollmentReason: string },
+  input: { disenrollmentDate: string; disenrollmentReason: string; endNotifiedOn?: string | null },
   actorId: string,
 ) {
   const existing = await repo.findEnrollment(db, enrollmentId);
   if (!existing) throw notFound("Enrollment not found");
   if (existing.disenrollmentDate) throw conflict("That enrollment has already ended");
   if (input.disenrollmentDate < existing.enrollmentDate) throw unprocessable("An enrollment can't end before it started");
+  assertToldAlready(input.endNotifiedOn);
   return db.transaction(async (raw) => {
     const t = tx(raw);
     await lockClient(t, existing.participantId);
@@ -225,7 +223,7 @@ export async function disenroll(
     }
     const [row] = await t
       .update(ecmEnrollments)
-      .set({ ...input, disenrolledById: actorId })
+      .set({ ...input, endNotifiedOn: input.endNotifiedOn ?? null, disenrolledById: actorId })
       .where(and(eq(ecmEnrollments.id, enrollmentId), isNull(ecmEnrollments.disenrollmentDate)))
       .returning();
     if (!row) throw conflict("That enrollment has already ended");
@@ -237,6 +235,38 @@ export async function disenroll(
       detail: `ECM ended ${input.disenrollmentDate}: ${input.disenrollmentReason}`,
     });
     return row;
+  });
+}
+
+// The plan can be told before an enrollment ends or starts, never tomorrow.
+function assertToldAlready(day: string | null | undefined) {
+  if (day && day > todayInOrg()) throw unprocessable("That day hasn't come yet. Record it once the plan has been told.");
+}
+
+/** Fills in what an enrollment didn't say when it was recorded. */
+export async function updateEnrollment(db: Db, enrollmentId: string, input: EcmEnrollmentUpdate, actorId: string) {
+  assertToldAlready(input.planNotifiedOn);
+  assertToldAlready(input.endNotifiedOn);
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    const [existing] = await t.select().from(ecmEnrollments).where(eq(ecmEnrollments.id, enrollmentId)).for("update");
+    if (!existing) throw notFound("Enrollment not found");
+    if (input.endNotifiedOn && !existing.disenrollmentDate) throw conflict("That enrollment hasn't ended");
+    const changed: string[] = [];
+    if (input.population !== undefined && input.population !== existing.population) changed.push("population of focus");
+    for (const [key, name] of [["planNotifiedOn", "plan told"], ["endNotifiedOn", "plan told it ended"]] as const) {
+      if (input[key] !== undefined && input[key] !== existing[key]) changed.push(`${name} ${existing[key] ?? "none"} to ${input[key] ?? "none"}`);
+    }
+    if (changed.length === 0) return existing;
+    const [row] = await t.update(ecmEnrollments).set(input).where(eq(ecmEnrollments.id, enrollmentId)).returning();
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.enrollment_changed",
+      entityType: "participant",
+      entityId: existing.participantId,
+      detail: `Changed: ${changed.join("; ")}`,
+    });
+    return row!;
   });
 }
 
@@ -269,6 +299,11 @@ async function derive(
       "This note was written before notes recorded whether clinical staff wrote them, so what it bills as can't be worked out.",
     );
   }
+  // Housing work done without the client bills as Community Supports, or
+  // not at all: every ECM code here is a contact with them or an attempt.
+  if (note.contactResult === "on_behalf") {
+    throw unprocessable("Work done on their behalf can't bill as ECM. Bill it as housing work, on the Housing tab.");
+  }
   // A missed contact is outreach that didn't reach them, and nothing else.
   if (note.contactResult === "no_contact" && eventType !== "outreach") {
     throw unprocessable("A note recording no contact can only bill as outreach that didn't reach them.");
@@ -300,6 +335,14 @@ export async function recordEncounter(db: Db, noteId: string, input: EcmEncounte
 
   return db.transaction(async (raw) => {
     const t = tx(raw);
+    // One contact is paid for once: not as ECM and Community Supports both
+    // (community-supports.assertNotEcm is the other way).
+    await lockClient(t, note.participantId);
+    const housing = (await t.execute(sql`
+      SELECT count(*)::int AS n FROM cs_billing_lines l JOIN housing_services s ON s.id = l.housing_service_id
+      WHERE s.note_id = ${noteId}::uuid AND l.voided_at IS NULL
+    `)) as unknown as { n: number }[];
+    if (housing[0]!.n > 0) throw conflict("This note is already billed as housing work, and one contact is billed once. Void that billing first.");
     let row;
     try {
       [row] = await t
@@ -443,6 +486,10 @@ export async function followNoteEdit(
     );
   }
   if (!outcome) return { voided: false };
+  if (after.contactResult === "on_behalf") {
+    await voidEncounter(t, live.id, "The note was changed to work done on their behalf, which isn't ECM", actorId);
+    return { voided: true };
+  }
   if (live.eventType === "outreach") {
     await t
       .update(ecmEncounters)
@@ -465,8 +512,8 @@ export async function followNoteEdit(
 
 // What an invoice for this contract and period would take, and what it
 // would leave out because the note isn't approved yet.
-// ECM waits on note approval; Community Supports work has no approval of
-// its own, but can't be invoiced until its authorization names a contract.
+// Community Supports waits on it too, for work written as a note, and also
+// on its authorization naming a contract.
 export async function previewInvoice(db: Db, input: Omit<EcmInvoiceInput, "invoiceDate">) {
   const contract = await repo.findContract(db, input.contractId);
   if (!contract) throw notFound("Contract not found");
@@ -476,7 +523,7 @@ export async function previewInvoice(db: Db, input: Omit<EcmInvoiceInput, "invoi
     program: input.program,
     encounterCount: ready.length,
     totalAmount: sumMoney(ready.map((r) => r.chargeAmount)),
-    awaitingNoteApproval: ecm ? await repo.waitingInPeriod(db, input.contractId, input.periodStart, input.periodEnd) : 0,
+    awaitingNoteApproval: await (ecm ? repo : cs).waitingInPeriod(db, input.contractId, input.periodStart, input.periodEnd),
     withoutContract: ecm ? 0 : await cs.withoutContractInPeriod(db, input.periodStart, input.periodEnd),
   };
 }
@@ -578,7 +625,7 @@ export async function generateInvoice(db: Db, input: EcmInvoiceInput, actorId: s
       throw unprocessable(
         input.program === "ecm"
           ? `Nothing on ${contract.name} is ready to invoice between ${input.periodStart} and ${input.periodEnd}. Billing goes on an invoice once its note is approved.`
-          : `No Community Supports work on ${contract.name} is ready to invoice between ${input.periodStart} and ${input.periodEnd}. Work goes on an invoice once it's billed and its authorization is under this contract.`,
+          : `No Community Supports work on ${contract.name} is ready to invoice between ${input.periodStart} and ${input.periodEnd}. Work goes on an invoice once it's billed, its note is approved, and its authorization is under this contract.`,
       );
     }
     const [{ current }] = (await t.execute(sql`

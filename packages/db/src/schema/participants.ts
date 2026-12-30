@@ -42,6 +42,13 @@ export const participants = pgTable("participants", {
   emergencyContactName: text("emergency_contact_name"),
   emergencyContactPhone: text("emergency_contact_phone"),
   emergencyContactRelationship: text("emergency_contact_relationship"),
+  // Migration 0054.
+  primaryCareName: text("primary_care_name"),
+  primaryCarePhone: text("primary_care_phone"),
+  // Recorded that the client has nobody they want involved: not the same as
+  // nobody having asked.
+  noSupportPeopleAt: timestamp("no_support_people_at", { withTimezone: true }),
+  noSupportPeopleById: uuid("no_support_people_by_id").references(() => users.id),
   detailsUpdatedAt: timestamp("details_updated_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

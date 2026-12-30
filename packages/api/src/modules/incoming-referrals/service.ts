@@ -3,12 +3,14 @@ import { episodes, incomingReferralNotes, incomingReferrals, users } from "@nmbm
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import {
   NO_OUTCOME_OWED_REASONS,
+  orgInstant,
   type IncomingReferralCloseReason,
   type IncomingReferralCreate,
 } from "@nmbm/shared";
-import { conflict, notFound } from "../../plugins/errors.js";
+import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
 import { referenceOf } from "../partner-links/service.js";
+import { answersFor, attemptsFor, isTracked } from "./outreach.js";
 
 const OPEN = ["new", "contacting"] as const;
 
@@ -28,6 +30,10 @@ function summary() {
     closeReason: incomingReferrals.closeReason,
     participantId: incomingReferrals.participantId,
     outcomeReportedAt: incomingReferrals.outcomeReportedAt,
+    receivedAt: incomingReferrals.receivedAt,
+    priority: incomingReferrals.priority,
+    closedAt: incomingReferrals.closedAt,
+    lateReason: incomingReferrals.lateReason,
     // Null for one a partner sent through their link: nobody here typed it.
     recordedByName: recordedBy.displayName,
     viaPartnerLink: sql<boolean>`${incomingReferrals.partnerLinkId} is not null`,
@@ -64,10 +70,18 @@ export async function list(db: Db, view: "open" | "outcome_owed" | "all") {
     .leftJoin(recordedBy, eq(recordedBy.id, incomingReferrals.recordedById))
     .where(where)
     .orderBy(view === "all" ? desc(incomingReferrals.receivedDate) : asc(incomingReferrals.receivedDate));
-  return rows.map((r) => ({
+  const answers = await answersFor(db, rows);
+  const listed = rows.map((r) => ({
     ...r,
     daysWaiting: Math.floor((Date.now() - Date.parse(r.receivedDate)) / 86_400_000),
+    outreach: answers.get(r.id) ?? null,
   }));
+  if (view !== "open") return listed;
+  // Nobody has tried to reach them yet, and a deadline is running: those
+  // first, soonest first. The rest keep the order they came in.
+  const waiting = (r: (typeof listed)[number]) =>
+    r.outreach && (r.outreach.state === "due" || r.outreach.state === "missed") ? r.outreach.dueAt : "9999";
+  return listed.sort((a, b) => waiting(a).localeCompare(waiting(b)));
 }
 
 export async function counts(db: Db) {
@@ -104,8 +118,12 @@ export async function get(db: Db, id: string) {
     const [u] = await db.select({ n: users.displayName }).from(users).where(eq(users.id, userId));
     return u?.n ?? null;
   };
+  const [answers, attempts] = await Promise.all([answersFor(db, [row]), attemptsFor(db, [id])]);
   return {
     ...row,
+    outreach: answers.get(id) ?? null,
+    attempts: attempts.get(id) ?? [],
+    lateReasonByName: await name(row.lateReasonById),
     // The partner quotes this on the phone; it's what their form showed.
     reference: row.partnerLinkId ? referenceOf(row.id) : null,
     recordedByName: await name(row.recordedById),
@@ -122,6 +140,8 @@ export async function get(db: Db, id: string) {
 }
 
 export async function create(db: Db, input: IncomingReferralCreate, actorId: string) {
+  const receivedAt = input.receivedTime ? orgInstant(input.receivedDate, input.receivedTime) : null;
+  if (receivedAt && receivedAt > new Date()) throw unprocessable("A referral can't have come in later than now");
   const [row] = await db
     .insert(incomingReferrals)
     .values({
@@ -135,6 +155,11 @@ export async function create(db: Db, input: IncomingReferralCreate, actorId: str
       phone: input.phone ?? null,
       payer: input.payer ?? null,
       reason: input.reason,
+      receivedAt,
+      priority: input.priority ?? null,
+      planReferralDate: input.planReferralDate ?? null,
+      planAssignedDate: input.planAssignedDate ?? null,
+      planFeed: input.planFeed ?? null,
       recordedById: actorId,
     })
     .returning();
@@ -175,6 +200,13 @@ export async function close(
   input: { reason: IncomingReferralCloseReason; note?: string | null },
   actorId: string,
 ) {
+  // "Couldn't reach them" is a claim an auditor asks the evidence for.
+  if (input.reason === "unable_to_reach") {
+    const before = await find(db, id);
+    if (isTracked(before) && !(await answersFor(db, [before])).get(id)?.firstAt) {
+      throw unprocessable("No attempt to reach them is logged. Log the attempts first, then close it.");
+    }
+  }
   const [row] = await db
     .update(incomingReferrals)
     .set({
@@ -268,7 +300,7 @@ export async function reportOutcome(db: Db, id: string, actorId: string) {
 // On a participant's record: who sent them, when and why. Readable by
 // anyone who can open the record — it's part of their history.
 export async function listForParticipant(db: Db, participantId: string) {
-  return db
+  const rows = await db
     .select({
       id: incomingReferrals.id,
       receivedDate: incomingReferrals.receivedDate,
@@ -277,9 +309,23 @@ export async function listForParticipant(db: Db, participantId: string) {
       reason: incomingReferrals.reason,
       episodeId: incomingReferrals.episodeId,
       outcomeReportedAt: incomingReferrals.outcomeReportedAt,
+      receivedAt: incomingReferrals.receivedAt,
+      priority: incomingReferrals.priority,
+      planReferralDate: incomingReferrals.planReferralDate,
+      planAssignedDate: incomingReferrals.planAssignedDate,
+      status: incomingReferrals.status,
+      closeReason: incomingReferrals.closeReason,
+      closedAt: incomingReferrals.closedAt,
+      lateReason: incomingReferrals.lateReason,
     })
     .from(incomingReferrals)
     .where(eq(incomingReferrals.participantId, participantId))
     .orderBy(desc(incomingReferrals.receivedDate));
+  const [answers, attempts] = await Promise.all([answersFor(db, rows), attemptsFor(db, rows.map((r) => r.id))]);
+  return rows.map(({ status: _s, closeReason: _r, closedAt: _c, lateReason: _l, ...r }) => ({
+    ...r,
+    outreach: answers.get(r.id) ?? null,
+    attempts: attempts.get(r.id) ?? [],
+  }));
 }
 

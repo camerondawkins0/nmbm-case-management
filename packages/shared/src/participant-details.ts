@@ -86,6 +86,9 @@ export const participantDetailsSchema = z.object({
   emergencyContactName: text(200),
   emergencyContactPhone: phone,
   emergencyContactRelationship: text(100),
+  // Their doctor or clinic (migration 0054).
+  primaryCareName: text(200),
+  primaryCarePhone: phone,
 });
 export type ParticipantDetails = z.infer<typeof participantDetailsSchema>;
 export const PARTICIPANT_DETAIL_FIELDS = Object.keys(participantDetailsSchema.shape) as (keyof ParticipantDetails)[];
@@ -112,6 +115,8 @@ export const PARTICIPANT_DETAIL_LABELS: Record<keyof ParticipantDetails, string>
   emergencyContactName: "Emergency contact",
   emergencyContactPhone: "Emergency contact phone",
   emergencyContactRelationship: "Emergency contact relationship",
+  primaryCareName: "Primary care provider",
+  primaryCarePhone: "Primary care phone",
 };
 
 // Details only some people may see (Cameron, 2026-12-10): each needs its

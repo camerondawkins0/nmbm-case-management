@@ -17,7 +17,9 @@ import {
 import { authorize, authorizeAny, CAN_READ_PARTICIPANTS, getPermissions } from "../../plugins/authorize.js";
 import { resolveScope, visibleParticipantIds } from "../../lib/caseload.js";
 import { assertCanSee, assertCanWrite } from "../participants/service.js";
+import { findNote } from "../notes/review.js";
 import * as service from "./service.js";
+import { putBackOnLog, takeOffLog } from "./work-notes.js";
 
 // Housing Community Supports (M24). Every route checks the permission,
 // then whose record the id belongs to — out of reach answers exactly as
@@ -126,6 +128,30 @@ export default async function housingRoutes(fastify: FastifyInstance, opts: { db
       const row = await service.findService(db, request.params.id);
       await writable(request.currentUser!.id, row.participantId, "Housing service");
       return service.voidService(db, row.id, reason, request.currentUser!.id);
+    },
+  );
+
+  // Housing work written as a note: taken off the log (or off the list of
+  // work waiting to go on it), and put back. Named by the note, which is
+  // there whether or not it was ever logged.
+  fastify.post<{ Params: { id: string } }>(
+    "/api/notes/:id/housing-log/off",
+    { preHandler: authorize("housing.write") },
+    async (request) => {
+      const { reason } = voidSchema.parse(request.body);
+      const note = await findNote(db, request.params.id);
+      await writable(request.currentUser!.id, note.participantId, "Note");
+      return takeOffLog(db, note.id, reason, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/notes/:id/housing-log/on",
+    { preHandler: authorize("housing.write") },
+    async (request) => {
+      const note = await findNote(db, request.params.id);
+      await writable(request.currentUser!.id, note.participantId, "Note");
+      return putBackOnLog(db, note.id, request.currentUser!.id);
     },
   );
 

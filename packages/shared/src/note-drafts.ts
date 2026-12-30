@@ -36,6 +36,19 @@ export const noteDraftContentSchema = z.object({
   }),
   // A built template's answers, by question.
   answers: z.record(z.string().max(64), answerValueSchema),
+  // The contact itself, as typed. Not in drafts from before there was any.
+  contact: z
+    .object({
+      time: z.string().max(10),
+      method: z.string().max(20),
+      activities: picks,
+      attendees: text,
+    })
+    .optional(),
+  // Housing work's own boxes. Optional: drafts from before them have none.
+  workMinutes: z.string().max(10).optional(),
+  workMethod: z.string().max(20).optional(),
+  authorizationId: id.optional(),
 });
 export type NoteDraftContent = z.infer<typeof noteDraftContentSchema>;
 

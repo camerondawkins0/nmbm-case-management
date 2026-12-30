@@ -1,4 +1,9 @@
 import type {
+  CarePlanCoverage,
+  CarePlanShare,
+  NoteContactDetails,
+  PlanFeed,
+  SupportPeople,
   AppointmentKind,
   AppointmentOutcome,
   ArrangementState,
@@ -13,6 +18,11 @@ import type {
   IncomingReferralCloseReason,
   IncomingReferralSource,
   IncomingReferralStatus,
+  FirstOutreachRow,
+  OutreachAnswer,
+  OutreachAttempt,
+  OutreachFields,
+  ReferralPriority,
   RecordExportPurpose,
   ParticipantDetails,
   RestrictedDetailField,
@@ -98,6 +108,7 @@ export type ParticipantRow = {
   carePlanId: string | null;
   carePlanGoals: string | null;
   carePlanReviewNote: string | null;
+  carePlanCoverage: CarePlanCoverage | null;
   flags: { noContact: NoContactFlags; carePlan: CarePlanFlags };
   needsAttention: boolean;
   // The contracts and funded programs the client is under today.
@@ -146,6 +157,7 @@ export type ParticipantNote = {
   // note had one.
   templateId: string | null;
   templateName: string | null;
+  contactDetails: NoteContactDetails | null;
   createdAt: string;
   serviceId: string | null;
   clinicalReview: boolean;
@@ -158,6 +170,16 @@ export type ParticipantNote = {
   status: NoteStatus;
   reviewNote: string | null;
   approvedAt: string | null;
+  // Housing work: how long it took and how it was done.
+  workMinutes: number | null;
+  workMethod: ServiceContactMethod | null;
+  // The authorization it's logged under; null while it waits for one, once
+  // somebody has taken it off the log, or when it isn't housing work.
+  housingAuthorizationId: string | null;
+  housingAuthorizationNumber: string | null;
+  housingOffReason: string | null;
+  // Its service counts as housing work today.
+  housingCounts: boolean;
 };
 
 // What a note said before one of its author's changes.
@@ -170,7 +192,11 @@ export type NoteRevision = {
   serviceName: string | null;
   goalTitle: string | null;
   templateName: string | null;
+  contactDetails: NoteContactDetails | null;
   body: string;
+  // Housing work: how long it took and how it was done.
+  workMinutes: number | null;
+  workMethod: ServiceContactMethod | null;
   status: NoteStatus;
   approvedByName: string | null;
   approvedAt: string | null;
@@ -311,6 +337,10 @@ export type PendingNote = {
   contactResult: ContactResult;
   serviceDate: string;
   serviceName: string | null;
+  contactDetails: NoteContactDetails | null;
+  // Housing work: how long it took and how it was done.
+  workMinutes: number | null;
+  workMethod: ServiceContactMethod | null;
   clinicalReview: boolean;
   authorClinical: boolean | null;
   createdAt: string;
@@ -584,7 +614,12 @@ export type ReferralIn = {
   reason: string;
   episodeId: string | null;
   outcomeReportedAt: string | null;
-};
+  receivedAt: string | null;
+  priority: ReferralPriority | null;
+  planReferralDate: string | null;
+  planAssignedDate: string | null;
+  planFeed: PlanFeed | null;
+} & OutreachFields;
 
 export type IncomingReferralRow = {
   id: string;
@@ -604,6 +639,10 @@ export type IncomingReferralRow = {
   lastActivity: string | null;
   attempts: number;
   daysWaiting: number;
+  priority: ReferralPriority | null;
+  // Null when nothing runs a clock on it: not a health plan's, or from
+  // before the time of receipt was kept.
+  outreach: OutreachAnswer | null;
 };
 
 export type PartnerLink = {
@@ -651,6 +690,13 @@ export type IncomingReferralDetail = {
   reason: string;
   status: IncomingReferralStatus;
   createdAt: string;
+  receivedAt: string | null;
+  priority: ReferralPriority | null;
+  planReferralDate: string | null;
+  planAssignedDate: string | null;
+  planFeed: PlanFeed | null;
+  outreach: OutreachAnswer | null;
+  attempts: OutreachAttempt[];
   // Null when a partner sent it through their link.
   recordedByName: string | null;
   partnerLinkId: string | null;
@@ -698,6 +744,7 @@ export type RecordExport = {
   caseManagers: { name: string; startedAt: string; endedAt: string | null }[];
   secondaryCaseManagers: { name: string; startedAt: string; endedAt: string | null }[];
   tags: { label: string; startsOn: string | null; endsOn: string | null; state: ClientTagState }[];
+  supportPeople: SupportPeople;
   referralsIn: ReferralIn[];
   notes: {
     id: string;
@@ -709,12 +756,15 @@ export type RecordExport = {
     body: string;
     clinicalForm: ClinicalNoteForm | null;
     clinicalContent: ClinicalNoteContent | null;
+    contactDetails: NoteContactDetails | null;
     createdAt: string;
     authorName: string;
     authorClinical: boolean | null;
     status: NoteStatus;
     reviewNote: string | null;
     approvedAt: string | null;
+    workMinutes: number | null;
+    workMethod: ServiceContactMethod | null;
   }[];
   carePlans: {
     status: CarePlanStatus;
@@ -722,6 +772,9 @@ export type RecordExport = {
     createdAt: string;
     approvedAt: string | null;
     approvedByName: string | null;
+    firstApprovedAt: string | null;
+    coverage: CarePlanCoverage;
+    shares: CarePlanShare[];
     goalList: CarePlanGoal[];
   }[];
   consents: ParticipantConsent[];
@@ -783,6 +836,8 @@ export type ParticipantDetail = Omit<ParticipantRow, "tags"> & {
   notes: ParticipantNote[];
   // The current stay's care plan goals, voided ones included.
   goals: CarePlanGoal[];
+  carePlanShares: CarePlanShare[];
+  supportPeople: SupportPeople;
   consents: ParticipantConsent[];
   referrals: ParticipantReferral[];
   programs: ParticipantProgram[];
@@ -855,6 +910,9 @@ export type UpcomingAppointment = ScheduledAppointment & {
 };
 
 export type Dashboard = {
+  // Health plan referrals nobody has tried to reach. Null for a role that
+  // works neither the queue nor a caseload.
+  firstOutreach: FirstOutreachRow[] | null;
   // Null for someone who doesn't record appointments. `from` and `to` are
   // the first and last day `upcoming` covers; `past` has no outcome yet.
   schedule: { from: string; to: string; upcoming: UpcomingAppointment[]; past: ScheduledAppointment[] } | null;
@@ -1038,6 +1096,7 @@ export type HousingStatusRow = Voidable & {
 };
 export type CsAuthorizationRow = Voidable & {
   id: string;
+  episodeId: string;
   service: CsService;
   status: "requested" | "approved" | "denied";
   state: CsAuthorizationState | "void";
@@ -1070,8 +1129,33 @@ export type HousingServiceRow = Voidable & {
   minutes: number;
   activity: HousingActivity;
   contactMethod: ServiceContactMethod;
+  // What was done: its own text, or its contact note's.
   note: string;
+  // The contact note this is, that note's review and the service it names;
+  // null on work logged before housing work was written as notes.
+  noteId: string | null;
+  noteStatus: NoteStatus | null;
+  serviceName: string | null;
   authorName: string | null;
+};
+// Housing work written as a note and not on the log: waiting for an
+// authorization that covers it, or taken off by somebody.
+export type WaitingHousingNote = {
+  noteId: string;
+  episodeId: string;
+  serviceDate: string;
+  minutes: number;
+  contactMethod: ServiceContactMethod;
+  serviceName: string | null;
+  // What it counts as (Settings); null if that's since been turned off.
+  services: CsService[] | null;
+  activity: HousingActivity | null;
+  text: string;
+  status: NoteStatus;
+  authorName: string | null;
+  offAt: string | null;
+  offByName: string | null;
+  offReason: string | null;
 };
 export type TenancyRow = Voidable & {
   id: string;
@@ -1112,6 +1196,9 @@ export type HousingRecord = {
   statuses: HousingStatusRow[];
   authorizations: CsAuthorizationRow[];
   services: HousingServiceRow[];
+  waiting: WaitingHousingNote[];
+  // Housing work is written as notes here (Settings).
+  logsAsNotes: boolean;
   tenancies: TenancyRow[];
   deposits: DepositRow[];
 };

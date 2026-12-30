@@ -165,7 +165,8 @@ role/permission engine as WSL, seeded with NMBM's roles instead of WSL's.
 NMBM then named it a go-live need ("we are maintaining our Community
 Supports for Independent Living Systems"). Built around the plan's
 authorization: the three housing services DHCS defines, work logged in
-minutes against an authorization that covers it, deposits as money
+minutes against an authorization that covers it (as contact notes, for
+the services Settings counts as housing work), deposits as money
 against theirs with a separate approver, tenancies and the housing
 situation over time, and a service-log CSV for reporting. What ILS
 requires in that report, and which services NMBM are contracted for,
@@ -245,6 +246,7 @@ cases a page reachable after signing in. Current as of migration `0018`.
 | Feedback (M31) | In-app issue reporting and a triage queue, because NMBM has no IT staff; each report emailed to addresses chosen in Settings | `modules/feedback/`, `docs/SUPPORT.md` |
 | Notifications (Cameron, December 2026) | A bell on every page: work to review, work returned, a client assigned, a partner's referral, feedback. The page asks every 15 seconds; Cloud Run ends a request at 60, so there's no open stream | `modules/notifications/`, `lib/notify.ts` |
 | Compliance monitoring (contract: QA and compliance) | One page for QA and supervisors: overdue care plans and reviews, missed contact, consents on file that ran out or run out within 30 days, notes waiting a week or more for review and referrals with no outcome, by client and by case manager, for the clients the viewer can see. Derived at read time, nothing stored | `modules/compliance/`, `packages/shared/src/compliance.ts`, `/compliance` |
+| Compliance report (NMBM, December 2026) | Every active client checked against the 37 questions the health plans audit an ECM provider on, read off the record: by area, question and client, each gap linked to where it's fixed; on paper and as a spreadsheet. Nine questions about hospital stays and releases aren't checked yet | `modules/compliance/checks.ts`, `report.ts`, `packages/shared/src/compliance-report.ts`, `/compliance?tab=report` |
 | Access review (contract: access termination) | Each staff account shows when it last signed in, and anyone active who hasn't for 60 days is flagged for the quarterly review in `docs/SECURITY.md` | `modules/admin/service.ts`, `/admin/users` |
 
 `docs/agent/map.md` lists every route and page, with current counts.

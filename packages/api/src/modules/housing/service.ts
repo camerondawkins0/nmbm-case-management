@@ -1,15 +1,18 @@
 import type { Db } from "@nmbm/db";
 import {
   csAuthorizations,
+  csBillingLines,
   episodes,
   housingDeposits,
   housingServices,
   housingStatuses,
+  configListItems,
+  notes,
   participants,
   tenancies,
   users,
 } from "@nmbm/db";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   authorizationState,
@@ -39,6 +42,9 @@ import { writeAudit } from "../../plugins/audit.js";
 import { getSetting } from "../../lib/settings.js";
 import { keepVisible } from "../../lib/caseload.js";
 import { toCsv } from "../../lib/csv.js";
+import { lockClient } from "../../lib/client-lock.js";
+import { serviceNameSql } from "../config/service.js";
+import { assertUnbilled, logsAsNotes, logWaitingUnder, overAuthorized, rehome, takeOffLog } from "./work-notes.js";
 
 type In<T extends z.ZodType> = z.infer<T>;
 
@@ -102,7 +108,7 @@ const voidFields = (actorId: string, reason: string) => ({ voidedAt: new Date(),
 export async function housingFor(db: Db, participantId: string) {
   const today = todayInOrg();
   const warningDays = await getSetting(db, "cs_authorization_warning_days");
-  const [statuses, auths, services, homes, deposits] = await Promise.all([
+  const [statuses, auths, services, homes, deposits, unlogged, asNotes] = await Promise.all([
     db
       .select()
       .from(housingStatuses)
@@ -124,12 +130,54 @@ export async function housingFor(db: Db, participantId: string) {
       .from(housingDeposits)
       .where(eq(housingDeposits.participantId, participantId))
       .orderBy(desc(housingDeposits.requestedAt)),
+    // Housing work not on the log: waiting for an authorization that
+    // covers it, or taken off by somebody.
+    db
+      .select({
+        noteId: notes.id,
+        episodeId: notes.episodeId,
+        serviceDate: notes.serviceDate,
+        minutes: sql<number>`"notes"."work_minutes"`,
+        contactMethod: notes.workMethod,
+        serviceName: serviceNameSql(sql`"notes"."service_id"`),
+        services: configListItems.housingServices,
+        activity: configListItems.housingActivity,
+        text: notes.body,
+        status: notes.status,
+        authorId: notes.authorId,
+        offAt: notes.housingOffAt,
+        offById: notes.housingOffById,
+        offReason: notes.housingOffReason,
+      })
+      .from(notes)
+      .innerJoin(configListItems, eq(configListItems.id, notes.serviceId))
+      .where(
+        and(
+          eq(notes.participantId, participantId),
+          isNotNull(notes.workMinutes),
+          sql`("notes"."housing_off_at" is not null or "config_list_items"."housing_services" is not null)`,
+          sql`not exists (select 1 from "housing_services" hs where hs.note_id = "notes"."id" and hs.voided_at is null)`,
+        ),
+      )
+      .orderBy(desc(notes.serviceDate), desc(notes.createdAt)),
+    logsAsNotes(db),
   ]);
+  const noteIds = services.flatMap((s) => (s.noteId ? [s.noteId] : []));
+  const written = new Map(
+    (noteIds.length
+      ? await db
+          .select({ id: notes.id, body: notes.body, status: notes.status, serviceName: serviceNameSql(sql`"notes"."service_id"`) })
+          .from(notes)
+          .where(inArray(notes.id, noteIds))
+      : []
+    ).map((n) => [n.id, n]),
+  );
   const money = await depositTotals(db, auths.map((a) => a.id));
   const names = await namesFor(db, [
     ...statuses.map((s) => s.recordedById),
     ...auths.flatMap((a) => [a.recordedById, a.decidedById]),
     ...services.map((s) => s.authorId),
+    ...unlogged.flatMap((n) => [n.authorId, n.offById]),
     ...homes.map((t) => t.recordedById),
     ...deposits.flatMap((d) => [d.requestedById, d.decidedById]),
   ]);
@@ -154,7 +202,20 @@ export async function housingFor(db: Db, participantId: string) {
         decidedByName: a.decidedById ? names.get(a.decidedById) ?? null : null,
       };
     }),
-    services: services.map((s) => ({ ...s, authorName: names.get(s.authorId) ?? null })),
+    // `note` is what was done, whichever way it was written: an entry's own
+    // text, or its contact note's, as that reads now.
+    services: services.map((s) => {
+      const from = s.noteId ? written.get(s.noteId) : undefined;
+      return {
+        ...s,
+        note: from?.body ?? s.note ?? "",
+        noteStatus: from?.status ?? null,
+        serviceName: from?.serviceName ?? null,
+        authorName: names.get(s.authorId) ?? null,
+      };
+    }),
+    waiting: unlogged.map((n) => ({ ...n, authorName: names.get(n.authorId) ?? null, offByName: n.offById ? names.get(n.offById) ?? null : null })),
+    logsAsNotes: asNotes,
     tenancies: homes.map((t) => ({ ...t, recordedByName: names.get(t.recordedById) ?? null })),
     deposits: deposits.map((d) => ({
       ...d,
@@ -228,7 +289,15 @@ export async function requestAuthorization(db: Db, participantId: string, input:
   return row;
 }
 
+// Approving one also puts the housing work that was waiting for it on the
+// log, in the same transaction: an approval that left some of it behind
+// would look like work nobody did.
 export async function decideAuthorization(db: Db, id: string, input: In<typeof csAuthorizationDecisionSchema>, actorId: string) {
+  return db.transaction((raw) => decide(raw as unknown as Db, id, input, actorId));
+}
+
+async function decide(db: Db, id: string, input: In<typeof csAuthorizationDecisionSchema>, actorId: string) {
+  await lockClient(db, (await findAuthorization(db, id)).participantId);
   const auth = await findAuthorization(db, id);
   if (auth.voidedAt) throw conflict("That authorization was voided");
   if (auth.status !== "requested") throw conflict("Already decided");
@@ -242,7 +311,7 @@ export async function decideAuthorization(db: Db, id: string, input: In<typeof c
       .where(eq(csAuthorizations.id, id))
       .returning();
     await writeAudit(db, { actorUserId: actorId, action: "cs_authorization.denied", entityType: "participant", entityId: auth.participantId, detail: CS_SERVICE_LABELS[auth.service] });
-    return row;
+    return { ...row!, notesLogged: 0 };
   }
 
   if (input.endDate < input.startDate) throw unprocessable("The end date can't come before the start date");
@@ -277,10 +346,30 @@ export async function decideAuthorization(db: Db, id: string, input: In<typeof c
     entityId: auth.participantId,
     detail: `${CS_SERVICE_LABELS[auth.service]} ${input.authorizationNumber}, ${input.startDate} to ${input.endDate}`,
   });
-  return row;
+  return { ...row!, notesLogged: await logWaitingUnder(db, row!, actorId) };
+}
+
+// Work written as notes doesn't stand in the way of ending or voiding the
+// authorization it's under: the note is the record, and goes to another that
+// covers its day or back to waiting. Work logged with text of its own has
+// nowhere else to live, and billed work stays where it was billed.
+async function assertCanLeave(db: Db, entries: (typeof housingServices.$inferSelect)[], refusal: string) {
+  if (entries.some((e) => !e.noteId)) throw conflict(refusal);
+  const billed = entries.length
+    ? await db
+        .select({ id: csBillingLines.id })
+        .from(csBillingLines)
+        .where(and(inArray(csBillingLines.housingServiceId, entries.map((e) => e.id)), isNull(csBillingLines.voidedAt)))
+    : [];
+  if (billed.length > 0) throw conflict(`${billed.length} of the service(s) logged on it ${billed.length === 1 ? "is" : "are"} billed. Void that billing first`);
 }
 
 export async function endAuthorization(db: Db, id: string, input: In<typeof csAuthorizationEndSchema>, actorId: string) {
+  return db.transaction((raw) => end(raw as unknown as Db, id, input, actorId));
+}
+
+async function end(db: Db, id: string, input: In<typeof csAuthorizationEndSchema>, actorId: string) {
+  await lockClient(db, (await findAuthorization(db, id)).participantId);
   const auth = await findAuthorization(db, id);
   if (auth.voidedAt) throw conflict("That authorization was voided");
   if (auth.status !== "approved" || !auth.startDate || !auth.endDate) throw conflict("Only an approved authorization can be ended");
@@ -290,36 +379,40 @@ export async function endAuthorization(db: Db, id: string, input: In<typeof csAu
   }
   // Work already logged after that day would be left outside its own
   // authorization.
-  const [{ later }] = await db
-    .select({ later: sql<number>`count(*)::int` })
+  const later = await db
+    .select()
     .from(housingServices)
     .where(and(eq(housingServices.authorizationId, id), isNull(housingServices.voidedAt), sql`${housingServices.serviceDate} > ${input.endedDate}`));
-  if (later > 0) throw conflict(`${later} service(s) are logged after ${input.endedDate}. Void them, or choose a later day`);
+  await assertCanLeave(db, later, `${later.length} service(s) are logged after ${input.endedDate}. Void them, or choose a later day`);
   const [row] = await db
     .update(csAuthorizations)
     .set({ endedDate: input.endedDate, endedReason: input.reason })
     .where(eq(csAuthorizations.id, id))
     .returning();
   await writeAudit(db, { actorUserId: actorId, action: "cs_authorization.ended", entityType: "participant", entityId: auth.participantId, detail: `${input.endedDate}: ${input.reason}` });
+  await rehome(db, later, actorId, `Its authorization was ended on ${input.endedDate}`);
   return row;
 }
 
 export async function voidAuthorization(db: Db, id: string, reason: string, actorId: string) {
+  return db.transaction((raw) => withdraw(raw as unknown as Db, id, reason, actorId));
+}
+
+async function withdraw(db: Db, id: string, reason: string, actorId: string) {
+  await lockClient(db, (await findAuthorization(db, id)).participantId);
   const auth = await findAuthorization(db, id);
   if (auth.voidedAt) throw conflict("Already voided");
-  const [{ services }] = await db
-    .select({ services: sql<number>`count(*)::int` })
-    .from(housingServices)
-    .where(and(eq(housingServices.authorizationId, id), isNull(housingServices.voidedAt)));
+  const refusal = "Work or deposits are recorded against this authorization. Void those first, or end it instead";
+  const entries = await db.select().from(housingServices).where(and(eq(housingServices.authorizationId, id), isNull(housingServices.voidedAt)));
+  await assertCanLeave(db, entries, refusal);
   const [{ deposits }] = await db
     .select({ deposits: sql<number>`count(*)::int` })
     .from(housingDeposits)
     .where(and(eq(housingDeposits.authorizationId, id), isNull(housingDeposits.voidedAt)));
-  if (services + deposits > 0) {
-    throw conflict("Work or deposits are recorded against this authorization. Void those first, or end it instead");
-  }
+  if (deposits > 0) throw conflict(refusal);
   const [row] = await db.update(csAuthorizations).set(voidFields(actorId, reason)).where(eq(csAuthorizations.id, id)).returning();
   await writeAudit(db, { actorUserId: actorId, action: "cs_authorization.voided", entityType: "participant", entityId: auth.participantId, detail: reason });
+  await rehome(db, entries, actorId, "Its authorization was voided");
   return row;
 }
 
@@ -347,7 +440,11 @@ async function usableAuthorization(db: Db, participantId: string, episodeId: str
  * Logging the work.
  * ------------------------------------------------------------------ */
 
+// The form from before housing work was written as notes, for as long as no
+// note service counts as housing work. After that it's refused, so work
+// can't reach an invoice with no note for a supervisor to approve.
 export async function logService(db: Db, participantId: string, input: In<typeof housingServiceCreateSchema>, actorId: string) {
+  if (await logsAsNotes(db)) throw conflict("Housing work is written as a note now. Reload the page, then use Log housing work");
   const episode = await openEpisode(db, participantId);
   notInFuture(input.serviceDate, "The date of service");
   if (input.serviceDate < episode.startDate) throw unprocessable(`The date of service can't be before this stay began (${episode.startDate})`);
@@ -367,29 +464,19 @@ export async function logService(db: Db, participantId: string, input: In<typeof
     })
     .returning();
   await writeAudit(db, { actorUserId: actorId, action: "housing.service_logged", entityType: "participant", entityId: participantId, detail: `${CS_SERVICE_LABELS[auth.service]}, ${input.minutes} min on ${input.serviceDate}` });
-
-  // Over the authorized units: still logged — the work happened — but
-  // said, so somebody asks the plan for more before it's billed.
-  let overAuthorized = false;
-  if (auth.unitType && auth.unitsAuthorized) {
-    const entries = await db
-      .select({ serviceDate: housingServices.serviceDate, minutes: housingServices.minutes })
-      .from(housingServices)
-      .where(and(eq(housingServices.authorizationId, auth.id), isNull(housingServices.voidedAt)));
-    overAuthorized = unitsUsed(auth.unitType, entries) > auth.unitsAuthorized;
-  }
-  return { service: row, overAuthorized };
+  return { service: row, overAuthorized: await overAuthorized(db, auth) };
 }
 
 export async function voidService(db: Db, id: string, reason: string, actorId: string) {
   const row = await findService(db, id);
   if (row.voidedAt) throw conflict("Already voided");
-  // Billed work stays as billed: the plan may have been sent it. Void the
-  // billing first, which says why.
-  const billed = (await db.execute(sql`
-    SELECT count(*)::int AS n FROM cs_billing_lines WHERE housing_service_id = ${id}::uuid AND voided_at IS NULL
-  `)) as unknown as { n: number }[];
-  if (billed[0]!.n > 0) throw conflict("This is billed. Void its billing first, then this");
+  // One that is a note is taken off with a word on the note, or the next
+  // authorization approved would put it straight back.
+  if (row.noteId) {
+    await takeOffLog(db, row.noteId, reason, actorId);
+    return findService(db, id);
+  }
+  await assertUnbilled(db, id);
   const [updated] = await db.update(housingServices).set(voidFields(actorId, reason)).where(eq(housingServices.id, id)).returning();
   await writeAudit(db, { actorUserId: actorId, action: "housing.service_voided", entityType: "participant", entityId: row.participantId, detail: reason });
   return updated;

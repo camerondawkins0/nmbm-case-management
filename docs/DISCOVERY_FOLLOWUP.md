@@ -267,6 +267,11 @@ the same thing when M23 work starts.
     code? 15-minute units use the 8-minute rule per logged entry, not
     per day's total: is that how ILS counts? Each paid deposit is its own
     H0044 U2 line for its amount: or one line a month per authorization?
+  - *Housing work as notes (built December 2026).* Which subcategories
+    count, and under which service, is NMBM's to set in Settings. To
+    confirm: that work done with a landlord and not the client may be
+    billed, and that the plan accepts work dated inside an authorization
+    but written, or done, before it was approved.
   - *Housing support plan.* Not a separate screen: build it, and the
     housing assessment, in the form builder, so it's NMBM's wording.
   - *Renewals.* Flagged 30 days before an authorization ends (a setting,
@@ -319,6 +324,21 @@ the same thing when M23 work starts.
 - **Who can be assigned a case?** Built as anyone who can both write
   notes and see clients, so not the system administrator, QA, billing
   or intake. A role NMBM add qualifies once it has both.
+- **First outreach within 72 hours** (built December 2026). Assumed until
+  NMBM say otherwise: it applies to every health plan's referrals, not only
+  Kaiser's; "urgent" is ILS's priority 1; any attempt counts, reached or
+  not; and whoever works the referrals queue makes the first call until the
+  person is admitted.
+- **The compliance report** (built December 2026). Assumed until NMBM say
+  otherwise: a reassessment is due every 180 days (a setting); "recent"
+  contact means the last 90 days; a plan that sends referrals daily expects
+  two attempts every 7 days, and a monthly list two every 30; and it covers
+  every health plan's clients, not only Kaiser's. Needed from NMBM: which of
+  their forms is the ECM assessment and which the preventive care screening,
+  and which questions ask about long-term services, other programs,
+  successes and strengths (Settings, Compliance report). Also open: whether
+  NMBM is a Justice Involved provider (questions 7 to 11), and whether they
+  want hospital stays and releases tracked (30 to 33).
 - **M12** — 3/5/9/12-month follow-up cadence — still marked "are we all
   in agreement," not confirmed. Built with those four; changing them
   is one constant (`FOLLOW_UP_MONTHS`).

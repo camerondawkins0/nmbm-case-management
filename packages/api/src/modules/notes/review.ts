@@ -7,9 +7,11 @@ import type { ContactResult, NoteRevise, Permission } from "@nmbm/shared";
 import { builtNoteContent, versionForNote } from "../config/note-template-builder.js";
 import { assertNoteService, assertNoteTemplate, serviceNameSql } from "../config/service.js";
 import { followNoteEdit } from "../billing/service.js";
-import { assertServiceDate, goalNeeded, noteContent, notifyReviewers, templateContent } from "./service.js";
+import { assertServiceDate, checkedContactDetails, goalNeeded, noteContent, notifyReviewers, templateContent } from "./service.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 import { endEditDraft } from "./drafts.js";
+import { lockClient } from "../../lib/client-lock.js";
+import { noteWork, syncHousingLog, workLink } from "../housing/work-notes.js";
 import { keepVisible } from "../../lib/caseload.js";
 import { conflict, badRequest, forbidden, notFound } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
@@ -67,7 +69,10 @@ export async function listAwaitingReview(db: Db, held: Set<Permission>, visible:
       clinicalContent: notes.clinicalContent,
       templateVersionId: notes.templateVersionId,
       templateAnswers: notes.templateAnswers,
+      contactDetails: notes.contactDetails,
       contactResult: notes.contactResult,
+      workMinutes: notes.workMinutes,
+      workMethod: notes.workMethod,
       createdAt: notes.createdAt,
       // How many times it has been changed, sent back with the decision.
       revision: revisionSql,
@@ -217,12 +222,25 @@ export async function editNote(db: Db, id: string, authorId: string, held: Set<P
       input.serviceId === undefined || input.serviceId === note.serviceId ? note.serviceId : await assertNoteService(tx, input.serviceId);
     const goalId = input.goalId === undefined ? note.goalId : await assertNoteGoal(tx, input.goalId, note.episodeId, note.goalId);
     const content = await editedContent(tx, note, input, contactResult, goalId, held);
+    const work = await editedWork(tx, note, input, serviceId, contactResult);
+    const contactDetails = checkedContactDetails(
+      // Left out, it stays, except that a contact that turns out never to have
+      // been made covered nothing.
+      input.contactDetails !== undefined
+        ? input.contactDetails
+        : contactResult === "contacted"
+          ? note.contactDetails
+          : note.contactDetails && { ...note.contactDetails, activities: [], attendees: null },
+      contactResult,
+      content.clinicalForm,
+      work.workMethod,
+    );
 
     // Past every refusal, so what was autosaved of these changes is done
     // with, whether or not they came to anything.
     await endEditDraft(tx, id, authorId);
 
-    const next = { contactResult, serviceDate, serviceId, goalId, ...content };
+    const next = { contactResult, serviceDate, serviceId, goalId, contactDetails, ...work, ...content };
     // A built or clinical note's text is written from its answers or
     // sections, so those say whether it changed: the text alone can differ
     // because the template has been renamed.
@@ -230,7 +248,17 @@ export async function editNote(db: Db, id: string, authorId: string, held: Set<P
     const derived = next.templateVersionId !== null || next.clinicalForm !== null;
     const changed =
       Object.entries(facts).some(([k, v]) => !same(v, note[k as keyof typeof facts])) || (!derived && next.body !== note.body);
-    if (!changed && note.status !== "needs_revision") return { note, before: note, changed, billingVoided: false };
+    // Moving it to another authorization isn't a change to what the note
+    // says, so it leaves the approval alone.
+    const log = async (row: NoteRow) => {
+      if (note.workMinutes === null && row.workMinutes === null) return null;
+      await lockClient(tx, note.participantId);
+      return syncHousingLog(tx, row, authorId, { authorizationId: input.authorizationId, ask: true, serviceChanged: serviceId !== note.serviceId });
+    };
+    if (!changed && note.status !== "needs_revision") {
+      const housing = input.authorizationId ? await log(note) : null;
+      return { note, before: note, changed, billingVoided: housing?.billingVoided ?? false, housing };
+    }
 
     const { voided } = await followNoteEdit(tx, note, { serviceDate, contactResult }, authorId);
     if (changed) await keepRevision(tx, note, authorId);
@@ -253,14 +281,15 @@ export async function editNote(db: Db, id: string, authorId: string, held: Set<P
       entityId: id,
       detail: whatChanged(note, next, derived),
     });
-    return { note: row!, before: note, changed, billingVoided: voided };
+    const housing = await log(row!);
+    return { note: row!, before: note, changed, billingVoided: voided || (housing?.billingVoided ?? false), housing };
   });
   // A returned note fixed, or an approved one changed, is newly waiting.
   // Touching up one that's still in the queue isn't news.
   if (result.before.status !== "pending_review" && result.note.status === "pending_review") {
     await notifyReviewers(db, result.note, authorId);
   }
-  return { ...result.note, changed: result.changed, billingVoided: result.billingVoided };
+  return { ...result.note, changed: result.changed, billingVoided: result.billingVoided, housing: result.housing };
 }
 
 type NoteRow = typeof notes.$inferSelect;
@@ -309,6 +338,26 @@ async function editedContent(
   };
 }
 
+// How long it took and how, after the edit. A note already saying so goes on
+// saying so while its service is the one it had, even if that has stopped
+// counting as housing work since. One from before minutes were asked for is
+// asked for them only once its outcome or service changes.
+async function editedWork(tx: Db, note: NoteRow, input: NoteRevise, serviceId: string | null, contactResult: ContactResult) {
+  const had = note.workMinutes !== null;
+  const sameService = serviceId === note.serviceId;
+  const counts = (sameService && had) || (await workLink(tx, serviceId)) !== null;
+  // Nothing sent keeps what it had, where it still applies.
+  const keeps = counts && contactResult !== "no_contact";
+  const kept = keeps ? note.workMethod : null;
+  const sent = {
+    workMinutes: input.workMinutes === undefined ? (keeps ? note.workMinutes : null) : input.workMinutes,
+    // What it had was how they were reached, or that they weren't there: an
+    // outcome changed from one to the other says its own.
+    workMethod: input.workMethod === undefined ? ((kept === "collateral") === (contactResult === "on_behalf") ? kept : null) : input.workMethod,
+  };
+  return noteWork(counts, contactResult, sent, had || !sameService || contactResult !== note.contactResult);
+}
+
 // As the database would hold it: sections and answers are JSON, where a
 // field left undefined isn't there at all.
 const same = (a: unknown, b: unknown) => isDeepStrictEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
@@ -326,6 +375,9 @@ async function keepRevision(tx: Db, note: NoteRow, replacedById: string) {
     clinicalContent: note.clinicalContent,
     templateVersionId: note.templateVersionId,
     templateAnswers: note.templateAnswers,
+    workMinutes: note.workMinutes,
+    workMethod: note.workMethod,
+    contactDetails: note.contactDetails,
     status: note.status,
     reviewNote: note.reviewNote,
     approvedById: note.approvedById,
@@ -338,16 +390,19 @@ async function keepRevision(tx: Db, note: NoteRow, replacedById: string) {
 // outcome. Never what the note says, before or after: no PHI in the log.
 function whatChanged(
   before: NoteRow,
-  after: Pick<NoteRow, "contactResult" | "serviceDate" | "serviceId" | "goalId" | "templateId" | "body" | "templateAnswers" | "clinicalContent">,
+  after: Pick<NoteRow, "contactResult" | "serviceDate" | "serviceId" | "goalId" | "templateId" | "body" | "templateAnswers" | "clinicalContent" | "contactDetails" | "workMinutes" | "workMethod">,
   derived: boolean,
 ) {
-  const outcome = (r: ContactResult) => (r === "contacted" ? "reached" : "not reached");
+  const outcome = (r: ContactResult) => ({ contacted: "reached", no_contact: "not reached", on_behalf: "on their behalf" })[r];
   const parts: string[] = [];
   if (before.serviceDate !== after.serviceDate) parts.push(`Date of service ${before.serviceDate} → ${after.serviceDate}`);
   if (before.contactResult !== after.contactResult) parts.push(`Contact ${outcome(before.contactResult)} → ${outcome(after.contactResult)}`);
   if (before.serviceId !== after.serviceId) parts.push("Service changed");
+  if (before.workMinutes !== after.workMinutes) parts.push(`Minutes ${before.workMinutes ?? "none"} → ${after.workMinutes ?? "none"}`);
+  if (before.workMethod !== after.workMethod) parts.push("How the work was done changed");
   if (before.goalId !== after.goalId) parts.push("Care plan goal changed");
   if (before.templateId !== after.templateId) parts.push("Template changed");
+  if (!same(before.contactDetails, after.contactDetails)) parts.push("Contact details changed");
   const text = derived
     ? !same(before.templateAnswers, after.templateAnswers) || !same(before.clinicalContent, after.clinicalContent)
     : before.body !== after.body;
@@ -369,9 +424,12 @@ export async function listRevisions(db: Db, noteId: string) {
       contactResult: noteRevisions.contactResult,
       serviceDate: noteRevisions.serviceDate,
       serviceName: serviceNameSql(sql`"note_revisions"."service_id"`),
+      workMinutes: noteRevisions.workMinutes,
+      workMethod: noteRevisions.workMethod,
       goalTitle: carePlanGoals.title,
       templateName: noteTemplates.name,
       body: noteRevisions.body,
+      contactDetails: noteRevisions.contactDetails,
       status: noteRevisions.status,
       approvedByName: approver.displayName,
       approvedAt: noteRevisions.approvedAt,

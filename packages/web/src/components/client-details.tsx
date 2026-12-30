@@ -116,6 +116,18 @@ export function DetailsFields({
         </fieldset>
       )}
 
+      <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className={`${legend} mb-2`}>Primary care</legend>
+        <label className={label}>
+          Doctor or clinic
+          {input("primaryCareName", { autoComplete: "off" })}
+        </label>
+        <label className={label}>
+          Phone
+          {input("primaryCarePhone", { type: "tel", autoComplete: "off" })}
+        </label>
+      </fieldset>
+
       <fieldset className="grid gap-4 sm:grid-cols-3">
         <legend className={`${legend} mb-2`}>Emergency contact</legend>
         <label className={label}>
@@ -203,6 +215,14 @@ export function ClientDetailsSection({
       ? []
       : ([["Prior authorization number", details.priorAuthorizationNumber]] as [string, React.ReactNode][])),
     ...(hidden.includes("externalId") ? [] : ([["External ID", details.externalId]] as [string, React.ReactNode][])),
+    [
+      "Primary care",
+      details.primaryCareName || details.primaryCarePhone ? (
+        <>
+          {details.primaryCareName} <PhoneLink value={details.primaryCarePhone} />
+        </>
+      ) : null,
+    ],
     [
       "Emergency contact",
       emergency || details.emergencyContactPhone ? (

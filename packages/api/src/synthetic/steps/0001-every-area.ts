@@ -177,7 +177,7 @@ const CLIENTS: Client[] = [
 
 const ECM_PAYERS: Payer[] = ["molina", "la_health_net"];
 
-const PLAIN: Record<ContactResult, string[]> = {
+const PLAIN: Record<Exclude<ContactResult, "on_behalf">, string[]> = {
   contacted: [
     "Met at the shelter. Went over this week's appointments and the bus route to the clinic.",
     "Phone check-in. Picked up the CalFresh card; asked for help with the recertification form.",
@@ -516,7 +516,7 @@ export async function run(db: Db): Promise<string> {
           authorId: workerId,
           contactResult: result,
           serviceDate: dayAgo(ago),
-          body: content ? renderClinicalNote(clinicalForm!, content) : r.pick(PLAIN[result]),
+          body: content ? renderClinicalNote(clinicalForm!, content) : r.pick(PLAIN[result as Exclude<ContactResult, "on_behalf">]),
           serviceId: content ? null : r.pick(services),
           templateId: clinicalForm ? (templates.get(clinicalForm) ?? null) : null,
           clinicalForm,

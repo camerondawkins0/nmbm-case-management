@@ -27,7 +27,8 @@ export const CS_SERVICE_LABELS: Record<CsService, string> = {
 
 // The services whose work is logged in minutes. Housing Deposits is
 // money, recorded as deposits against its authorization instead.
-export const CS_TIME_SERVICES: CsService[] = ["housing_transition_navigation", "housing_tenancy_sustaining"];
+export const NOTE_HOUSING_SERVICES = ["housing_transition_navigation", "housing_tenancy_sustaining"] as const;
+export const CS_TIME_SERVICES: CsService[] = [...NOTE_HOUSING_SERVICES];
 
 // An authorization is asked for, then decided. "Ended" is an approved one
 // stopped before its end date; "void" (on every table here) is a row
@@ -306,4 +307,50 @@ export function unitsUsed(unitType: CsUnitType, entries: { serviceDate: string; 
     case "month":
       return new Set(entries.map((e) => e.serviceDate.slice(0, 7))).size;
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * Housing work written as a note (migration 0055). A note for a service
+ * marked in Settings as housing work says how long it took and how it
+ * was done, and goes on the housing log under an approved authorization
+ * that covers its day, waiting until there is one.
+ * ------------------------------------------------------------------ */
+
+export const workMinutesSchema = z.number().int().min(1).max(720);
+
+// How the work was done with the client. Without them is the contact
+// result "on_behalf", and is logged as the method "collateral".
+export const CLIENT_CONTACT_METHODS = ["in_person", "phone", "video"] as const;
+
+type CoverableAuthorization = {
+  id: string;
+  episodeId: string;
+  service: CsService;
+  status: CsAuthorizationStatus;
+  startDate: string | null;
+  endDate: string | null;
+  endedDate: string | null;
+  voidedAt: string | Date | null;
+};
+
+// The authorizations a piece of work could go on: approved, for the same
+// stay and one of its services, and covering its day. The authorization's
+// own dates decide, not the day the stay was entered here: clients came to
+// this system part way through their work.
+export function coveringAuthorizations<A extends CoverableAuthorization>(
+  auths: A[],
+  work: { episodeId: string; serviceDate: string; services: readonly CsService[] },
+): A[] {
+  return auths
+    .filter(
+      (a) =>
+        !a.voidedAt &&
+        a.status === "approved" &&
+        a.episodeId === work.episodeId &&
+        work.services.includes(a.service) &&
+        a.startDate !== null &&
+        a.startDate <= work.serviceDate &&
+        lastCoveredDay(a)! >= work.serviceDate,
+    )
+    .sort((a, b) => lastCoveredDay(a)!.localeCompare(lastCoveredDay(b)!) || a.id.localeCompare(b.id));
 }

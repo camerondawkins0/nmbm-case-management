@@ -58,12 +58,13 @@ export function csPeriodOf(unit: string | null, day: string): string | null {
   return null;
 }
 
-export const CS_LINE_STATES = ["voided", "invoiced", "no_contract", "ready"] as const;
+export const CS_LINE_STATES = ["voided", "invoiced", "no_contract", "awaiting_note", "ready"] as const;
 export type CsLineState = (typeof CS_LINE_STATES)[number];
 export const CS_LINE_STATE_LABELS: Record<CsLineState, string> = {
   voided: "Voided",
   invoiced: "Invoiced",
   no_contract: "No contract on the authorization",
+  awaiting_note: "Waiting for note approval",
   ready: "Ready to invoice",
 };
 

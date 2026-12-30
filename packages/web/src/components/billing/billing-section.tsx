@@ -5,6 +5,8 @@ import {
   ECM_EVENT_TYPE_LABELS,
   ECM_MODALITIES,
   ECM_MODALITY_LABELS,
+  ECM_POPULATION_LABELS,
+  ECM_POPULATIONS,
   ENCOUNTER_STATE_LABELS,
   SDOH_DIAGNOSIS_CODES,
   addDays,
@@ -19,7 +21,7 @@ import { DateText } from "../dates.js";
 import { Pill } from "../flags.js";
 import { money } from "../housing-section.js";
 import { useShowMore } from "../show-more.js";
-import type { BillingContract, EcmEncounter, NoteBilling, NoteCode, ParticipantBilling } from "./types.js";
+import type { BillingContract, EcmEncounter, EcmEnrollment, NoteBilling, NoteCode, ParticipantBilling } from "./types.js";
 import { DiagnosisPicker, type DiagnosisOption } from "./diagnosis-picker.js";
 import { CS_STATE_TONE, csLineLabel } from "./cs-billing.js";
 
@@ -78,7 +80,7 @@ export function BillingSection({
 }) {
   const [data, setData] = useState<ParticipantBilling | null>(null);
   const [contracts, setContracts] = useState<BillingContract[]>([]);
-  const [open, setOpen] = useState<"enroll" | { end: string } | null>(null);
+  const [open, setOpen] = useState<"enroll" | { end: string } | { change: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const enrolls = can(me, "billing.enroll") && canWrite;
   const voids = can(me, "billing.encounters.void") && canWrite;
@@ -97,10 +99,10 @@ export function BillingSection({
 
   if (!data) return null;
 
-  async function send(url: string, body: unknown, message: string) {
+  async function send(url: string, body: unknown, message: string, method = "POST") {
     setBusy(true);
     try {
-      await api(url, { method: "POST", body: JSON.stringify(body) });
+      await api(url, { method, body: JSON.stringify(body) });
       setOpen(null);
       onChanged(message);
       load();
@@ -202,11 +204,41 @@ export function BillingSection({
                   ) : (
                     " onward"
                   )}
-                  {e.populationOfFocus && <> · {e.populationOfFocus}</>}
+                  {(e.population || e.populationOfFocus) && <> · {e.population ? ECM_POPULATION_LABELS[e.population] : e.populationOfFocus}</>}
                   {e.recordedByName && <> · recorded by {e.recordedByName}</>}
                 </p>
+                <p className="mt-0.5 text-xs text-ds-muted">
+                  {e.planNotifiedOn ? (
+                    <>
+                      Plan told of enrollment <DateText value={e.planNotifiedOn} />
+                    </>
+                  ) : (
+                    "No date the plan was told of the enrollment"
+                  )}
+                  {e.disenrollmentDate &&
+                    (e.endNotifiedOn ? (
+                      <>
+                        {" "}· told it ended <DateText value={e.endNotifiedOn} />
+                      </>
+                    ) : (
+                      " · no date the plan was told it ended"
+                    ))}
+                </p>
+                {enrolls &&
+                  (typeof open === "object" && open && "change" in open && open.change === e.id ? (
+                    <ChangeForm
+                      enrollment={e}
+                      busy={busy}
+                      onCancel={() => setOpen(null)}
+                      onSubmit={(body) => send(`/api/ecm-enrollments/${e.id}`, body, "Enrollment changed.", "PATCH")}
+                    />
+                  ) : (
+                    <button className="ds-text-btn mr-3 mt-1" onClick={() => setOpen({ change: e.id })}>
+                      Population and plan dates
+                    </button>
+                  ))}
                 {enrolls && !e.disenrollmentDate && (
-                  typeof open === "object" && open?.end === e.id ? (
+                  typeof open === "object" && open && "end" in open && open.end === e.id ? (
                     <EndForm
                       busy={busy}
                       onCancel={() => setOpen(null)}
@@ -276,7 +308,7 @@ export function BillingSection({
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className={h3}>Billed Community Supports</h3>
             {(() => {
-              const csOwed = data.csLines.filter((l) => l.state === "ready" || l.state === "no_contract");
+              const csOwed = data.csLines.filter((l) => l.state === "ready" || l.state === "no_contract" || l.state === "awaiting_note");
               return csOwed.length > 0 ? (
                 <span className="text-xs text-ds-muted">
                   {csOwed.length} not yet invoiced · {money(sumOf(csOwed))}
@@ -338,7 +370,8 @@ function EnrollForm({
     const today = todayInOrg();
     return firstFree && firstFree > today ? firstFree : today;
   });
-  const [populationOfFocus, setPopulation] = useState("");
+  const [population, setPopulation] = useState("");
+  const [planNotifiedOn, setPlanNotifiedOn] = useState("");
   if (contracts.length === 0) {
     return (
       <p className="mt-2 text-sm text-ds-muted">
@@ -351,7 +384,7 @@ function EnrollForm({
       className="mt-2 grid gap-3 rounded-md border border-ds-line p-3 sm:grid-cols-3"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit({ contractId, enrollmentDate, populationOfFocus });
+        onSubmit({ contractId, enrollmentDate, population, planNotifiedOn });
       }}
     >
       <label className={label}>
@@ -381,9 +414,14 @@ function EnrollForm({
           </span>
         )}
       </label>
+      <label className={`${label} sm:col-span-full`}>
+        Population of focus
+        <PopulationSelect value={population} onChange={setPopulation} />
+      </label>
       <label className={label}>
-        Population of focus (optional)
-        <input className={field} value={populationOfFocus} onChange={(e) => setPopulation(e.target.value)} maxLength={200} />
+        Plan told they enrolled
+        <input type="date" className={field} value={planNotifiedOn} max={todayInOrg()} onChange={(e) => setPlanNotifiedOn(e.target.value)} />
+        <span className="text-xs text-ds-muted">Leave blank until it has been</span>
       </label>
       <div className="flex gap-2 sm:col-span-3">
         <button className={primary} disabled={busy}>
@@ -397,15 +435,80 @@ function EnrollForm({
   );
 }
 
+function PopulationSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <select className={field} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Not chosen</option>
+      {ECM_POPULATIONS.map((p) => (
+        <option key={p} value={p}>
+          {ECM_POPULATION_LABELS[p]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+// What an enrollment didn't say when it was recorded. Its dates and contract
+// decide what bills, so they aren't changed here.
+function ChangeForm({
+  enrollment: e,
+  busy,
+  onCancel,
+  onSubmit,
+}: {
+  enrollment: EcmEnrollment;
+  busy: boolean;
+  onCancel: () => void;
+  onSubmit: (body: unknown) => void;
+}) {
+  const [population, setPopulation] = useState<string>(e.population ?? "");
+  const [planNotifiedOn, setPlanNotifiedOn] = useState(e.planNotifiedOn ?? "");
+  const [endNotifiedOn, setEndNotifiedOn] = useState(e.endNotifiedOn ?? "");
+  return (
+    <form
+      className="mt-2 grid gap-3 rounded-md border border-ds-line p-3 sm:grid-cols-2"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        onSubmit({ population, planNotifiedOn, ...(e.disenrollmentDate ? { endNotifiedOn } : {}) });
+      }}
+    >
+      <label className={`${label} sm:col-span-full`}>
+        Population of focus
+        <PopulationSelect value={population} onChange={setPopulation} />
+        {!e.population && e.populationOfFocus && <span className="text-xs text-ds-muted">Written before: {e.populationOfFocus}</span>}
+      </label>
+      <label className={label}>
+        Plan told they enrolled
+        <input type="date" className={field} value={planNotifiedOn} max={todayInOrg()} onChange={(ev) => setPlanNotifiedOn(ev.target.value)} />
+      </label>
+      {e.disenrollmentDate && (
+        <label className={label}>
+          Plan told it ended
+          <input type="date" className={field} value={endNotifiedOn} max={todayInOrg()} onChange={(ev) => setEndNotifiedOn(ev.target.value)} />
+        </label>
+      )}
+      <div className="flex gap-2 sm:col-span-full">
+        <button className={primary} disabled={busy}>
+          {busy ? "Saving…" : "Save"}
+        </button>
+        <button type="button" className={small} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function EndForm({ busy, onCancel, onSubmit }: { busy: boolean; onCancel: () => void; onSubmit: (body: unknown) => void }) {
   const [disenrollmentDate, setDate] = useState(todayInOrg());
   const [disenrollmentReason, setReason] = useState("");
+  const [endNotifiedOn, setEndNotifiedOn] = useState("");
   return (
     <form
       className="mt-2 grid gap-3 rounded-md border border-ds-line p-3 sm:grid-cols-3"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit({ disenrollmentDate, disenrollmentReason });
+        onSubmit({ disenrollmentDate, disenrollmentReason, endNotifiedOn });
       }}
     >
       <label className={label}>
@@ -415,6 +518,10 @@ function EndForm({ busy, onCancel, onSubmit }: { busy: boolean; onCancel: () => 
       <label className={`${label} sm:col-span-2`}>
         Why it ended
         <input className={field} value={disenrollmentReason} onChange={(e) => setReason(e.target.value)} required maxLength={500} />
+      </label>
+      <label className={label}>
+        Plan told it ended (if it has been)
+        <input type="date" className={field} value={endNotifiedOn} max={todayInOrg()} onChange={(e) => setEndNotifiedOn(e.target.value)} />
       </label>
       <div className="flex gap-2 sm:col-span-3">
         <button className={primary} disabled={busy}>
@@ -434,11 +541,14 @@ function EndForm({ busy, onCancel, onSubmit }: { busy: boolean; onCancel: () => 
 export function NoteBillingSection({
   noteId,
   contactResult,
+  housingWork,
   canWrite,
   me,
 }: {
   noteId: string;
   contactResult: string;
+  // It's on the housing log, or could be, which bills on the Housing tab.
+  housingWork: boolean;
   canWrite: boolean;
   me: Me;
 }) {
@@ -455,6 +565,9 @@ export function NoteBillingSection({
   }, [noteId]);
   useEffect(load, [load]);
   if (!data) return null;
+  // Work without the client is never ECM: nothing to say, unless it was once
+  // billed as it.
+  if (contactResult === "on_behalf" && data.encounters.length === 0) return null;
 
   const live = data.encounters.find((e) => !e.voidedAt) ?? null;
   const voided = data.encounters.filter((e) => e.voidedAt);
@@ -499,7 +612,10 @@ export function NoteBillingSection({
           <p className="text-ds-secondary">
             Not billed. The client was enrolled in ECM under {data.covering.contractName} on this day.
           </p>
-          {records && (
+          {housingWork && (
+            <p className="mt-1 text-ds-muted">This note is housing work. Bill it here as ECM or on the Housing tab as Community Supports, not both.</p>
+          )}
+          {records && data.codes.length > 0 && (
             <button className={`${small} mt-2`} onClick={() => setEditing("new")}>
               Add billing
             </button>
@@ -507,8 +623,9 @@ export function NoteBillingSection({
         </div>
       ) : (
         <p className="mt-2 text-sm text-ds-muted">
-          The client had no ECM enrollment on this day, so this note can't be billed. Enrollments are recorded on the
-          client's Case tab.
+          {housingWork
+            ? "This note is housing work, billed on the Housing tab as Community Supports. It can't be billed as ECM: the client had no ECM enrollment on this day."
+            : "The client had no ECM enrollment on this day, so this note can't be billed. Enrollments are recorded on the client's Case tab."}
         </p>
       )}
       {voided.length > 0 && (
