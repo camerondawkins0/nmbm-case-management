@@ -22,6 +22,10 @@ partial unique index. A mocked database would test the mock. So tests go
 through `app.inject()` against the real server, signed in through the real
 dev-login route, and assert on HTTP responses.
 
+A query without an `orderBy` comes back in any order Postgres likes, and
+usually the one you expect. A test that compares several rows, or takes
+the last one, orders them first or it fails now and then in CI.
+
 ## Layout
 
 | File | Covers |

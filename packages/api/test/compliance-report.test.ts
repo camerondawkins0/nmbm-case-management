@@ -313,7 +313,7 @@ describe("the spreadsheet", () => {
     expect(lines[0]).toContain(mine.clientId);
     expect(res.body).not.toContain(mine.firstName);
     expect(res.body).not.toContain(mine.lastName);
-    const [line] = (await db.select().from(auditLog).where(and(eq(auditLog.actorUserId, qaId), eq(auditLog.action, "compliance.report_exported")))).slice(-1);
+    const [line] = (await db.select().from(auditLog).where(and(eq(auditLog.actorUserId, qaId), eq(auditLog.action, "compliance.report_exported"))).orderBy(auditLog.createdAt)).slice(-1);
     expect(line!.detail).toMatch(/^\d+ clients, as of 20/);
   });
 
