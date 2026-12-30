@@ -1,6 +1,6 @@
 # Testing
 
-1,025 tests in `packages/api/test/`, run by vitest against a real Postgres.
+1,029 tests in `packages/api/test/`, run by vitest against a real Postgres.
 CI runs them on every push with a Postgres 16 service.
 
 ```bash
@@ -53,8 +53,8 @@ dev-login route, and assert on HTTP responses.
 | `permissions.test.ts` | Who can change the grid; a grant or removal working on the next request; back to default leaving no stored difference; NMBM's choices surviving the real release seed; the lockout guard, and deactivated people not counting toward it; unknown roles and permissions; audit |
 | `program-setup.test.ts` | Who can set programs up; duplicate program names; dates in order; dates, roster and withdrawal keeping attendance; enrollment scoped to who the enroller can see; the cohort status table, closed cohorts refusing people and dates, reopening, canceled final, audit |
 | `follow-up-schedule.test.ts` | M12 date arithmetic and milestone states, no database |
-| `follow-ups.test.ts` | M12 queue, recording calls, one result per milestone, re-enrollment requests, readmission stopping the schedule |
-| `search.test.ts` | R10 search scoping, wildcard escaping, intake's duplicate refusal and its audited override |
+| `follow-ups.test.ts` | M12 queue, recording calls, one result per milestone, re-enrollment requests, the number to call on both lists, readmission stopping the schedule |
+| `search.test.ts` | R10 search scoping, wildcard escaping, the clients opened last (in the order asked, scoped as a search is, five ids at most), intake's duplicate refusal and its audited override |
 | `deployment.test.ts` | Sessions shared across instances and hashed at rest; the web build served with app routes and JSON 404s; security headers; a session from before @fastify/session 11 still signed in, a new id at sign-in, an ended session not brought back; production refusing a missing secret and dev sign-in; the Secure cookie behind a trusted proxy |
 | `builder-autosave.test.ts` | Autosave in the three builders (forms, intake forms, note templates), each test run on all three: a draft starting at revision 0 and moving on one a save, with who and when; a save from a revision somebody else saved past refused and theirs kept, then kept-mine on purpose; exactly one of three saves from the same revision at once; a page from before autosave (no revision) still saving; publishing only the revision looked at; a published version refused as `not_a_draft`, apart from a clash; the next draft back at 0; one audit line a sitting, a new one for somebody else or after 30 minutes, nothing typed in it; only builders, a refused save changing nothing; a builder left open signed out after the idle limit while one being typed in isn't; malformed revisions and unknown drafts |
 | `grid-questions.test.ts` | The new kinds of question (migration 0046) in all three builders. No database: a rating grid takes one scale point a row and a checkbox grid any number of choices a question, only rows and choices it has, never on another kind of question; answered with any row, required-met only with every row; read back a line a row in the grid's order; a dropdown and a rating scale checked, read and followed by rules as one choice; publishing needing a grid question and two choices, a rule only "answered or not" on a grid (and "is"/"is not" holding for nothing even unpublished), the same in intake and note templates, no starting answer for a grid. Over HTTP: a grid's questions kept through save, publish and the next draft and on nothing else (forms and intake); answers refused that don't fit; a required grid with a row blank holding completion; the record export a line a row; the participant's link getting the grid and saving into it; a built note refused with a row blank and its text a row a line; the database's list check and the note templates' widened kinds check |
@@ -320,6 +320,9 @@ test.
 | Kiosk: staff session left alive on the tablet; code expiry or idle ignored; per-address or overall guessing limit gone; access not cleared on submit; cookie Lax or site-wide; the view leaking an id; start or end not caseload-scoped; a new code not ending the old; a staff-filled form put on the kiosk; staff editing the participant's answers; stopping blamed on staff | kiosk |
 | A kiosk code working twice | kiosk — only with both guards broken: the lookup wants an unused code, and the update's `started_at is null` is the race guard for two tablets at once |
 | Queue open to every worker; a note not marking it in hand; notes on or closing a dealt-with referral; intake or readmission not settling it; admitting from a dealt-with referral; either admit route ignoring the queue permission; linking unscoped or onto a closed record; outcome owed for a self-referral or entered-in-error; referred-by missing from the record; close unaudited | incoming-referrals |
+| The clients opened last not checked against the caseload | search: anyone the caller can't open left out, one reassigned since included |
+| The clients opened last in name order | search: back in the order asked for |
+| The follow-up queue without phone numbers | follow-ups: the number to call on both lists |
 | Outcome reported twice | incoming-referrals — only with both guards broken: "is an outcome owed" refuses first, the update's `outcome_reported_at is null` is the race guard |
 | Workers able to export; "other" without words; export unaudited or audited without the purpose; answers as stored codes; export unscoped; notes left out | record-export |
 | Outbound referral outcome not caseload-scoped | consents-referrals — a real gap found while building referrals in; fixed with this test |

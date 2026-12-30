@@ -71,3 +71,14 @@ export const participantSearchSchema = z
     message: "Search by at least two letters of a name, a client ID, or a date of birth",
   });
 export type ParticipantSearch = z.infer<typeof participantSearchSchema>;
+
+// The clients someone opened last, listed under the search box. The
+// browser remembers only which records, by id; who they are is asked for
+// here each time, so a shared computer keeps nobody's name.
+export const RECENT_CLIENTS_SHOWN = 5;
+export const recentParticipantsSchema = z.object({
+  ids: z
+    .string()
+    .transform((v) => v.split(",").filter(Boolean))
+    .pipe(z.array(z.string().uuid()).max(RECENT_CLIENTS_SHOWN)),
+});

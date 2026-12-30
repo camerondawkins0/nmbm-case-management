@@ -160,14 +160,15 @@ export function AppointmentsSection({ record, me, onChanged }: { record: Partici
   );
 }
 
-function OutcomeForm({
+// Here and on Today, where the same question is asked in the list.
+export function OutcomeForm({
   appointment,
   busy,
   error,
   onCancel,
   onSubmit,
 }: {
-  appointment: AppointmentRow;
+  appointment: Pick<AppointmentRow, "appointmentDate" | "outcome">;
   busy: boolean;
   error: string | null;
   onCancel: () => void;

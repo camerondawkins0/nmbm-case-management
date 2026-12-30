@@ -7,9 +7,11 @@ import {
   secondaryAssignmentSchema,
   participantListQuerySchema,
   participantSearchSchema,
+  recentParticipantsSchema,
   participantDetailsUpdateSchema,
   ageOn,
   hiddenDetailFields,
+  type Permission,
 } from "@nmbm/shared";
 import { authorize, authorizeAny, CAN_READ_PARTICIPANTS, getPermissions } from "../../plugins/authorize.js";
 import { AppError, forbidden, unprocessable } from "../../plugins/errors.js";
@@ -21,6 +23,8 @@ import type { StorageProvider } from "../../lib/storage.js";
 import * as intakeForms from "../intake-forms/service.js";
 import * as kiosk from "../assessments/kiosk.js";
 import * as links from "../assessments/links.js";
+
+const CAN_SEARCH: Permission[] = ["participants.read.own", "participants.read.all", "participants.read.closed"];
 
 // routes.ts: parse with Zod, authorize(), delegate. Never touches
 // Drizzle directly — see docs/agent/map.md.
@@ -41,11 +45,7 @@ export default async function participantRoutes(fastify: FastifyInstance, opts: 
   fastify.get(
     "/api/participants/search",
     {
-      preHandler: authorizeAny([
-        "participants.read.own",
-        "participants.read.all",
-        "participants.read.closed",
-      ]),
+      preHandler: authorizeAny(CAN_SEARCH),
     },
     async (request) => {
       const input = participantSearchSchema.parse(request.query);
@@ -53,6 +53,12 @@ export default async function participantRoutes(fastify: FastifyInstance, opts: 
       return service.searchParticipants(db, caller, input);
     },
   );
+
+  // Listed under the search box, on every page.
+  fastify.get("/api/participants/recent", { preHandler: authorizeAny(CAN_SEARCH) }, async (request) => {
+    const { ids } = recentParticipantsSchema.parse(request.query);
+    return service.recentParticipants(db, await resolveScope(db, request.currentUser!.id), ids);
+  });
 
   fastify.get<{ Params: { id: string } }>(
     "/api/participants/:id",

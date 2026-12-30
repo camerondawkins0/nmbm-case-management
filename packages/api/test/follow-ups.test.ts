@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
-import { followUpCalls } from "@nmbm/db";
+import { followUpCalls, participants } from "@nmbm/db";
+import { eq } from "drizzle-orm";
 import { startApp, signIn, type Client } from "./support/app.js";
 import { staff, admit, isoDaysAgo, backdateEpisodeEnd } from "./support/fixtures.js";
 
@@ -55,6 +56,16 @@ describe("M12: the queue", () => {
     const queue = (await qa.get("/api/follow-ups")).body;
     const all = [...queue.overdue, ...queue.due, ...queue.upcoming].map((i: QueueItem) => i.episodeId);
     expect(all).not.toContain(recent.episodeId);
+  });
+
+  it("gives the number to call, on the queue and the readmission requests", async () => {
+    const { episodeId, participantId } = await closedAgo(92);
+    expect(await inQueue("due", episodeId)).toMatchObject({ phone: null });
+    await db.update(participants).set({ phone: "5625550134" }).where(eq(participants.id, participantId));
+    expect(await inQueue("due", episodeId)).toMatchObject({ phone: "5625550134" });
+    expect((await record(qa, episodeId, 3, "reached_wants_services", "Asked to come back.")).status).toBe(201);
+    const requests = (await intake.get("/api/follow-ups/re-enrollment-requests")).body as { participantId: string }[];
+    expect(requests.find((r) => r.participantId === participantId)).toMatchObject({ phone: "5625550134" });
   });
 
   it("is QA's — a CHW can neither see it nor record calls", async () => {

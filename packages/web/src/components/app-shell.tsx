@@ -5,6 +5,7 @@ import { BrandMark } from "./brand-mark.js";
 import { NavIcon, type IconName } from "./nav-icons.js";
 import { SignOutButton } from "./sign-out-button.js";
 import { SlidingIndicator } from "./sliding-indicator.js";
+import { FindClientDialog } from "./find-client.js";
 import { BellButton, NotificationPopup, NotificationsPanel } from "./notifications.js";
 import { can } from "../lib/use-me.js";
 import { useNotifications } from "../lib/use-notifications.js";
@@ -121,6 +122,9 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
   const navId = useId();
   const [bellOpen, setBellOpen] = useState(false);
   const bellId = useId();
+  const [finding, setFinding] = useState(false);
+  // The three permissions the search itself asks for.
+  const canFind = can(me, "participants.read.own") || can(me, "participants.read.all") || can(me, "participants.read.closed");
   const { feed, arrived, clearArrived, markRead } = useNotifications();
   // With the list open, what's new is already in front of them.
   useEffect(() => {
@@ -179,6 +183,12 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
           <BrandMark size={32} />
           <span className="ds-side__product">Case Management</span>
         </Link>
+        {canFind && (
+          <button type="button" className="ds-side__button ds-topbar__find" onClick={() => setFinding(true)}>
+            <NavIcon name="search" />
+            <span className="nmbm-sr">Find a client</span>
+          </button>
+        )}
         <BellButton compact unread={feed.unread} open={bellOpen} onToggle={() => setBellOpen((o) => !o)} panelId={bellId} />
       </header>
       <div className="ds-scrim print:hidden" aria-hidden="true" onClick={() => setDrawerOpen(false)} />
@@ -192,6 +202,25 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
             <span className="ds-side__product">Case Management</span>
           </Link>
         </div>
+
+        {canFind && (
+          <div className="ds-side__find">
+            <button
+              type="button"
+              className="ds-side__link"
+              title={collapsed ? "Find a client" : undefined}
+              onClick={() => {
+                // On a phone this is in the drawer, which would still be
+                // open behind the search.
+                setDrawerOpen(false);
+                setFinding(true);
+              }}
+            >
+              <NavIcon name="search" />
+              <span className="ds-side__text">Find a client</span>
+            </button>
+          </div>
+        )}
 
         <nav aria-label="Main" className="ds-side__nav">
           <SlidingIndicator selector=".ds-side__link.is-active" axis="y" className="ds-side__indicator" />
@@ -261,6 +290,8 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
           </button>
         </div>
       </aside>
+
+      {finding && <FindClientDialog meId={me.id} onClose={() => setFinding(false)} />}
 
       <NotificationsPanel id={bellId} open={bellOpen} onClose={() => setBellOpen(false)} feed={feed} markRead={markRead} />
       <NotificationPopup

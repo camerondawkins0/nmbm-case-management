@@ -68,6 +68,7 @@ export async function listQueue(db: Db, visible: Set<string> | "all") {
       firstName: participants.firstName,
       lastName: participants.lastName,
       dateOfBirth: participants.dateOfBirth,
+      phone: participants.phone,
     })
     .from(episodes)
     .innerJoin(participants, eq(participants.id, episodes.participantId))
@@ -183,6 +184,7 @@ export async function listReEnrollmentRequests(db: Db, visible: Set<string> | "a
       firstName: participants.firstName,
       lastName: participants.lastName,
       dateOfBirth: participants.dateOfBirth,
+      phone: participants.phone,
       milestoneMonths: followUpCalls.milestoneMonths,
       note: followUpCalls.note,
       calledAt: followUpCalls.calledAt,

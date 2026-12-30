@@ -75,6 +75,53 @@ describe("R10 readmission search", () => {
   });
 });
 
+// The browser sends ids it remembers, so they're a claim, not a permission.
+describe("the clients somebody opened last", () => {
+  const recent = async (as: Client, ids: string[]) => {
+    const res = await as.get(`/api/participants/recent?ids=${ids.join(",")}`);
+    expect(res.status).toBe(200);
+    return (res.body as { id: string }[]).map((r) => r.id);
+  };
+
+  it("come back in the order asked for, named, and not by name order", async () => {
+    const worker = await staff(db, "community_health_worker");
+    const a = await person(worker.id, "Aaron");
+    const b = await person(worker.id, "Bea");
+    const c = await person(worker.id, "Cal");
+    const as = await signIn(app, worker.email);
+    for (const order of [[c, a, b], [b, c, a]]) {
+      const ids = order.map((p) => p.participantId);
+      expect(await recent(as, ids)).toEqual(ids);
+    }
+    const [row] = (await as.get(`/api/participants/recent?ids=${b.participantId}`)).body;
+    expect(row).toMatchObject({ firstName: "Bea", lastName: b.last, active: true, workerName: expect.any(String) });
+    expect(await recent(as, [])).toEqual([]);
+  });
+
+  it("leave out anyone the caller can't open, including one reassigned since", async () => {
+    const mine = await staff(db, "community_health_worker");
+    const theirs = await staff(db, "community_health_worker");
+    const kept = await person(mine.id, "Kept");
+    const moved = await person(mine.id, "Moved");
+    const other = await person(theirs.id, "Other");
+    const as = await signIn(app, mine.email);
+    const ids = [moved, other, kept].map((p) => p.participantId);
+    expect(await recent(as, ids)).toEqual([moved.participantId, kept.participantId]);
+    expect((await director.post(`/api/participants/${moved.participantId}/assignment`, { workerId: theirs.id })).status).toBeLessThan(300);
+    expect(await recent(as, ids)).toEqual([kept.participantId]);
+    // An active client isn't intake's to see; a read-all role sees all three.
+    expect(await recent(intake, ids)).toEqual([]);
+    expect(await recent(director, ids)).toEqual(ids);
+  });
+
+  it("takes a handful of ids and nothing else", async () => {
+    expect((await director.get("/api/participants/recent?ids=not-an-id")).status).toBe(400);
+    expect((await director.get("/api/participants/recent")).status).toBe(400);
+    const six = Array.from({ length: 6 }, () => crypto.randomUUID()).join(",");
+    expect((await director.get(`/api/participants/recent?ids=${six}`)).status).toBe(400);
+  });
+});
+
 describe("R10 intake refuses a likely duplicate", () => {
   const intakeBody = (first: string, last: string, dob: string, workerId: string, extra = {}) => ({
     firstName: first,

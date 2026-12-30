@@ -309,6 +309,16 @@ export async function search(db: Db, input: ParticipantSearch, opts: { byExterna
     if (number !== null) ways.push(eq(participants.clientNumber, number));
     conditions.push(or(...ways)!);
   }
+  return findRows(db, and(...conditions)).limit(limit);
+}
+
+// The same rows by id, for the clients somebody opened last. Candidates
+// too: the caller filters them exactly as it does a search.
+export async function findRowsByIds(db: Db, ids: string[]) {
+  return ids.length === 0 ? [] : findRows(db, inArray(participants.id, ids));
+}
+
+function findRows(db: Db, where: SQL | undefined) {
   // Outer references are qualified by hand: in a single-table query
   // Drizzle renders ${participants.id} as a bare "id", which is ambiguous
   // (or worse, silently rebinds) inside these subqueries.
@@ -325,9 +335,8 @@ export async function search(db: Db, input: ParticipantSearch, opts: { byExterna
       workerName: sql<string | null>`(select u.display_name from "assignments" a join "users" u on u.id = a.worker_id where a.participant_id = "participants"."id" and a.ended_at is null limit 1)`,
     })
     .from(participants)
-    .where(and(...conditions))
-    .orderBy(participants.lastName, participants.firstName)
-    .limit(limit);
+    .where(where)
+    .orderBy(participants.lastName, participants.firstName);
 }
 
 // The duplicate check at intake: same date of birth and the same first

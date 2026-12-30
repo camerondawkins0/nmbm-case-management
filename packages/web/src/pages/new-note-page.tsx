@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
@@ -7,7 +7,7 @@ import type { Me, NoteDraft, ParticipantDetail } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
 import { DateText } from "../components/dates.js";
-import { draftHref, NoteForm, startFromSearch } from "../components/note-form.js";
+import { draftHref, NoteForm, startFromSearch, type NewNoteState } from "../components/note-form.js";
 import { PageHeader } from "../components/page-header.js";
 
 // Writing a note, on a page of its own: every note, a voicemail or a SOAP
@@ -25,6 +25,7 @@ export default function NewNotePage({ me }: { me: Me }) {
   const { id } = useParams<{ id: string }>();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const [from] = useState(useLocation().state as NewNoteState | null);
   const [record, setRecord] = useState<ParticipantDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Read once: the form owns these from here on.
@@ -66,8 +67,8 @@ export default function NewNotePage({ me }: { me: Me }) {
   }, [resumed, draftId, loadDraft]);
 
   const nameDraft = useCallback(() => {
-    if (id) navigate(draftHref(id, draftId), { replace: true });
-  }, [id, draftId, navigate]);
+    if (id) navigate(draftHref(id, draftId), { replace: true, state: from });
+  }, [id, draftId, from, navigate]);
 
   if (loadError) return <p className="nmbm-alert nmbm-alert--alert">{loadError}</p>;
   if (!record || draft === undefined) return <PageLoading />;
@@ -144,7 +145,7 @@ export default function NewNotePage({ me }: { me: Me }) {
             initial={start}
             heading={null}
             onSaved={(message, noteId) => navigate(recordHref, { replace: true, state: { notice: message, noteId } })}
-            onClose={(message) => navigate(recordHref, { state: message ? { notice: message } : null })}
+            onClose={(message) => navigate(from?.back ?? recordHref, { state: message ? { notice: message } : null })}
           />
         </div>
       ) : (
