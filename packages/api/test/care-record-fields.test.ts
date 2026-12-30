@@ -42,7 +42,7 @@ const mine = (extra: { workerId?: string; startDate?: string } = {}) => admit(db
 type Ids = Awaited<ReturnType<typeof mine>>;
 const record = async (id: string) => (await chw.get(`/api/participants/${id}`)).body;
 const auditOf = async (entityId: string, action: string) =>
-  (await db.select().from(auditLog).where(and(eq(auditLog.entityId, entityId), eq(auditLog.action, action)))).map((a) => a.detail);
+  (await db.select().from(auditLog).where(and(eq(auditLog.entityId, entityId), eq(auditLog.action, action))).orderBy(auditLog.createdAt)).map((a) => a.detail);
 async function withPlan() {
   const c = await mine();
   const plan = await chw.post("/api/care-plans", { ...c, goals: "Stable housing." });
