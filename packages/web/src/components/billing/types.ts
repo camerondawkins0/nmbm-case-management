@@ -3,6 +3,7 @@ import type {
   EcmInvoiceStatus,
   EcmModality,
   EcmOutreachOutcome,
+  EcmPopulation,
   EcmStaffType,
   EncounterState,
   CsLineState,
@@ -29,7 +30,11 @@ export type EcmEnrollment = {
   contractId: string;
   contractName: string;
   payer: Payer | null;
+  population: EcmPopulation | null;
+  // As typed, from before there was a list.
   populationOfFocus: string | null;
+  planNotifiedOn: string | null;
+  endNotifiedOn: string | null;
   enrollmentDate: string;
   disenrollmentDate: string | null;
   disenrollmentReason: string | null;

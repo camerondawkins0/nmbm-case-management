@@ -558,6 +558,53 @@ describe("billing it", () => {
   });
 });
 
+describe("beside the plan's audit (first outreach and the compliance report)", () => {
+  // A plan's referral linked to them the day it came in.
+  async function referred(p: P, receivedDate: string) {
+    const r = ok(
+      await director.post("/api/incoming-referrals", {
+        receivedDate, receivedTime: "00:00", sourceType: "health_plan", firstName: unique("R"), lastName: unique("I"), reason: "ECM",
+      }),
+      201,
+    );
+    ok(await director.post(`/api/incoming-referrals/${r.id}/link`, { participantId: p.participantId }));
+    return r.id as string;
+  }
+  const check = async (p: P, no: number) => ok(await chw.get(`/api/participants/${p.participantId}/compliance`)).clients[0].checks[no];
+
+  it("work on their behalf is neither first outreach nor an attempt at it; a visit is both", async () => {
+    const p = await client();
+    const referralId = await referred(p, isoDaysAgo(40));
+    const outreach = async () => ok(await chw.get(`/api/participants/${p.participantId}`)).referralsIn.find((r: any) => r.id === referralId).outreach;
+    const none = await outreach();
+    const unreported = await check(p, 5);
+    expect(none.firstAt).toBeNull();
+    expect(unreported.result).toBe("not_met");
+
+    await write(p, { contactResult: "on_behalf", workMethod: null, serviceDate: isoDaysAgo(39) });
+    expect(await outreach()).toEqual(none);
+    expect(await check(p, 5)).toEqual(unreported);
+
+    const { note } = await write(p, { serviceDate: isoDaysAgo(38) });
+    expect(await outreach()).toMatchObject({ firstNoteId: note.id });
+    expect((await check(p, 5)).result).not.toBe("not_met");
+  });
+
+  it("says how once, and that answers for the contact too", async () => {
+    const p = await client();
+    const coached = { time: "10:00", method: "mail", activities: ["health_coaching"], attendees: null };
+    const { note } = await write(p, { workMethod: "video", contactDetails: coached });
+    expect(note.contactDetails).toEqual({ ...coached, method: null });
+    const contractFor = ok(await billing.post("/api/billing/contracts", { name: unique("ECM "), payer: "kaiser", invoicePayerName: "K" }), 201).id;
+    ok(await director.post(`/api/participants/${p.participantId}/ecm-enrollments`, { contractId: contractFor, enrollmentDate: isoDaysAgo(30) }), 201);
+    expect((await check(p, 29)).result).toBe("met");
+    // Any other note still says it itself.
+    expect((await send(p, { serviceId: ids.plain, workMinutes: null, workMethod: null, contactDetails: { ...coached, method: null } })).status).toBe(422);
+    const other = await write(p, { serviceId: ids.plain, workMinutes: null, workMethod: null, contactDetails: { ...coached, method: "phone" } });
+    expect(other.note.contactDetails.method).toBe("phone");
+  });
+});
+
 describe("the database", () => {
   const p0 = async () => {
     const p = await client();

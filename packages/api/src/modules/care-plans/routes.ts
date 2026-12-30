@@ -1,13 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
 import { z } from "zod";
-import { carePlanCreateSchema, carePlanReviewSchema, goalCloseSchema, goalCreateSchema, goalUpdateSchema, goalVoidSchema } from "@nmbm/shared";
+import { carePlanCoverageSchema, carePlanCreateSchema, carePlanReviewSchema, carePlanShareSchema, carePlanShareVoidSchema, goalCloseSchema, goalCreateSchema, goalUpdateSchema, goalVoidSchema } from "@nmbm/shared";
 import { authorize } from "../../plugins/authorize.js";
 import { resolveScope, keepVisible, visibleParticipantIds } from "../../lib/caseload.js";
 import { assertCanSee, assertCanWrite } from "../participants/service.js";
 import * as service from "./service.js";
 import * as repository from "./repository.js";
 import * as goals from "./goals.js";
+import * as coverage from "./coverage.js";
 import { notFound } from "../../plugins/errors.js";
 
 const goalsSchema = z.object({ goals: z.string().min(1) });
@@ -87,6 +88,43 @@ export default async function carePlanRoutes(fastify: FastifyInstance, opts: { d
       const input = carePlanReviewSchema.parse(request.body);
       await assertPlanReviewable(request.currentUser!.id, request.params.id);
       return service.returnForRevision(db, request.params.id, input, request.currentUser!.id);
+    },
+  );
+
+  // --- What the plan covers, and who it went to. The plan's own
+  // permission, and allowed while it's with the Clinical Director: neither
+  // changes what they're reading.
+
+  fastify.patch<{ Params: { id: string } }>(
+    "/api/care-plans/:id/coverage",
+    { preHandler: authorize("care_plans.write") },
+    async (request) => {
+      const input = carePlanCoverageSchema.parse(request.body);
+      await assertPlanWritable(request.currentUser!.id, request.params.id);
+      return coverage.markCoverage(db, request.params.id, input, request.currentUser!.id);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/care-plans/:id/shares",
+    { preHandler: authorize("care_plans.write") },
+    async (request, reply) => {
+      const input = carePlanShareSchema.parse(request.body);
+      await assertPlanWritable(request.currentUser!.id, request.params.id);
+      const share = await coverage.recordShare(db, request.params.id, input, request.currentUser!.id);
+      reply.code(201);
+      return share;
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/care-plan-shares/:id/void",
+    { preHandler: authorize("care_plans.write") },
+    async (request) => {
+      const { reason } = carePlanShareVoidSchema.parse(request.body);
+      const share = await coverage.findShare(db, request.params.id);
+      await assertCanWrite(db, await resolveScope(db, request.currentUser!.id), share.participantId, "Entry");
+      return coverage.voidShare(db, share.id, reason, request.currentUser!.id);
     },
   );
 

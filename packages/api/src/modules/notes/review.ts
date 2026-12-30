@@ -7,7 +7,7 @@ import type { ContactResult, NoteRevise, Permission } from "@nmbm/shared";
 import { builtNoteContent, versionForNote } from "../config/note-template-builder.js";
 import { assertNoteService, assertNoteTemplate, serviceNameSql } from "../config/service.js";
 import { followNoteEdit } from "../billing/service.js";
-import { assertServiceDate, goalNeeded, noteContent, notifyReviewers, templateContent } from "./service.js";
+import { assertServiceDate, checkedContactDetails, goalNeeded, noteContent, notifyReviewers, templateContent } from "./service.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 import { endEditDraft } from "./drafts.js";
 import { lockClient } from "../../lib/client-lock.js";
@@ -69,6 +69,7 @@ export async function listAwaitingReview(db: Db, held: Set<Permission>, visible:
       clinicalContent: notes.clinicalContent,
       templateVersionId: notes.templateVersionId,
       templateAnswers: notes.templateAnswers,
+      contactDetails: notes.contactDetails,
       contactResult: notes.contactResult,
       workMinutes: notes.workMinutes,
       workMethod: notes.workMethod,
@@ -222,12 +223,24 @@ export async function editNote(db: Db, id: string, authorId: string, held: Set<P
     const goalId = input.goalId === undefined ? note.goalId : await assertNoteGoal(tx, input.goalId, note.episodeId, note.goalId);
     const content = await editedContent(tx, note, input, contactResult, goalId, held);
     const work = await editedWork(tx, note, input, serviceId, contactResult);
+    const contactDetails = checkedContactDetails(
+      // Left out, it stays, except that a contact that turns out never to have
+      // been made covered nothing.
+      input.contactDetails !== undefined
+        ? input.contactDetails
+        : contactResult === "contacted"
+          ? note.contactDetails
+          : note.contactDetails && { ...note.contactDetails, activities: [], attendees: null },
+      contactResult,
+      content.clinicalForm,
+      work.workMethod,
+    );
 
     // Past every refusal, so what was autosaved of these changes is done
     // with, whether or not they came to anything.
     await endEditDraft(tx, id, authorId);
 
-    const next = { contactResult, serviceDate, serviceId, goalId, ...work, ...content };
+    const next = { contactResult, serviceDate, serviceId, goalId, contactDetails, ...work, ...content };
     // A built or clinical note's text is written from its answers or
     // sections, so those say whether it changed: the text alone can differ
     // because the template has been renamed.
@@ -364,6 +377,7 @@ async function keepRevision(tx: Db, note: NoteRow, replacedById: string) {
     templateAnswers: note.templateAnswers,
     workMinutes: note.workMinutes,
     workMethod: note.workMethod,
+    contactDetails: note.contactDetails,
     status: note.status,
     reviewNote: note.reviewNote,
     approvedById: note.approvedById,
@@ -376,7 +390,7 @@ async function keepRevision(tx: Db, note: NoteRow, replacedById: string) {
 // outcome. Never what the note says, before or after: no PHI in the log.
 function whatChanged(
   before: NoteRow,
-  after: Pick<NoteRow, "contactResult" | "serviceDate" | "serviceId" | "goalId" | "templateId" | "body" | "templateAnswers" | "clinicalContent" | "workMinutes" | "workMethod">,
+  after: Pick<NoteRow, "contactResult" | "serviceDate" | "serviceId" | "goalId" | "templateId" | "body" | "templateAnswers" | "clinicalContent" | "contactDetails" | "workMinutes" | "workMethod">,
   derived: boolean,
 ) {
   const outcome = (r: ContactResult) => ({ contacted: "reached", no_contact: "not reached", on_behalf: "on their behalf" })[r];
@@ -388,6 +402,7 @@ function whatChanged(
   if (before.workMethod !== after.workMethod) parts.push("How the work was done changed");
   if (before.goalId !== after.goalId) parts.push("Care plan goal changed");
   if (before.templateId !== after.templateId) parts.push("Template changed");
+  if (!same(before.contactDetails, after.contactDetails)) parts.push("Contact details changed");
   const text = derived
     ? !same(before.templateAnswers, after.templateAnswers) || !same(before.clinicalContent, after.clinicalContent)
     : before.body !== after.body;
@@ -414,6 +429,7 @@ export async function listRevisions(db: Db, noteId: string) {
       goalTitle: carePlanGoals.title,
       templateName: noteTemplates.name,
       body: noteRevisions.body,
+      contactDetails: noteRevisions.contactDetails,
       status: noteRevisions.status,
       approvedByName: approver.displayName,
       approvedAt: noteRevisions.approvedAt,

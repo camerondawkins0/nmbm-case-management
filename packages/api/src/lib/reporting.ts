@@ -39,6 +39,7 @@ import {
   INCOMING_REFERRAL_STATUSES,
   NOTE_STATUSES,
   PAYER_LABELS,
+  REFERRAL_PRIORITY_LABELS,
   REFERRAL_STATUSES,
   REPORT_OPS_FOR_TYPE,
   SERVICE_CONTACT_METHOD_LABELS,
@@ -148,6 +149,8 @@ function arrangement(day: string, outcome: string, labels: Record<string, string
 
 const yes = (expr: string): Column["sql"] => `(${expr})`;
 const localDate = (expr: string) => `((${expr}) AT TIME ZONE 'America/Los_Angeles')::date`;
+const localTime = (expr: string) => `((${expr}) AT TIME ZONE 'America/Los_Angeles')`;
+const FIRST_ATTEMPT = "(SELECT min(ro.attempted_at) FROM referral_outreach ro WHERE ro.referral_id = ir.id AND ro.voided_at IS NULL)";
 const staffName = (idExpr: string) => `(SELECT u.display_name FROM users u WHERE u.id = ${idExpr})`;
 
 // About the client, on every subject that's about a client. The client
@@ -586,6 +589,16 @@ const SUBJECTS: Record<string, Subject> = {
         ...labelled("ir.source_type", sentenceCase(INCOMING_REFERRAL_SOURCES, { court_probation: "Court or probation", community_org: "Community organization", self: "Self-referral" })),
       },
       source_name: { label: "Referred by", sql: "ir.source_name", type: "text" },
+      received_time: { label: "Time received", sql: `to_char(${localTime("ir.received_at")}, 'HH24:MI')`, type: "text" },
+      priority: { label: "Priority", ...labelled("ir.priority", REFERRAL_PRIORITY_LABELS) },
+      plan_referral_date: { label: "Plan's referral date", sql: "ir.plan_referral_date", type: "date" },
+      plan_assigned_date: { label: "Plan's assignment date", sql: "ir.plan_assigned_date", type: "date" },
+      // What was logged on the referral. Whether that was in time is on the
+      // compliance page, which also counts contact notes.
+      first_attempt: { label: "First outreach attempt", sql: `to_char(${localTime(FIRST_ATTEMPT)}, 'YYYY-MM-DD HH24:MI')`, type: "text" },
+      hours_to_attempt: { label: "Hours to first attempt", sql: `floor(extract(epoch from (${FIRST_ATTEMPT} - ir.received_at)) / 3600)::int`, type: "number" },
+      attempts: { label: "Outreach attempts", sql: "(SELECT count(*)::int FROM referral_outreach ro WHERE ro.referral_id = ir.id AND ro.voided_at IS NULL)", type: "number" },
+      late_reason: { label: "Why outreach was late", sql: "ir.late_reason", type: "text", identified: true },
       via_partner_link: { label: "Sent through a partner link", sql: yes("ir.partner_link_id IS NOT NULL"), type: "boolean" },
       payer: { label: "Health plan", ...labelled("ir.payer", PAYER_LABELS) },
       insurance_provider: { label: "Other health plan named", sql: "ir.insurance_provider", type: "text" },

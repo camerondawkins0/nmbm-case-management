@@ -167,6 +167,17 @@ describe("a partner's link", () => {
 });
 
 describe("sending a referral through a link", () => {
+  it("starts a health plan's 72 hours the moment it's sent, and nobody can move that", async () => {
+    const { link, token } = await makeLink({ sourceType: "health_plan" });
+    expect((await partner("POST", token, referral())).status).toBe(200);
+    const [row] = await referralsFrom(link.id);
+    const detail = (await intake.get(`/api/incoming-referrals/${row.id}`)).body;
+    expect(Math.abs(Date.parse(detail.receivedAt) - Date.now())).toBeLessThan(60_000);
+    expect(detail.outreach.state).toBe("due");
+    const moved = await intake.patch(`/api/incoming-referrals/${row.id}`, { receivedDate: "2026-01-02", receivedTime: "09:00" });
+    expect(moved.status).toBe(409);
+  });
+
   it("lands in intake's queue as new, from the partner, recorded by nobody at NMBM", async () => {
     const { link, token } = await makeLink({ sourceType: "hospital" });
     const sent = referral({

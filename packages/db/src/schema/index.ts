@@ -26,3 +26,4 @@ export * from "./billing.js";
 export * from "./note-templates.js";
 export * from "./client-assistance.js";
 export * from "./notifications.js";
+export * from "./compliance.js";

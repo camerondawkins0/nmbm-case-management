@@ -11,6 +11,7 @@ import {
   RIDE_KIND_LABELS,
   todayInOrg,
   type AppointmentOutcome,
+  type FirstOutreachRow,
 } from "@nmbm/shared";
 import type { Dashboard, Me, ParticipantRow, ReferralAwaitingOutcome, ReturnedNote, ScheduledAppointment, UnfinishedNote, UpcomingAppointment } from "../lib/types.js";
 import { can } from "../lib/use-me.js";
@@ -19,6 +20,7 @@ import { DateText, Timestamp } from "../components/dates.js";
 import { PageHeader } from "../components/page-header.js";
 import { OutcomeForm } from "../components/appointments-section.js";
 import { newNoteHref, type NewNoteState } from "../components/note-form.js";
+import { OutreachForm, OutreachPill, PriorityPill, useNow } from "../components/first-outreach.js";
 import { UnfinishedNoteText, unfinishedHref } from "../components/unfinished-notes.js";
 
 // A card shows this many rows until asked for the rest, so every card in
@@ -37,6 +39,8 @@ export default function DashboardPage({ me }: { me: Me }) {
   // are, saying so and offering the note, instead of vanishing from under
   // the pointer; the next visit to the page leaves them out.
   const [outcomes, setOutcomes] = useState<Record<string, AppointmentOutcome>>({});
+  // First attempts logged since the page opened, kept in place the same way.
+  const [logged, setLogged] = useState<string[]>([]);
   const workRef = useRef<HTMLDivElement>(null);
   const greeting = useGreeting();
 
@@ -79,6 +83,25 @@ export default function DashboardPage({ me }: { me: Me }) {
   // day. The two that only mean something to some roles are left out for
   // everyone else rather than sitting permanently empty.
   const cards: CardSpec[] = [
+    // The one clock counted in hours, so it's ahead of the ones in days.
+    ...(data.firstOutreach
+      ? [{
+          key: "first-outreach",
+          title: "First Outreach Due",
+          tone: "alert" as const,
+          empty: "Everyone a health plan referred has been reached out to.",
+          rows: data.firstOutreach.map((row) => (
+            <FirstOutreachItem
+              key={row.referralId}
+              row={row}
+              me={me}
+              logged={logged.includes(row.referralId)}
+              onLogged={() => setLogged((had) => [...had, row.referralId])}
+            />
+          )),
+          settled: data.firstOutreach.filter((row) => logged.includes(row.referralId)).length,
+        }]
+      : []),
     {
       key: "missed-contact",
       title: "Missed Contact",
@@ -392,6 +415,66 @@ function NoteLink({ participantId, client, serviceDate }: { participantId: strin
     >
       Add a note
     </Link>
+  );
+}
+
+// Somebody a plan referred whom nobody has tried to reach, with how long is
+// left. Logged right here: it's one phone call and one line.
+function FirstOutreachItem({ row, me, logged, onLogged }: { row: FirstOutreachRow; me: Me; logged: boolean; onLogged: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const now = useNow();
+  const name = `${row.firstName} ${row.lastName}`;
+  // The queue's page for whoever works the queue, else the client's record.
+  const queue = can(me, "incoming_referrals.manage");
+  const outreach = { state: row.state, dueAt: row.dueAt, firstAt: null, firstByName: null, firstMethod: null, firstNoteId: null, reachedAt: null, lateReason: null };
+  return (
+    <li className="ds-today-card__row">
+      <div className="ds-cols ds-cols--wide">
+        <span className="min-w-0">
+          <Link to={queue ? `/referrals-in/${row.referralId}` : `/participants/${row.participantId}?tab=referrals`} className="ds-person hover:underline">
+            {name}
+          </Link>
+          <span className="block text-xs text-ds-muted">
+            {row.sourceName ?? "Health plan"} · received <Timestamp at={row.receivedAt} withTime />
+          </span>
+          {row.workerName && row.workerId !== me.id && (
+            <span className="block text-xs text-ds-muted">Case manager: {row.workerName}</span>
+          )}
+          {!logged && !asking && (
+            <button type="button" className="ds-text-btn mt-1" aria-label={`Log an attempt to reach ${name}`} onClick={() => setAsking(true)}>
+              Log an attempt
+            </button>
+          )}
+        </span>
+        <span className="flex flex-wrap items-center gap-1.5" role="status">
+          {logged ? (
+            <Pill tone="ok">Attempt logged</Pill>
+          ) : (
+            <>
+              <PriorityPill priority={row.priority} />
+              <OutreachPill outreach={outreach} now={now} />
+            </>
+          )}
+        </span>
+      </div>
+      {asking && !logged && (
+        <div className="mt-2">
+          <OutreachForm
+            url={
+              queue
+                ? `/api/incoming-referrals/${row.referralId}/outreach`
+                : `/api/participants/${row.participantId}/referrals-in/${row.referralId}/outreach`
+            }
+            outreach={outreach}
+            onCancel={() => setAsking(false)}
+            onSaved={() => {
+              setAsking(false);
+              onLogged();
+            }}
+          />
+        </div>
+      )}
+    </li>
   );
 }
 

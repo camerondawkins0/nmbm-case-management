@@ -61,6 +61,17 @@ export const APP_SETTINGS = {
     min: 0,
     max: 90,
   },
+  // The compliance report: how often an ECM client's assessment is done
+  // again. The plans ask for reassessment without saying how often, so
+  // this is NMBM's to set.
+  ecm_reassessment_days: {
+    label: "ECM reassessment (days)",
+    description:
+      "How long after an ECM client's assessment the next one is due. The compliance report counts it as a gap after that. 30 to 365 days.",
+    default: 180,
+    min: 30,
+    max: 365,
+  },
   // Partner links: a link is a way in that needs no sign-in, so how
   // many referrals one takes in an hour is capped. A partner sending a
   // busy discharge list stays well under it; a leaked link pasted into

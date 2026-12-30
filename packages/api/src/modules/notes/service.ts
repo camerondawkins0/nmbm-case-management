@@ -1,14 +1,19 @@
 import type { Db } from "@nmbm/db";
 import { ZodError } from "zod";
 import {
+  contactDetailsProblems,
+  normalContactDetails,
   parseClinicalContent,
   renderClinicalNote,
   todayInOrg,
   type ClinicalNoteContent,
   type ClinicalNoteForm,
   type ContactResult,
+  type NoteContactDetails,
+  type NoteContactDetailsInput,
   type NoteCreate,
   type Permission,
+  type ServiceContactMethod,
 } from "@nmbm/shared";
 import { noContactState } from "../../lib/rules.js";
 import * as repository from "./repository.js";
@@ -60,6 +65,24 @@ export function noteContent(
     throw e;
   }
   return { body: renderClinicalNote(form, content), clinicalForm: form, clinicalContent: content };
+}
+
+// The contact itself (care-record.ts): what was ticked has to come with what
+// it needs, so a case conference on the record always says who was at it.
+export function checkedContactDetails(
+  sent: NoteContactDetailsInput | null | undefined,
+  contactResult: ContactResult,
+  clinicalForm: ClinicalNoteForm | null,
+  workMethod: ServiceContactMethod | null,
+): NoteContactDetails | null {
+  // Housing work with the client already says how (work_method), so the
+  // method isn't kept twice, where the two could disagree.
+  const hasMethod = contactResult === "contacted" && workMethod !== null;
+  const details = normalContactDetails(sent && hasMethod ? { ...sent, method: null } : sent);
+  if (!details) return null;
+  const problems = contactDetailsProblems(details, { reached: contactResult === "contacted", hasSessionTime: clinicalForm !== null, hasMethod });
+  if (problems.length > 0) throw unprocessable(problems.join(". "));
+  return details;
 }
 
 export const goalNeeded = (templateName: string) =>
@@ -129,8 +152,8 @@ export async function recordNote(
   const template = await assertNoteTemplate(db, input.templateId, { userId: authorId, held, participantId: input.participantId });
   if (template.goalRequired && !goalId) throw goalNeeded(template.name);
   const content = await templateContent(db, template, input, input.contactResult);
-
   const work = noteWork((await workLink(db, serviceId)) !== null, input.contactResult, input);
+  const contactDetails = checkedContactDetails(input.contactDetails, input.contactResult, content.clinicalForm, work.workMethod);
 
   const { note, housing } = await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
@@ -142,7 +165,7 @@ export async function recordNote(
     const draftId = input.draftId ? await claimForNote(tx, input.draftId, authorId, input.participantId) : null;
     const row = await repository.insert(
       tx,
-      { ...input, ...content, ...work, templateId: template.id, serviceDate, serviceId, goalId },
+      { ...input, ...content, ...work, contactDetails, templateId: template.id, serviceDate, serviceId, goalId },
       authorId,
       { clinicalReview, selfApproved, authorClinical },
     );

@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api.js";
 import type { PendingNote } from "../lib/types.js";
 import { workWords } from "../lib/labels.js";
 import { ContactPill, Pill } from "../components/flags.js";
+import { contactInWords } from "../components/contact-details.js";
 import { DateText } from "../components/dates.js";
 import { NavIcon } from "../components/nav-icons.js";
 import { ClinicalNoteSummary, ClinicalNoteView, staffKind } from "../components/clinical-note.js";
@@ -385,6 +386,7 @@ function NoteDialog({
             {/* Housing work: the time is what the plan is billed, so whoever
                 signs the note off is signing that too. */}
             {workWords(note) && ` · ${workWords(note)}`}
+            {note.contactDetails && ` · ${contactInWords(note.contactDetails)}`}
             {byOther && ` · written by ${note.authorName}`}
           </span>
         </p>

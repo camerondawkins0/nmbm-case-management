@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { pgTable, uuid, text, timestamp, boolean, date, integer, jsonb } from "drizzle-orm/pg-core";
-import type { Answers, ClinicalNoteContent, ClinicalNoteForm, NoteDraftContent } from "@nmbm/shared";
+import type { Answers, ClinicalNoteContent, ClinicalNoteForm, NoteContactDetails, NoteDraftContent } from "@nmbm/shared";
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
@@ -44,6 +44,9 @@ export const notes = pgTable("notes", {
   // table here: notes.ts loads before it, and the database holds the key.
   templateVersionId: uuid("template_version_id"),
   templateAnswers: jsonb("template_answers").$type<Answers>(),
+  // The time, how it was made, what it covered and who was there
+  // (migration 0054). Null when nobody said.
+  contactDetails: jsonb("contact_details").$type<NoteContactDetails>(),
   // Housing work (migration 0055): how long it took and how it was done.
   // Null on every other note, and on ones from before this.
   workMinutes: integer("work_minutes"),
@@ -85,6 +88,7 @@ export const noteRevisions = pgTable("note_revisions", {
   clinicalContent: jsonb("clinical_content").$type<ClinicalNoteContent>(),
   templateVersionId: uuid("template_version_id"),
   templateAnswers: jsonb("template_answers").$type<Answers>(),
+  contactDetails: jsonb("contact_details").$type<NoteContactDetails>(),
   workMinutes: integer("work_minutes"),
   workMethod: serviceContactMethodEnum("work_method"),
   status: noteStatusEnum("status").notNull(),

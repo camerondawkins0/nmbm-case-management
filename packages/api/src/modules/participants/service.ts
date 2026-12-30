@@ -26,6 +26,8 @@ import * as programService from "../programs/service.js";
 import * as followUpService from "../follow-ups/service.js";
 import * as incomingReferralService from "../incoming-referrals/service.js";
 import * as goalService from "../care-plans/goals.js";
+import * as coverageService from "../care-plans/coverage.js";
+import * as supportPeople from "./support-people.js";
 import * as tagService from "../client-tags/service.js";
 
 function decorate(row: Awaited<ReturnType<typeof repository.findById>>) {
@@ -38,6 +40,13 @@ export async function listVisibleParticipants(db: Db, caller: CallerScope) {
   const rows = caller.canReadAll
     ? await repository.listAll(db)
     : await repository.listForParticipantIds(db, await caseloadParticipantIds(db, caller.id));
+  return withTags(db, rows.map((r) => withoutFields(decorate(r), caller.hiddenDetails)));
+}
+
+// One client's row as it stands on that list, for a caller already
+// checked against their caseload. Nothing for a closed record.
+export async function activeByIds(db: Db, caller: CallerScope, ids: string[]) {
+  const rows = await repository.listForParticipantIds(db, ids);
   return withTags(db, rows.map((r) => withoutFields(decorate(r), caller.hiddenDetails)));
 }
 
@@ -82,7 +91,7 @@ export async function getParticipant(db: Db, caller: CallerScope, id: string) {
   }
   const row = await repository.findById(db, id);
   if (!row) throw notFound("Participant not found");
-  const [canWrite, details, episodes, notes, consents, referrals, programs, followUps, referralsIn, tags] = await Promise.all([
+  const [canWrite, details, episodes, notes, consents, referrals, programs, followUps, referralsIn, tags, support] = await Promise.all([
     canWriteParticipant(db, caller, id),
     repository.findDetails(db, id),
     repository.listEpisodes(db, id),
@@ -93,9 +102,12 @@ export async function getParticipant(db: Db, caller: CallerScope, id: string) {
     followUpService.scheduleForParticipant(db, id),
     incomingReferralService.listForParticipant(db, id),
     tagService.listForParticipant(db, id),
+    supportPeople.listFor(db, [id]),
   ]);
   // The current stay's plan's goals; a closed record has no current plan.
-  const goals = row.carePlanId ? await goalService.listForPlan(db, row.carePlanId) : [];
+  const [goals, shares] = row.carePlanId
+    ? await Promise.all([goalService.listForPlan(db, row.carePlanId), coverageService.listShares(db, [row.carePlanId])])
+    : [[], []];
   // canWrite tells the page which buttons to show; the server checks
   // again on every write, so it's a convenience, not the control.
   return {
@@ -105,6 +117,8 @@ export async function getParticipant(db: Db, caller: CallerScope, id: string) {
     episodes,
     notes,
     goals,
+    carePlanShares: shares,
+    supportPeople: support.get(id) ?? { people: [], noneRecordedAt: null },
     consents,
     referrals,
     programs,

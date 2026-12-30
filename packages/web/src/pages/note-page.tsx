@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { CLINICAL_NOTE_FORM_DEFS, PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
+import { CLINICAL_NOTE_FORM_DEFS, CONTACT_ACTIVITY_LABELS, contactWhenAndHow, PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { useClientTab } from "../lib/tab-title.js";
 import { can } from "../lib/use-me.js";
@@ -12,6 +12,7 @@ import { ContactPill, Pill } from "../components/flags.js";
 import { CategoryTag } from "../components/care-plan-goals.js";
 import { DateText, Timestamp } from "../components/dates.js";
 import { NoteForm } from "../components/note-form.js";
+import { contactInWords } from "../components/contact-details.js";
 import { ClinicalNoteView, riskFlagged, staffKind } from "../components/clinical-note.js";
 import { BuiltNoteView, useTemplateVersion } from "../components/note-template-fields.js";
 import { PageHeader } from "../components/page-header.js";
@@ -206,6 +207,30 @@ export default function NotePage({ me }: { me: Me }) {
                 <DateText value={note.serviceDate} />
               </dd>
             </div>
+            {contactWhenAndHow(note.contactDetails) && (
+              <div>
+                <dt>Time and method</dt>
+                <dd>{contactWhenAndHow(note.contactDetails)}</dd>
+              </div>
+            )}
+            {note.contactDetails && note.contactDetails.activities.length > 0 && (
+              <div>
+                <dt>This contact included</dt>
+                <dd>
+                  <ul>
+                    {note.contactDetails.activities.map((a) => (
+                      <li key={a}>{CONTACT_ACTIVITY_LABELS[a]}</li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            )}
+            {note.contactDetails?.attendees && (
+              <div>
+                <dt>At the case conference</dt>
+                <dd className="whitespace-pre-wrap">{note.contactDetails.attendees}</dd>
+              </div>
+            )}
             {note.serviceName && (
               <div>
                 <dt>Service</dt>
@@ -214,7 +239,7 @@ export default function NotePage({ me }: { me: Me }) {
             )}
             {workWords(note) && (
               <div>
-                <dt>Time</dt>
+                <dt>Housing work</dt>
                 <dd>{workWords(note)}</dd>
               </div>
             )}
@@ -333,6 +358,7 @@ function EarlierVersions({ versions }: { versions: NoteRevision[] }) {
                 {workWords(v) && ` · ${workWords(v)}`}
                 {v.goalTitle && ` · Goal: ${v.goalTitle}`}
                 {v.templateName && ` · ${v.templateName}`}
+                {v.contactDetails && ` · ${contactInWords(v.contactDetails)}`}
               </span>
             </p>
             <p className="mt-2 whitespace-pre-wrap text-sm text-ds-ink">{v.body}</p>
