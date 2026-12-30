@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
+  OUTREACH_METHOD_LABELS,
   ATTENDANCE_STATUSES,
   formatPhone,
   PARTICIPANT_DETAIL_FIELDS,
@@ -249,7 +250,16 @@ export default function RecordExportPage() {
         <ul className="flex flex-col gap-1 text-sm">
           {doc.referralsIn.map((r) => (
             <li key={r.id}>
-              {r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]}, <DateText value={r.receivedDate} />: {r.reason}
+              {r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]},{" "}
+              {r.receivedAt ? <Timestamp at={r.receivedAt} withTime /> : <DateText value={r.receivedDate} />}: {r.reason}
+              {r.attempts.map((a) => (
+                <p key={a.id} className={`pl-4 text-xs text-ds-muted${a.voidedAt ? " line-through" : ""}`}>
+                  Outreach <Timestamp at={a.attemptedAt} withTime /> · {OUTREACH_METHOD_LABELS[a.method].toLowerCase()} ·{" "}
+                  {a.reached ? "reached" : "not reached"} · {a.recordedByName}
+                  {a.note && ` · ${a.note}`}
+                  {a.voidReason && ` (void: ${a.voidReason})`}
+                </p>
+              ))}
             </li>
           ))}
         </ul>

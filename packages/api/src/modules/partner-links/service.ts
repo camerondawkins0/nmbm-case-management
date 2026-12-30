@@ -254,6 +254,7 @@ export async function submit(db: Db, token: string, input: PartnerReferralSubmit
       .insert(incomingReferrals)
       .values({
         receivedDate: todayInOrg(),
+        receivedAt: new Date(),
         sourceType: link.sourceType,
         sourceName: link.partnerName,
         // Whoever filled it in, if they said; otherwise the partner's

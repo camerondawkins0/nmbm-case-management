@@ -1039,6 +1039,44 @@ words staying theirs applies unchanged.
   in error. "Referrer told" is recorded once, with who.
 - Recorded, closed, admitted and outcome-reported are audited.
 
+## A plan's referral is reached out to within 72 hours, and the app works out whether
+
+NMBM asked for it in December 2026, from the health plans' ECM audit.
+Cameron's reading: 72 hours from when the referral came in.
+
+- **The clock** (`outreachDueAt`, `packages/shared/src/outreach.ts`) runs
+  from `received_at`, nights, weekends and holidays included. An urgent
+  referral is due at 72 hours or the end of the second business day after
+  it came in (ILS's rule for priority 1), whichever is first. Holidays
+  count as business days, which only makes a deadline earlier.
+- **Only health plan referrals with a time** (`isTracked`). `received_at`
+  is null on everything from before migration 0053 and can't be added
+  afterward: a guessed time would be marked against somebody. Closed as
+  duplicate or entered in error isn't counted either.
+- **Any attempt stops the clock, reached or not.** Whether the person was
+  actually reached is a separate answer.
+- **Nobody records "yes, in time".** On time, late, missed and still due
+  are derived from the first attempt that isn't void (`outreachState`).
+  An attempt goes by when it was made; one typed in on a later day says so
+  beside it.
+- **A contact note on the stay counts too** (`noteContactAt`), so a case
+  manager isn't asked for the same call twice. Notes carry a day, not a
+  time. Written the same day, it counts from when it was written; written
+  up later, from the end of its day, so it's on time only when the whole
+  day was inside the deadline. One from before the referral never counts.
+- **Late needs a reason**, asked with the first attempt, or on its own when
+  a note was the first contact.
+- **"Couldn't reach them" needs an attempt logged** before a tracked
+  referral closes that way.
+- **Who logs one**: the queue (`incoming_referrals.manage`) on any, and a
+  worker with `notes.write` on their own client's record. A worker voids
+  only their own.
+- **On the compliance page** a client is a finding while outreach is missed,
+  or late with no reason. Late with a reason is history: it stays in the
+  monthly count (on time ÷ on time + late + missed, by the month it came
+  in, rounded down). That count covers people who aren't clients yet for
+  anyone who sees every client, but only the queue's holders see names.
+
 ## Exporting a whole record is a disclosure (HIPAA right of access)
 
 - **`records.export`** — Clinical Director and QA to start. Separate from
@@ -1434,7 +1472,7 @@ offering retires it). A template's form is fixed when it's made.
   clients. Holding `compliance.view` never widens what can be seen.
 - **Derived at read time** from the same rules the dashboard and the
   record use (`lib/rules.ts` for care plans and the no-contact ladder,
-  `listAwaitingOutcome` for referrals), plus two of its own in
+  `listAwaitingOutcome` for referrals, `onOpenStays` for first outreach), plus two of its own in
   `@nmbm/shared`'s `compliance.ts`: a consent on file whose newest of
   its kind has run out, or runs out within `CONSENT_EXPIRY_WARNING_DAYS`
   (30), each kind on its own and revoked ones left out. A client with no

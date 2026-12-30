@@ -2,13 +2,14 @@ import { PageLoading } from "../components/page-loading.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { INCOMING_REFERRAL_CLOSE_REASONS, formatPhone, type IncomingReferralCloseReason } from "@nmbm/shared";
+import { INCOMING_REFERRAL_CLOSE_REASONS, formatPhone, REFERRAL_PRIORITY_LABELS, type IncomingReferralCloseReason } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { PAYER_OPTIONS, REFERRAL_CLOSE_LABELS, REFERRAL_SOURCE_LABELS } from "../lib/labels.js";
 import type { IncomingReferralDetail } from "../lib/types.js";
 import { Pill } from "../components/flags.js";
 import { useParticipantSearch } from "../components/participant-search.js";
 import { DateText, Timestamp } from "../components/dates.js";
+import { FirstOutreach, ReferralTiming } from "../components/first-outreach.js";
 import { PageHeader } from "../components/page-header.js";
 
 const inputClass = "nmbm-control";
@@ -77,7 +78,7 @@ export default function IncomingReferralPage() {
           <>
             Referred by {r.sourceName || REFERRAL_SOURCE_LABELS[r.sourceType]}
             {r.sourceName && ` (${REFERRAL_SOURCE_LABELS[r.sourceType].toLowerCase()})`} · received{" "}
-            <DateText value={r.receivedDate} />
+            {r.receivedAt ? <Timestamp at={r.receivedAt} withTime /> : <DateText value={r.receivedDate} />}
             {r.partnerLinkId ? (
               <>
                 {" "}
@@ -178,7 +179,51 @@ export default function IncomingReferralPage() {
               <dd className="whitespace-pre-wrap">{r.reason}</dd>
             </div>
           )}
+          {r.sourceType === "health_plan" && (
+            <>
+              <div>
+                <dt>Priority</dt>
+                <dd>{REFERRAL_PRIORITY_LABELS[r.priority ?? "routine"]}</dd>
+              </div>
+              <div>
+                <dt>Plan's referral date</dt>
+                <dd>{r.planReferralDate ? <DateText value={r.planReferralDate} /> : "Not given"}</dd>
+              </div>
+              <div>
+                <dt>Plan's assignment date</dt>
+                <dd>{r.planAssignedDate ? <DateText value={r.planAssignedDate} /> : "Not given"}</dd>
+              </div>
+            </>
+          )}
         </dl>
+        {/* Shown fresh after a save, so the form starts from what's stored. */}
+        {r.sourceType === "health_plan" && (
+          <ReferralTiming
+            key={[r.receivedAt, r.priority, r.planReferralDate, r.planAssignedDate].join()}
+            referral={r}
+            onSaved={() => {
+              setNotice("Referral changed.");
+              load();
+            }}
+          />
+        )}
+      </section>
+
+      <section className="mt-6">
+        <h2 className="ds-section-heading">First Outreach</h2>
+        {!r.outreach && r.attempts.length === 0 && <p className="mt-2 text-sm text-ds-muted">No attempts logged.</p>}
+        <FirstOutreach
+          outreach={r.outreach}
+          attempts={r.attempts}
+          priority={r.priority}
+          logUrl={r.closeReason === "duplicate" || r.closeReason === "entered_in_error" ? null : `/api/incoming-referrals/${r.id}/outreach`}
+          reason={{ url: `/api/incoming-referrals/${r.id}`, method: "PATCH" }}
+          canVoid={() => true}
+          onChanged={(message) => {
+            setNotice(message);
+            load();
+          }}
+        />
       </section>
 
       {r.status === "admitted" && r.participantId && (
@@ -225,7 +270,7 @@ export default function IncomingReferralPage() {
       )}
 
       <section className="mt-6">
-        <h2 className="ds-section-heading">Contact History</h2>
+        <h2 className="ds-section-heading">Notes</h2>
         {r.notes.length === 0 && <p className="mt-2 text-sm text-ds-muted">None yet.</p>}
         <ul className="mt-2 flex flex-col gap-2">
           {r.notes.map((n) => (
@@ -251,7 +296,7 @@ export default function IncomingReferralPage() {
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="e.g. Called, left a voicemail"
+              placeholder="e.g. Prefers calls after 3pm"
               aria-label="Add a note"
               className={`${inputClass} flex-1`}
             />

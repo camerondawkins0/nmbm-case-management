@@ -319,6 +319,11 @@ the same thing when M23 work starts.
 - **Who can be assigned a case?** Built as anyone who can both write
   notes and see clients, so not the system administrator, QA, billing
   or intake. A role NMBM add qualifies once it has both.
+- **First outreach within 72 hours** (built December 2026). Assumed until
+  NMBM say otherwise: it applies to every health plan's referrals, not only
+  Kaiser's; "urgent" is ILS's priority 1; any attempt counts, reached or
+  not; and whoever works the referrals queue makes the first call until the
+  person is admitted.
 - **M12** — 3/5/9/12-month follow-up cadence — still marked "are we all
   in agreement," not confirmed. Built with those four; changing them
   is one constant (`FOLLOW_UP_MONTHS`).

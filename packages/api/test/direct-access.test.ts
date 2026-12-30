@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
-import { configListItems, consents } from "@nmbm/db";
+import { configListItems, consents, incomingReferrals, referralOutreach } from "@nmbm/db";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { orgTime, todayInOrg } from "@nmbm/shared";
 import { startApp, signIn, client, type Client } from "./support/app.js";
 import { staff, staffWith, admit, unique, isoDaysAgo, backdateEpisodeEnd } from "./support/fixtures.js";
 
@@ -44,10 +45,13 @@ const x = {} as {
   appointmentId: string;
   rideId: string;
   assistanceId: string;
+  referralInId: string;
+  outreachId: string;
 };
 
 const anAppointment = { kind: "medical", appointmentDate: isoDaysAgo(1), withWhom: "Clinic" };
 const aRide = { kind: "shared_ride", rideDate: isoDaysAgo(1), fromAddress: "1 A St", toAddress: "2 B St", roundTrip: false, price: "10" };
+const anAttempt = () => ({ attemptedDate: isoDaysAgo(0), attemptedTime: orgTime(new Date()), method: "phone", reached: false });
 const somePayment = { kind: "food", givenDate: isoDaysAgo(1), amount: "20", paidTo: "Grocer", method: "card" };
 
 beforeAll(async () => {
@@ -113,6 +117,16 @@ beforeAll(async () => {
     .values({ listKey: "client_tags", label: unique("Contract "), createdById: directorId })
     .returning({ id: configListItems.id });
   x.participantTagId = (await owner.post(`/api/participants/${x.participantId}/tags`, { tagId: x.tagItemId })).body.id;
+  // A plan's referral behind the stay, with an attempt the owner logged.
+  const received = new Date(Date.now() - 3 * 3_600_000);
+  x.referralInId = (
+    await director.post("/api/incoming-referrals", {
+      receivedDate: todayInOrg(received), receivedTime: orgTime(received), sourceType: "health_plan",
+      firstName: unique("R"), lastName: unique("I"), reason: "ECM",
+    })
+  ).body.id;
+  await director.post(`/api/incoming-referrals/${x.referralInId}/link`, { participantId: x.participantId });
+  x.outreachId = (await owner.post(`/api/participants/${x.participantId}/referrals-in/${x.referralInId}/outreach`, anAttempt())).body.id;
   x.appointmentId = (await owner.post(`/api/participants/${x.participantId}/appointments`, anAppointment)).body.id;
   x.rideId = (await owner.post(`/api/participants/${x.participantId}/rides`, aRide)).body.id;
   x.assistanceId = (await owner.post(`/api/participants/${x.participantId}/financial-assistance`, somePayment)).body.id;
@@ -437,6 +451,13 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
     "add financial assistance": { as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/financial-assistance`, body: () => somePayment },
     "change financial assistance": { as: asOutsider, method: "patch", id: () => x.assistanceId, url: (id) => `/api/financial-assistance/${id}`, body: () => ({ note: "x" }) },
     "void financial assistance": { as: asOutsider, method: "post", id: () => x.assistanceId, url: (id) => `/api/financial-assistance/${id}/void`, body: () => ({ reason: "x" }) },
+    "log an attempt to reach them": {
+      as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/referrals-in/${x.referralInId}/outreach`, body: anAttempt,
+    },
+    "say why outreach was late": {
+      as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/referrals-in/${x.referralInId}/late-reason`, body: () => ({ lateReason: "x" }),
+    },
+    "void an attempt": { as: asOutsider, method: "post", id: () => x.outreachId, url: (id) => `/api/referral-outreach/${id}/void`, body: () => ({ reason: "x" }) },
     "link a referral in": {
       as: narrow(["incoming_referrals.manage"]), method: "post", id: () => x.participantId, url: () => `/api/incoming-referrals/${randomUUID()}/link`,
       body: (id) => ({ participantId: id }),
@@ -473,6 +494,13 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
     expect((await owner.get(`/api/participants/${x.participantId}/rides`)).body.rides).toMatchObject([untouched]);
     expect((await owner.get(`/api/participants/${x.participantId}/financial-assistance`)).body.entries).toMatchObject([{ note: null, voidedAt: null }]);
     expect(h.authorizations.every((a: { endedDate: string | null; voidedAt: string | null }) => !a.endedDate && !a.voidedAt)).toBe(true);
+  });
+
+  it("left the outreach on their referral as it was", async () => {
+    const attempts = await db.select().from(referralOutreach).where(eq(referralOutreach.referralId, x.referralInId));
+    expect(attempts).toMatchObject([{ id: x.outreachId, voidedAt: null }]);
+    const [referral] = await db.select().from(incomingReferrals).where(eq(incomingReferrals.id, x.referralInId));
+    expect(referral!.lateReason).toBeNull();
   });
 
   it("keeps the housing overview and the service export to the records the caller can see", async () => {

@@ -7,6 +7,7 @@ import * as carePlanRepository from "../care-plans/repository.js";
 import * as referralService from "../referrals/service.js";
 import { caseloadParticipantIds } from "../../lib/caseload.js";
 import * as assistanceService from "../client-assistance/service.js";
+import { firstOutreachDue } from "../incoming-referrals/outreach.js";
 import * as followUpService from "../follow-ups/service.js";
 
 // The discovery doc's own framing of care plans (M9): an overdue plan
@@ -70,7 +71,16 @@ export default async function dashboardRoutes(fastify: FastifyInstance, opts: { 
             .then((s) => ({ ...s, upcoming: s.upcoming.map(withClient), past: s.past.map(withClient) }))
         : null;
 
+      // Health plan referrals nobody has tried to reach yet (72 hours): the
+      // queue, for whoever works it, and the caller's own clients.
+      const worksQueue = permissions.has("incoming_referrals.manage");
+      const firstOutreach =
+        worksQueue || permissions.has("notes.write")
+          ? await firstOutreachDue(db, { worksQueue, participantIds: [...who.keys()] })
+          : null;
+
       return {
+        firstOutreach,
         schedule,
         followUps,
         reEnrollmentRequests,

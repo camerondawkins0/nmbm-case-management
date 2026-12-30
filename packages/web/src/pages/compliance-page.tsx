@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   COMPLIANCE_ISSUES,
   COMPLIANCE_ISSUE_LABELS,
@@ -13,14 +14,18 @@ import { ParticipantLink, Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
 import { COL, DataTable } from "../components/data-table.js";
 import { PageHeader } from "../components/page-header.js";
+import { TabList, TabPanel } from "../components/tabs.js";
+import { OutreachComplianceTab } from "../components/outreach-compliance.js";
+import type { Me } from "../lib/types.js";
 
 // The deadlines that cost the most to miss come first, as on the home
 // screen: a missed-contact run ends in disenrollment, a consent that ran
 // out means nothing authorizes the work.
-const ALERT: ComplianceIssue[] = ["no_contact", "molina_letter_due", "care_plan_overdue", "consent_expired"];
+const ALERT: ComplianceIssue[] = ["no_contact", "molina_letter_due", "outreach_missed", "care_plan_overdue", "consent_expired"];
 
 // Which tab of the record each finding is fixed on.
 const TAB: Partial<Record<ComplianceIssue, string>> = {
+  outreach_missed: "referrals",
   care_plan_overdue: "care-plan",
   care_plan_review_overdue: "care-plan",
   care_plan_returned: "care-plan",
@@ -31,11 +36,18 @@ const TAB: Partial<Record<ComplianceIssue, string>> = {
 
 const ALL = "all";
 
+const TABS = [
+  { id: "findings", label: "Findings" },
+  { id: "outreach", label: "First outreach" },
+];
+
 // Contract scope: "quality assurance and compliance monitoring". One
 // screen for whoever reviews the work: where each case manager's
 // clients stand against NMBM's own deadlines, and which clients to look
 // at. It changes nothing; every fix is made on the record.
-export default function CompliancePage() {
+export default function CompliancePage({ me }: { me: Me }) {
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some((t) => t.id === params.get("tab")) ? params.get("tab")! : "findings";
   const [data, setData] = useState<ComplianceSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [issue, setIssue] = useState<ComplianceIssue | typeof ALL>(ALL);
@@ -70,6 +82,19 @@ export default function CompliancePage() {
         }
       />
 
+      <TabList
+        tabs={TABS}
+        active={tab}
+        onChange={(id) => setParams(id === "findings" ? {} : { tab: id }, { replace: true })}
+        idPrefix="compliance"
+        label="Compliance"
+      />
+
+      <TabPanel id="outreach" active={tab} idPrefix="compliance">
+        <OutreachComplianceTab me={me} />
+      </TabPanel>
+
+      <TabPanel id="findings" active={tab} idPrefix="compliance">
       <div className="ds-stats mt-6">
         {COMPLIANCE_ISSUES.map((key) => {
           const n = data.counts[key];
@@ -217,6 +242,7 @@ export default function CompliancePage() {
         Active clients you can see. A consent is listed {CONSENT_EXPIRY_WARNING_DAYS} days before it runs out, and a note
         once it has waited {NOTE_REVIEW_LATE_DAYS} days for sign-off. Every fix is made on the client's record.
       </p>
+      </TabPanel>
     </div>
   );
 }

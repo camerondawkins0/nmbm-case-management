@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PAYERS } from "./enums.js";
 import { participantDetailsSchema, todayInOrg } from "./participant-details.js";
+import { receivedTimeField, REFERRAL_PRIORITIES } from "./outreach.js";
 
 // People referred *to* NMBM. M17 only covered referrals going out; R5
 // says substance-use referrals are expected soon and mental-health ones
@@ -52,6 +53,18 @@ export const incomingReferralCreateSchema = z.object({
   phone: z.string().trim().max(50).nullish(),
   payer: z.enum(PAYERS).nullish(),
   reason: z.string().trim().min(1).max(2000),
+  // A health plan's referral starts a 72-hour clock (outreach.ts), so the
+  // time it came in is asked for. Nobody else's does.
+  receivedTime: receivedTimeField,
+  priority: z.enum(REFERRAL_PRIORITIES).nullish(),
+  planReferralDate: z.string().date().nullish(),
+  planAssignedDate: z.string().date().nullish(),
+}).refine((v) => v.sourceType !== "health_plan" || !!v.receivedTime, {
+  message: "Enter the time the referral came in",
+  path: ["receivedTime"],
+}).refine((v) => !v.planReferralDate || !v.planAssignedDate || v.planAssignedDate >= v.planReferralDate, {
+  message: "The plan can't have assigned them before it referred them",
+  path: ["planAssignedDate"],
 });
 export type IncomingReferralCreate = z.infer<typeof incomingReferralCreateSchema>;
 

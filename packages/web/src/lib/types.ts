@@ -13,6 +13,11 @@ import type {
   IncomingReferralCloseReason,
   IncomingReferralSource,
   IncomingReferralStatus,
+  FirstOutreachRow,
+  OutreachAnswer,
+  OutreachAttempt,
+  OutreachFields,
+  ReferralPriority,
   RecordExportPurpose,
   ParticipantDetails,
   RestrictedDetailField,
@@ -584,7 +589,11 @@ export type ReferralIn = {
   reason: string;
   episodeId: string | null;
   outcomeReportedAt: string | null;
-};
+  receivedAt: string | null;
+  priority: ReferralPriority | null;
+  planReferralDate: string | null;
+  planAssignedDate: string | null;
+} & OutreachFields;
 
 export type IncomingReferralRow = {
   id: string;
@@ -604,6 +613,10 @@ export type IncomingReferralRow = {
   lastActivity: string | null;
   attempts: number;
   daysWaiting: number;
+  priority: ReferralPriority | null;
+  // Null when nothing runs a clock on it: not a health plan's, or from
+  // before the time of receipt was kept.
+  outreach: OutreachAnswer | null;
 };
 
 export type PartnerLink = {
@@ -651,6 +664,12 @@ export type IncomingReferralDetail = {
   reason: string;
   status: IncomingReferralStatus;
   createdAt: string;
+  receivedAt: string | null;
+  priority: ReferralPriority | null;
+  planReferralDate: string | null;
+  planAssignedDate: string | null;
+  outreach: OutreachAnswer | null;
+  attempts: OutreachAttempt[];
   // Null when a partner sent it through their link.
   recordedByName: string | null;
   partnerLinkId: string | null;
@@ -855,6 +874,9 @@ export type UpcomingAppointment = ScheduledAppointment & {
 };
 
 export type Dashboard = {
+  // Health plan referrals nobody has tried to reach. Null for a role that
+  // works neither the queue nor a caseload.
+  firstOutreach: FirstOutreachRow[] | null;
   // Null for someone who doesn't record appointments. `from` and `to` are
   // the first and last day `upcoming` covers; `past` has no outcome yet.
   schedule: { from: string; to: string; upcoming: UpcomingAppointment[]; past: ScheduledAppointment[] } | null;
