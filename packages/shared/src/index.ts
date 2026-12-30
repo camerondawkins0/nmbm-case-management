@@ -25,6 +25,8 @@ export * from "./billing.js";
 export * from "./note-templates.js";
 export * from "./note-drafts.js";
 export * from "./compliance.js";
+export * from "./care-record.js";
+export * from "./compliance-report.js";
 export * from "./client-assistance.js";
 export * from "./notifications.js";
 export * from "./case-managers.js";

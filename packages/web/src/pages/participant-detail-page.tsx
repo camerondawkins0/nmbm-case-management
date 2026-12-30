@@ -46,6 +46,8 @@ import { UnfinishedNotes } from "../components/unfinished-notes.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { ClientTagsSection, TagChips } from "../components/client-tags.js";
 import { BillingSection } from "../components/billing/billing-section.js";
+import { SupportPeopleSection } from "../components/support-people.js";
+import { ClientCompliance } from "../components/compliance-report.js";
 import { FirstOutreach, OutreachAnswerText } from "../components/first-outreach.js";
 import { PageHeader } from "../components/page-header.js";
 import { Dialog } from "../components/dialog.js";
@@ -64,6 +66,7 @@ const RECORD_TABS = [
   { id: "forms", label: "Forms & documents" },
   { id: "referrals", label: "Referrals & programs" },
   { id: "case", label: "Case" },
+  { id: "compliance", label: "Compliance" },
 ] as const;
 
 export default function ParticipantDetailPage({ me }: { me: Me }) {
@@ -333,7 +336,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
         </div>
       )}
 
-      <TabList tabs={[...RECORD_TABS]} active={tab} onChange={chooseTab} idPrefix="record" label="Record sections" />
+      {/* A closed case isn't checked: nothing on it is due. */}
+      <TabList tabs={RECORD_TABS.filter((t) => isOpen || t.id !== "compliance")} active={tab} onChange={chooseTab} idPrefix="record" label="Record sections" />
 
       {/* Overview: the day-to-day of a case. The contact history leads,
           because it's what a worker opens the record to see; writing a note
@@ -603,6 +607,11 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
         </div>
       </TabPanel>
 
+      <TabPanel id="compliance" active={tab} idPrefix="record">
+        {/* Read when it's opened, so it follows what was just put right. */}
+        {tab === "compliance" && <ClientCompliance participantId={record.id} me={me} onTab={chooseTab} />}
+      </TabPanel>
+
       <TabPanel id="case" active={tab} idPrefix="record">
         <div className="ds-record-grid ds-record-grid--even">
           <div className="ds-col">
@@ -690,6 +699,17 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                 }}
               />
             )}
+            <SupportPeopleSection
+              participantId={record.id}
+              support={record.supportPeople}
+              consents={record.consents}
+              editable={can(me, "participants.update") && record.canWrite}
+              onChanged={(message) => {
+                setActionError(null);
+                setNotice(message);
+                load();
+              }}
+            />
           </div>
           <div className="ds-col">
             <ClientTagsSection

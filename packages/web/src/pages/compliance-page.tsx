@@ -16,6 +16,7 @@ import { COL, DataTable } from "../components/data-table.js";
 import { PageHeader } from "../components/page-header.js";
 import { TabList, TabPanel } from "../components/tabs.js";
 import { OutreachComplianceTab } from "../components/outreach-compliance.js";
+import { ComplianceReportTab } from "../components/compliance-report.js";
 import type { Me } from "../lib/types.js";
 
 // The deadlines that cost the most to miss come first, as on the home
@@ -39,6 +40,7 @@ const ALL = "all";
 const TABS = [
   { id: "findings", label: "Findings" },
   { id: "outreach", label: "First outreach" },
+  { id: "report", label: "Compliance report" },
 ];
 
 // Contract scope: "quality assurance and compliance monitoring". One
@@ -92,6 +94,11 @@ export default function CompliancePage({ me }: { me: Me }) {
 
       <TabPanel id="outreach" active={tab} idPrefix="compliance">
         <OutreachComplianceTab me={me} />
+      </TabPanel>
+
+      <TabPanel id="report" active={tab} idPrefix="compliance">
+        {/* Every record is read for it, so only once it's asked for. */}
+        {tab === "report" && <ComplianceReportTab me={me} />}
       </TabPanel>
 
       <TabPanel id="findings" active={tab} idPrefix="compliance">

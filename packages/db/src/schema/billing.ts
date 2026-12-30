@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { pgTable, uuid, text, timestamp, boolean, date, numeric, smallint } from "drizzle-orm/pg-core";
+import type { EcmPopulation } from "@nmbm/shared";
 import { users } from "./users.js";
 import { participants } from "./participants.js";
 import { notes } from "./notes.js";
@@ -69,7 +70,13 @@ export const ecmEnrollments = pgTable("ecm_enrollments", {
   id: uuid("id").primaryKey().defaultRandom(),
   participantId: uuid("participant_id").notNull().references(() => participants.id),
   contractId: uuid("contract_id").notNull().references(() => fundingSources.id),
+  // From the state's list (migration 0054); what was typed before there
+  // was one stays in the column under it.
+  population: text("population").$type<EcmPopulation>(),
   populationOfFocus: text("population_of_focus"),
+  // When the plan was told they enrolled, and that it ended.
+  planNotifiedOn: date("plan_notified_on"),
+  endNotifiedOn: date("end_notified_on"),
   enrollmentDate: date("enrollment_date").notNull(),
   disenrollmentDate: date("disenrollment_date"),
   disenrollmentReason: text("disenrollment_reason"),

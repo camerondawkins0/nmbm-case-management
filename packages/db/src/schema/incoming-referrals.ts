@@ -1,4 +1,5 @@
 import { boolean, pgTable, uuid, text, date, timestamp } from "drizzle-orm/pg-core";
+import type { PlanFeed } from "@nmbm/shared";
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
@@ -69,6 +70,8 @@ export const incomingReferrals = pgTable("incoming_referrals", {
   priority: referralPriorityEnum("priority"),
   planReferralDate: date("plan_referral_date"),
   planAssignedDate: date("plan_assigned_date"),
+  // Migration 0054.
+  planFeed: text("plan_feed").$type<PlanFeed>(),
   lateReason: text("late_reason"),
   lateReasonById: uuid("late_reason_by_id").references(() => users.id),
   lateReasonAt: timestamp("late_reason_at", { withTimezone: true }),

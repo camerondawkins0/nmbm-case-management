@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
+  CARE_PLAN_RECIPIENT_LABELS,
+  COVERAGE_ITEMS,
+  COVERAGE_LABELS,
   OUTREACH_METHOD_LABELS,
   ATTENDANCE_STATUSES,
   formatPhone,
@@ -37,6 +40,7 @@ import {
 import type { RecordExport } from "../lib/types.js";
 import { money } from "../components/housing-section.js";
 import { DateText, Timestamp, formatDay } from "../components/dates.js";
+import { contactInWords } from "../components/contact-details.js";
 import { ClinicalNoteView, staffKind } from "../components/clinical-note.js";
 import { PageHeader } from "../components/page-header.js";
 
@@ -246,6 +250,20 @@ export default function RecordExportPage() {
         </ul>
       </Section>
 
+      <Section title="Support People" empty={doc.supportPeople.people.length === 0 && !doc.supportPeople.noneRecordedAt}>
+        <ul className="text-sm">
+          {doc.supportPeople.people.map((s) => (
+            <li key={s.id}>
+              {s.name}
+              {s.relationship && ` (${s.relationship})`}
+              {s.phone && `, ${formatPhone(s.phone)}`}
+              {s.consentName ? ` · release: ${s.consentName}${s.releaseCurrent ? "" : " (ended)"}` : " · no release"}
+            </li>
+          ))}
+          {doc.supportPeople.noneRecordedAt && <li>The client has nobody they want involved.</li>}
+        </ul>
+      </Section>
+
       <Section title="Referred to NMBM" empty={doc.referralsIn.length === 0}>
         <ul className="flex flex-col gap-1 text-sm">
           {doc.referralsIn.map((r) => (
@@ -275,6 +293,7 @@ export default function RecordExportPage() {
                 {n.contactResult === "contacted" ? "reached" : "no contact"}
                 {n.serviceName && ` · ${n.serviceName}`} · {words(n.status)}
                 {n.goalTitle && ` · for goal: ${n.goalCategoryName ? `${n.goalCategoryName}, ` : ""}${n.goalTitle}`}
+                {n.contactDetails && ` · ${contactInWords(n.contactDetails)}`}
               </p>
               {n.clinicalForm && n.clinicalContent ? (
                 <div className="mt-1">
@@ -302,6 +321,20 @@ export default function RecordExportPage() {
                 )}
               </p>
               <p className="whitespace-pre-wrap">{c.goals}</p>
+              {COVERAGE_ITEMS.some((k) => c.coverage[k]) && (
+                <p className="mt-1 text-xs">
+                  Covers: {COVERAGE_ITEMS.filter((k) => c.coverage[k] === "yes").map((k) => COVERAGE_LABELS[k]).join(", ") || "nothing marked"}
+                  {COVERAGE_ITEMS.some((k) => c.coverage[k] === "not_needed") &&
+                    `. Not needed: ${COVERAGE_ITEMS.filter((k) => c.coverage[k] === "not_needed").map((k) => COVERAGE_LABELS[k]).join(", ")}`}
+                </p>
+              )}
+              {c.shares.map((s) => (
+                <p key={s.id} className={`text-xs text-ds-muted${s.voidedAt ? " line-through" : ""}`}>
+                  Shared <DateText value={s.sharedOn} /> with {s.recipients.map((r) => CARE_PLAN_RECIPIENT_LABELS[r].toLowerCase()).join(", ")}
+                  {s.detail && ` · ${s.detail}`}
+                  {s.voidReason && ` (void: ${s.voidReason})`}
+                </p>
+              ))}
               {c.goalList.length > 0 && (
                 <ul className="mt-2 flex flex-col gap-1 pl-4">
                   {c.goalList.map((g) => (

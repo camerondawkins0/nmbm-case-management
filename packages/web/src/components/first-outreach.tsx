@@ -7,10 +7,13 @@ import {
   OUTREACH_METHOD_LABELS,
   OUTREACH_METHODS,
   outreachLastWorkingDay,
+  PLAN_FEED_LABELS,
+  PLAN_FEEDS,
   REFERRAL_PRIORITIES,
   REFERRAL_PRIORITY_LABELS,
   spanInWords,
   todayInOrg,
+  type PlanFeed,
   type OutreachAnswer,
   type OutreachAttempt,
   type OutreachMethod,
@@ -380,6 +383,7 @@ export function ReferralTiming({
     priority: ReferralPriority | null;
     planReferralDate: string | null;
     planAssignedDate: string | null;
+    planFeed: PlanFeed | null;
   };
   onSaved: () => void;
 }) {
@@ -389,6 +393,7 @@ export function ReferralTiming({
     priority: referral.priority ?? ("routine" as ReferralPriority),
     planReferralDate: referral.planReferralDate ?? "",
     planAssignedDate: referral.planAssignedDate ?? "",
+    planFeed: referral.planFeed ?? "",
   });
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -404,13 +409,14 @@ export function ReferralTiming({
       priority: referral.priority ?? "routine",
       planReferralDate: referral.planReferralDate ?? "",
       planAssignedDate: referral.planAssignedDate ?? "",
+      planFeed: referral.planFeed ?? "",
     };
     const body: Record<string, string | null> = {};
     if (canMoveTime && (form.receivedDate !== formatDay(referral.receivedAt!) || form.receivedTime !== orgTime(referral.receivedAt!))) {
       body.receivedDate = form.receivedDate;
       body.receivedTime = form.receivedTime;
     }
-    for (const key of ["priority", "planReferralDate", "planAssignedDate"] as const) {
+    for (const key of ["priority", "planReferralDate", "planAssignedDate", "planFeed"] as const) {
       if (form[key] !== was[key]) body[key] = form[key] || null;
     }
     if (Object.keys(body).length === 0) return setEditing(false);
@@ -466,6 +472,17 @@ export function ReferralTiming({
         <label className="ds-field">
           Plan's assignment date
           <input type="date" className="nmbm-control" value={form.planAssignedDate} onChange={set("planAssignedDate")} />
+        </label>
+        <label className="ds-field">
+          How the plan sent it
+          <select className="nmbm-control" value={form.planFeed} onChange={set("planFeed")}>
+            <option value="">Not recorded</option>
+            {PLAN_FEEDS.map((f) => (
+              <option key={f} value={f}>
+                {PLAN_FEED_LABELS[f]}
+              </option>
+            ))}
+          </select>
         </label>
       </LogForm>
     </div>

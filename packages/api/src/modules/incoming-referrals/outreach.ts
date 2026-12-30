@@ -44,20 +44,23 @@ const trackedOnly = and(
 // came in. Which moment it stands for is noteContactAt's to say.
 const firstNotes = async (db: Db, ids: string[], reachedOnly: boolean) =>
   (await db.execute(sql`
-    select r.id as "referralId", n.id as "noteId", n.service_date::text as "serviceDate", n.created_at as "writtenAt", u.display_name as "authorName"
+    select r.id as "referralId", n.id as "noteId", n.service_date::text as "serviceDate", n.created_at as "writtenAt", n.contact_details->>'time' as "time", u.display_name as "authorName"
     from incoming_referrals r
     join lateral (
-      select id, service_date, created_at, author_id from notes
+      select id, service_date, created_at, author_id, contact_details from notes
       where episode_id = r.episode_id
         and created_at >= r.received_at
+        -- A note that gives its time can say it was before the referral.
+        and (contact_details->>'time' is null
+          or (service_date + (contact_details->>'time')::time) at time zone 'America/Los_Angeles' >= date_trunc('minute', r.received_at))
         and service_date >= (r.received_at at time zone 'America/Los_Angeles')::date
         ${reachedOnly ? sql`and contact_result = 'contacted'` : sql``}
-      order by service_date, created_at
+      order by service_date, contact_details->>'time' nulls last, created_at
       limit 1
     ) n on true
     join users u on u.id = n.author_id
     where r.id = any(${sql`array[${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}]`})
-  `)) as unknown as { referralId: string; noteId: string; serviceDate: string; writtenAt: string | Date; authorName: string }[];
+  `)) as unknown as { referralId: string; noteId: string; serviceDate: string; writtenAt: string | Date; time: string | null; authorName: string }[];
 
 /** The answer for each tracked referral given; the others aren't in the map. */
 export async function answersFor(db: Db, rows: Timed[], now = new Date()): Promise<Map<string, OutreachAnswer>> {
@@ -87,13 +90,13 @@ export async function answersFor(db: Db, rows: Timed[], now = new Date()): Promi
     const own = attempts.filter((a) => a.referralId === r.id);
     const first = own[0];
     const note = notes.find((n) => n.referralId === r.id);
-    const noteAt = note && noteContactAt(note.serviceDate, note.writtenAt);
+    const noteAt = note && noteContactAt(note.serviceDate, note.writtenAt, note.time);
     const byNote = !!noteAt && (!first || noteAt < first.attemptedAt);
     const firstAt = byNote ? noteAt : (first?.attemptedAt ?? null);
     const reachedNote = reachedNotes.find((n) => n.referralId === r.id);
     const reachedTimes = [
       own.find((a) => a.reached)?.attemptedAt,
-      reachedNote && noteContactAt(reachedNote.serviceDate, reachedNote.writtenAt),
+      reachedNote && noteContactAt(reachedNote.serviceDate, reachedNote.writtenAt, reachedNote.time),
     ].filter((d): d is Date => !!d);
     answers.set(r.id, {
       state: outreachState({ dueAt, firstAt, closedAt: r.status === "closed" ? r.closedAt : null }, now),
@@ -262,6 +265,10 @@ export async function changeTiming(db: Db, id: string, input: ReferralTiming, ac
     if (input.planAssignedDate !== undefined) {
       changed.push(`plan's assignment date ${r.planAssignedDate ?? "none"} to ${input.planAssignedDate ?? "none"}`);
       set.planAssignedDate = input.planAssignedDate;
+    }
+    if (input.planFeed !== undefined) {
+      changed.push(`sent by the plan as ${r.planFeed ?? "not said"} to ${input.planFeed ?? "not said"}`);
+      set.planFeed = input.planFeed;
     }
     const referred = set.planReferralDate !== undefined ? set.planReferralDate : r.planReferralDate;
     const assigned = set.planAssignedDate !== undefined ? set.planAssignedDate : r.planAssignedDate;

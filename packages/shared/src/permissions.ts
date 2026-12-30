@@ -390,7 +390,7 @@ export const PERMISSION_INFO: Record<Permission, { group: string; label: string;
   "reports.export": { group: "Reports", label: "Download reports", description: "Download a report as a spreadsheet. Logged." },
   "reports.identified": { group: "Reports", label: "Names in reports", description: "Include names, dates of birth, Medi-Cal CINs, external IDs, contact details and typed reasons in a report. Logged." },
   "reports.share": { group: "Reports", label: "Share reports", description: "Make a saved report available to everyone who builds reports." },
-  "compliance.view": { group: "Reports", label: "See compliance", description: "See the compliance page: overdue care plans and reviews, missed contact, first outreach on health plan referrals, consents that have run out or are about to, notes waiting too long for review and referrals with no outcome, by case manager. Only for the clients they can see." },
+  "compliance.view": { group: "Reports", label: "See compliance", description: "See the compliance page: overdue care plans and reviews, missed contact, first outreach on health plan referrals, the report of what health plans audit, consents that have run out or are about to, notes waiting too long for review and referrals with no outcome, by case manager. Only for the clients they can see." },
   "feedback.submit": { group: "Administration", label: "Report issues", description: "Send feedback or report a problem." },
   "feedback.manage": { group: "Administration", label: "Triage feedback", description: "Work the feedback queue." },
 };

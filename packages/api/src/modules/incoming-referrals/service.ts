@@ -159,6 +159,7 @@ export async function create(db: Db, input: IncomingReferralCreate, actorId: str
       priority: input.priority ?? null,
       planReferralDate: input.planReferralDate ?? null,
       planAssignedDate: input.planAssignedDate ?? null,
+      planFeed: input.planFeed ?? null,
       recordedById: actorId,
     })
     .returning();

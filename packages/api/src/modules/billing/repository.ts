@@ -1,4 +1,5 @@
 import type { Db } from "@nmbm/db";
+import type { EcmPopulation } from "@nmbm/shared";
 import { billingProfile, configListItems, ecmEnrollments, ecmHcpcsCodes, ecmInvoices, fundingSources } from "@nmbm/db";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
@@ -107,10 +108,12 @@ export async function diagnosisCodeList(db: Db) {
 export async function listEnrollments(db: Db, participantId: string) {
   const rows = await db.execute(sql`
     SELECT e.id, e.contract_id AS "contractId", f.name AS "contractName", f.payer,
-           e.population_of_focus AS "populationOfFocus",
+           e.population, e.population_of_focus AS "populationOfFocus",
            to_char(e.enrollment_date, 'YYYY-MM-DD') AS "enrollmentDate",
            to_char(e.disenrollment_date, 'YYYY-MM-DD') AS "disenrollmentDate",
            e.disenrollment_reason AS "disenrollmentReason",
+           to_char(e.plan_notified_on, 'YYYY-MM-DD') AS "planNotifiedOn",
+           to_char(e.end_notified_on, 'YYYY-MM-DD') AS "endNotifiedOn",
            (SELECT u.display_name FROM users u WHERE u.id = e.recorded_by_id) AS "recordedByName"
     FROM ecm_enrollments e
     JOIN funding_sources f ON f.id = e.contract_id
@@ -124,10 +127,14 @@ export type EnrollmentRow = {
   contractId: string;
   contractName: string;
   payer: string | null;
+  population: EcmPopulation | null;
+  // As typed, before there was a list to choose from.
   populationOfFocus: string | null;
   enrollmentDate: string;
   disenrollmentDate: string | null;
   disenrollmentReason: string | null;
+  planNotifiedOn: string | null;
+  endNotifiedOn: string | null;
   recordedByName: string | null;
 };
 

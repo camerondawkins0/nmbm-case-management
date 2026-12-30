@@ -5,6 +5,7 @@ import type { Me, ParticipantDetail } from "../lib/types.js";
 import { Pill } from "./flags.js";
 import { DateText } from "./dates.js";
 import { CarePlanGoals } from "./care-plan-goals.js";
+import { CarePlanCoverage, CarePlanShares } from "./care-plan-coverage.js";
 
 // The other half of M9. The home screen has been able to say "no care
 // plan, 5 days left" since the dashboard existed; this is where a CHW
@@ -191,6 +192,19 @@ export function CarePlanSection({
           onChanged={onChanged}
           onPlanChanged={(message) => onChanged(backToReview(message))}
         />
+      )}
+      {/* Neither is the plan's own words, so both stay open while it's with
+          the Clinical Director. */}
+      {record.carePlanId && (
+        <>
+          <CarePlanCoverage
+            planId={record.carePlanId}
+            coverage={record.carePlanCoverage ?? {}}
+            editable={writable && record.canWrite}
+            onChanged={onChanged}
+          />
+          <CarePlanShares planId={record.carePlanId} shares={record.carePlanShares} editable={writable && record.canWrite} onChanged={onChanged} />
+        </>
       )}
     </section>
   );

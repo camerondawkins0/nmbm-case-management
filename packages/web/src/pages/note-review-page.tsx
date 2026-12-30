@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
 import type { PendingNote } from "../lib/types.js";
 import { Pill } from "../components/flags.js";
+import { contactInWords } from "../components/contact-details.js";
 import { DateText } from "../components/dates.js";
 import { NavIcon } from "../components/nav-icons.js";
 import { ClinicalNoteSummary, ClinicalNoteView, staffKind } from "../components/clinical-note.js";
@@ -384,6 +385,7 @@ function NoteDialog({
           <span>
             {note.contactResult === "contacted" ? "Contact" : "Attempt"} on <DateText value={note.serviceDate} />
             {note.serviceName && ` · ${note.serviceName}`}
+            {note.contactDetails && ` · ${contactInWords(note.contactDetails)}`}
             {byOther && ` · written by ${note.authorName}`}
           </span>
         </p>

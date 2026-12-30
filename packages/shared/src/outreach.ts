@@ -117,7 +117,9 @@ export function outreachState(
 // not the time. Written the same day, the contact was before the note.
 // Written up later, only the day is known, so it counts from the end of that
 // day: on time only when the whole day was inside the deadline.
-export function noteContactAt(serviceDate: string, writtenAt: Date | string): Date {
+// A note that gives the time is taken at its word.
+export function noteContactAt(serviceDate: string, writtenAt: Date | string, time: string | null = null): Date {
+  if (time) return orgInstant(serviceDate, time);
   const written = new Date(writtenAt);
   if (todayInOrg(written) <= serviceDate) return written;
   return new Date(orgInstant(addDays(serviceDate, 1), "00:00").getTime() - 1);
@@ -170,6 +172,7 @@ export const referralTimingSchema = z
     priority: z.enum(REFERRAL_PRIORITIES),
     planReferralDate: z.preprocess(blankToNull, z.string().date().nullable()),
     planAssignedDate: z.preprocess(blankToNull, z.string().date().nullable()),
+    planFeed: z.preprocess(blankToNull, z.enum(["daily", "monthly"]).nullable()),
     lateReason: z.string().trim().min(1, "Say why").max(500),
   })
   .partial()

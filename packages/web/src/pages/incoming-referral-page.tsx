@@ -2,7 +2,7 @@ import { PageLoading } from "../components/page-loading.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { INCOMING_REFERRAL_CLOSE_REASONS, formatPhone, REFERRAL_PRIORITY_LABELS, type IncomingReferralCloseReason } from "@nmbm/shared";
+import { INCOMING_REFERRAL_CLOSE_REASONS, formatPhone, PLAN_FEED_LABELS, REFERRAL_PRIORITY_LABELS, type IncomingReferralCloseReason } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { PAYER_OPTIONS, REFERRAL_CLOSE_LABELS, REFERRAL_SOURCE_LABELS } from "../lib/labels.js";
 import type { IncomingReferralDetail } from "../lib/types.js";
@@ -193,13 +193,17 @@ export default function IncomingReferralPage() {
                 <dt>Plan's assignment date</dt>
                 <dd>{r.planAssignedDate ? <DateText value={r.planAssignedDate} /> : "Not given"}</dd>
               </div>
+              <div>
+                <dt>How the plan sent it</dt>
+                <dd>{r.planFeed ? PLAN_FEED_LABELS[r.planFeed] : "Not recorded"}</dd>
+              </div>
             </>
           )}
         </dl>
         {/* Shown fresh after a save, so the form starts from what's stored. */}
         {r.sourceType === "health_plan" && (
           <ReferralTiming
-            key={[r.receivedAt, r.priority, r.planReferralDate, r.planAssignedDate].join()}
+            key={[r.receivedAt, r.priority, r.planReferralDate, r.planAssignedDate, r.planFeed].join()}
             referral={r}
             onSaved={() => {
               setNotice("Referral changed.");

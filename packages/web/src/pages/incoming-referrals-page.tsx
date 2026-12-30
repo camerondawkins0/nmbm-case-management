@@ -4,11 +4,14 @@ import {
   INCOMING_REFERRAL_SOURCES,
   orgTime,
   OUTREACH_HOURS,
+  PLAN_FEED_LABELS,
+  PLAN_FEEDS,
   REFERRAL_PRIORITIES,
   REFERRAL_PRIORITY_LABELS,
   todayInOrg,
   type IncomingReferralSource,
   type Payer,
+  type PlanFeed,
   type ReferralPriority,
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
@@ -47,6 +50,7 @@ export default function IncomingReferralsPage() {
     priority: "routine" as ReferralPriority,
     planReferralDate: "",
     planAssignedDate: "",
+    planFeed: "" as PlanFeed | "",
     sourceType: "health_plan" as IncomingReferralSource,
     sourceName: "",
     sourceContact: "",
@@ -82,6 +86,7 @@ export default function IncomingReferralsPage() {
           priority: fromPlan ? form.priority : null,
           planReferralDate: fromPlan ? blank(form.planReferralDate) : null,
           planAssignedDate: fromPlan ? blank(form.planAssignedDate) : null,
+          planFeed: fromPlan ? blank(form.planFeed) : null,
           sourceName: blank(form.sourceName),
           sourceContact: blank(form.sourceContact),
           dateOfBirth: blank(form.dateOfBirth),
@@ -184,6 +189,17 @@ export default function IncomingReferralsPage() {
                 <label className="ds-field">
                   Plan's assignment date (if given)
                   <input type="date" value={form.planAssignedDate} onChange={set("planAssignedDate")} className={inputClass} />
+                </label>
+                <label className="ds-field">
+                  How the plan sent it
+                  <select value={form.planFeed} onChange={set("planFeed")} className={inputClass}>
+                    <option value="">Not recorded</option>
+                    {PLAN_FEEDS.map((f) => (
+                      <option key={f} value={f}>
+                        {PLAN_FEED_LABELS[f]}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </>
             )}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLAN_FEEDS } from "./care-record.js";
 import { PAYERS } from "./enums.js";
 import { participantDetailsSchema, todayInOrg } from "./participant-details.js";
 import { receivedTimeField, REFERRAL_PRIORITIES } from "./outreach.js";
@@ -59,6 +60,7 @@ export const incomingReferralCreateSchema = z.object({
   priority: z.enum(REFERRAL_PRIORITIES).nullish(),
   planReferralDate: z.string().date().nullish(),
   planAssignedDate: z.string().date().nullish(),
+  planFeed: z.enum(PLAN_FEEDS).nullish(),
 }).refine((v) => v.sourceType !== "health_plan" || !!v.receivedTime, {
   message: "Enter the time the referral came in",
   path: ["receivedTime"],

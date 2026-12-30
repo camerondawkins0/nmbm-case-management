@@ -47,11 +47,15 @@ const x = {} as {
   assistanceId: string;
   referralInId: string;
   outreachId: string;
+  shareId: string;
+  supportPersonId: string;
+  ecmEnrollmentId: string;
 };
 
 const anAppointment = { kind: "medical", appointmentDate: isoDaysAgo(1), withWhom: "Clinic" };
 const aRide = { kind: "shared_ride", rideDate: isoDaysAgo(1), fromAddress: "1 A St", toAddress: "2 B St", roundTrip: false, price: "10" };
 const anAttempt = () => ({ attemptedDate: isoDaysAgo(0), attemptedTime: orgTime(new Date()), method: "phone", reached: false });
+const aShare = () => ({ sharedOn: isoDaysAgo(1), recipients: ["care_team"] });
 const somePayment = { kind: "food", givenDate: isoDaysAgo(1), amount: "20", paidTo: "Grocer", method: "card" };
 
 beforeAll(async () => {
@@ -130,6 +134,11 @@ beforeAll(async () => {
   x.appointmentId = (await owner.post(`/api/participants/${x.participantId}/appointments`, anAppointment)).body.id;
   x.rideId = (await owner.post(`/api/participants/${x.participantId}/rides`, aRide)).body.id;
   x.assistanceId = (await owner.post(`/api/participants/${x.participantId}/financial-assistance`, somePayment)).body.id;
+  x.shareId = (await owner.post(`/api/care-plans/${x.carePlanId}/shares`, aShare())).body.id;
+  x.supportPersonId = (await owner.post(`/api/participants/${x.participantId}/support-people`, { name: "Rosa" })).body.id;
+  const biller = await signIn(app, (await staff(db, "billing_coordinator")).email);
+  const contractId = (await biller.post("/api/billing/contracts", { name: unique("ECM "), payer: "kaiser", invoicePayerName: "Kaiser" })).body.id;
+  x.ecmEnrollmentId = (await director.post(`/api/participants/${x.participantId}/ecm-enrollments`, { contractId, enrollmentDate: isoDaysAgo(3) })).body.id;
   for (const id of Object.values(x)) expect(id).toBeTruthy();
 });
 afterAll(async () => app?.close());
@@ -458,6 +467,15 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
       as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/referrals-in/${x.referralInId}/late-reason`, body: () => ({ lateReason: "x" }),
     },
     "void an attempt": { as: asOutsider, method: "post", id: () => x.outreachId, url: (id) => `/api/referral-outreach/${id}/void`, body: () => ({ reason: "x" }) },
+    "read its compliance report": { as: asOutsider, method: "get", id: () => x.participantId, url: (id) => `/api/participants/${id}/compliance` },
+    "mark what a care plan covers": { as: asOutsider, method: "patch", id: () => x.carePlanId, url: (id) => `/api/care-plans/${id}/coverage`, body: () => ({ oral_health: "yes" }) },
+    "record a care plan as shared": { as: asOutsider, method: "post", id: () => x.carePlanId, url: (id) => `/api/care-plans/${id}/shares`, body: aShare },
+    "void a care plan share": { as: asOutsider, method: "post", id: () => x.shareId, url: (id) => `/api/care-plan-shares/${id}/void`, body: () => ({ reason: "x" }) },
+    "add a support person": { as: asOutsider, method: "post", id: () => x.participantId, url: (id) => `/api/participants/${id}/support-people`, body: () => ({ name: "x" }) },
+    "record that nobody supports them": { as: asOutsider, method: "put", id: () => x.participantId, url: (id) => `/api/participants/${id}/support-people/none`, body: () => ({ none: true }) },
+    "change a support person": { as: asOutsider, method: "patch", id: () => x.supportPersonId, url: (id) => `/api/support-people/${id}`, body: () => ({ name: "x" }) },
+    "take a support person off": { as: asOutsider, method: "post", id: () => x.supportPersonId, url: (id) => `/api/support-people/${id}/remove` },
+    "change an ECM enrollment": { as: narrow(["billing.enroll"]), method: "patch", id: () => x.ecmEnrollmentId, url: (id) => `/api/ecm-enrollments/${id}`, body: () => ({ population: "homelessness" }) },
     "link a referral in": {
       as: narrow(["incoming_referrals.manage"]), method: "post", id: () => x.participantId, url: () => `/api/incoming-referrals/${randomUUID()}/link`,
       body: (id) => ({ participantId: id }),
@@ -482,6 +500,9 @@ describe("an id out of reach answers exactly as an id that doesn't exist", () =>
     expect(record.workerName).toBeTruthy();
     expect(record.notes).toHaveLength(1);
     expect(record.carePlanStatus).toBe("pending_review");
+    expect(record.carePlanCoverage).toEqual({});
+    expect(record.carePlanShares).toMatchObject([{ id: x.shareId, voidedAt: null }]);
+    expect(record.supportPeople).toMatchObject({ people: [{ id: x.supportPersonId, name: "Rosa" }], noneRecordedAt: null });
     const [consent] = await db.select().from(consents).where(eq(consents.id, x.consentId));
     expect(consent.revokedAt).toBeNull();
     const h = (await owner.get(`/api/participants/${x.participantId}/housing`)).body;
