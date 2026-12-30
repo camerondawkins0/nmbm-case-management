@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { CONTACT_RESULT_LABELS, type ContactResult } from "@nmbm/shared";
 import type { CarePlanFlags, NoContactFlags } from "../lib/types.js";
 import { DateText } from "./dates.js";
 
@@ -25,6 +26,13 @@ function sentenceCase(children: React.ReactNode): React.ReactNode {
     return [sentenceCase(children[0]), ...children.slice(1)];
   }
   return children;
+}
+
+const CONTACT_TONES: Record<ContactResult, "ok" | "warn" | "muted"> = { contacted: "ok", no_contact: "warn", on_behalf: "muted" };
+
+// What came of a contact, the same words and color wherever a note is shown.
+export function ContactPill({ result }: { result: ContactResult }) {
+  return <Pill tone={CONTACT_TONES[result]}>{CONTACT_RESULT_LABELS[result]}</Pill>;
 }
 
 // M6: the count on its own doesn't tell a worker what to do next, so

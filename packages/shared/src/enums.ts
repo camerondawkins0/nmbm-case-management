@@ -29,8 +29,19 @@ export const CARE_PLAN_REVIEW_INTERVAL_DAYS = 14;
 
 // M6: contact attempts are logged individually so consecutive no-contacts
 // can be counted; "contacted" resets the count.
-export const CONTACT_RESULTS = ["contacted", "no_contact"] as const;
+// "On their behalf" is housing work done without the client (a landlord, an
+// agency): neither reached nor missed, so it leaves the missed-contact
+// run and the last contact date alone.
+export const CONTACT_RESULTS = ["contacted", "no_contact", "on_behalf"] as const;
 export type ContactResult = (typeof CONTACT_RESULTS)[number];
+// What a contact with the client can come to: what a note template can
+// start from.
+export const CLIENT_CONTACT_RESULTS = ["contacted", "no_contact"] as const;
+export const CONTACT_RESULT_LABELS: Record<ContactResult, string> = {
+  contacted: "Reached",
+  no_contact: "No contact",
+  on_behalf: "On their behalf",
+};
 
 // U6: a supervisor approves a CHW's note or sends it back. Same three
 // states as a care plan, for the same reason — "returned" has to be a

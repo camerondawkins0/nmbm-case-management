@@ -295,7 +295,7 @@ const SUBJECTS: Record<string, Subject> = {
       service_date: { label: "Date of service", sql: "n.service_date", type: "date" },
       contact_result: {
         label: "Contact",
-        ...labelled("n.contact_result", sentenceCase(CONTACT_RESULTS, { contacted: "Contact made", no_contact: "No contact" })),
+        ...labelled("n.contact_result", sentenceCase(CONTACT_RESULTS, { contacted: "Contact made", no_contact: "No contact", on_behalf: "On their behalf" })),
       },
       // A note names the subcategory when it has one: the service is then
       // the one it's under, so counting by service takes in all of them.

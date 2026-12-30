@@ -83,6 +83,8 @@ export type CsLine = {
   authorizationNumber: string | null;
   renderedByName: string | null;
   minutes: number | null;
+  // The contact note the work is, if it was written as one.
+  noteId: string | null;
   hcpcsCodeId: string;
   hcpcsCode: string;
   modifier: string | null;

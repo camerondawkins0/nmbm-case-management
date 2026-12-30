@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api.js";
 import type { PendingNote } from "../lib/types.js";
-import { Pill } from "../components/flags.js";
+import { workWords } from "../lib/labels.js";
+import { ContactPill, Pill } from "../components/flags.js";
 import { DateText } from "../components/dates.js";
 import { NavIcon } from "../components/nav-icons.js";
 import { ClinicalNoteSummary, ClinicalNoteView, staffKind } from "../components/clinical-note.js";
@@ -217,9 +218,7 @@ export function CaseManagerNotesPage() {
                   <DateText value={note.serviceDate} />
                 </span>
                 <span className="ds-note-row__result">
-                  <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
-                    {note.contactResult === "contacted" ? "Reached" : "No contact"}
-                  </Pill>
+                  <ContactPill result={note.contactResult} />
                 </span>
                 <span className="ds-note-row__preview text-sm text-ds-secondary">
                   {note.serviceName && <span className="font-medium text-ds-ink">{note.serviceName} · </span>}
@@ -376,14 +375,16 @@ function NoteDialog({
         )}
 
         <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ds-muted">
-          <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
-            {note.contactResult === "contacted" ? "Reached" : "No contact"}
-          </Pill>
+          <ContactPill result={note.contactResult} />
           {note.clinicalReview && <Pill tone="muted">Clinical review</Pill>}
           {staffKind(note.authorClinical) && <Pill tone={note.authorClinical ? "gold" : "muted"}>{staffKind(note.authorClinical)}</Pill>}
           <span>
-            {note.contactResult === "contacted" ? "Contact" : "Attempt"} on <DateText value={note.serviceDate} />
+            {note.contactResult === "contacted" ? "Contact" : note.contactResult === "on_behalf" ? "Work" : "Attempt"} on{" "}
+            <DateText value={note.serviceDate} />
             {note.serviceName && ` · ${note.serviceName}`}
+            {/* Housing work: the time is what the plan is billed, so whoever
+                signs the note off is signing that too. */}
+            {workWords(note) && ` · ${workWords(note)}`}
             {byOther && ` · written by ${note.authorName}`}
           </span>
         </p>

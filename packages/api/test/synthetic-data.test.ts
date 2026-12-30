@@ -90,10 +90,10 @@ describe("never production", () => {
 
 describe("applied like migrations", () => {
   it("applies each step once, and records it", async () => {
-    expect(first.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance", "0004_service_subcategories"]);
+    expect(first.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance", "0004_service_subcategories", "0006_housing_work_notes"]);
     expect(second).toEqual([]);
     expect(await count(sql`SELECT count(*)::int AS n FROM participants`)).toBe(12 + 24);
-    expect(await count(sql`SELECT count(*)::int AS n FROM synthetic_data.applied`)).toBe(4);
+    expect(await count(sql`SELECT count(*)::int AS n FROM synthetic_data.applied`)).toBe(5);
   });
 
   it("leaves nothing behind from a step that fails partway", async () => {
@@ -146,7 +146,7 @@ describe("0001 on a database an older demo seed built", () => {
     const applied = await applySyntheticData(sparseDb);
     // 0002 bills housing work, and this database has none: it still
     // applies, with only the contract and its rates.
-    expect(applied.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance", "0004_service_subcategories"]);
+    expect(applied.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance", "0004_service_subcategories", "0006_housing_work_notes"]);
     const n = async (q: string) => ((await sparseDb.execute(sql.raw(`SELECT count(*)::int AS n FROM ${q}`))) as unknown as { n: number }[])[0]!.n;
     expect(await n(`participants`)).toBe(1 + 24);
     expect(await n(`users WHERE email = 'b.ward@nmbm.example.org'`)).toBe(1);
@@ -188,6 +188,19 @@ describe("0004: note service subcategories", () => {
     const at = await n(`notes n WHERE EXISTS (SELECT 1 FROM config_list_items c WHERE c.parent_id = n.service_id)`);
     expect(at).toBeGreaterThan(0);
     expect(under).toBeGreaterThan(at);
+  });
+});
+
+describe("0006: housing work written as notes", () => {
+  it("marks three subcategories, and leaves notes on the log, billed, and waiting on a request", async () => {
+    const n = async (q: string) => count(sql.raw(`SELECT count(*)::int AS n FROM ${q}`));
+    expect(await n(`config_list_items WHERE housing_services IS NOT NULL`)).toBe(3);
+    const logged = await n(`housing_services WHERE note_id IS NOT NULL AND voided_at IS NULL`);
+    const billed = await n(`cs_billing_lines l JOIN housing_services s ON s.id = l.housing_service_id JOIN notes n ON n.id = s.note_id WHERE n.status = 'approved'`);
+    expect(billed).toBeGreaterThan(0);
+    expect(logged).toBeGreaterThan(billed);
+    expect(await n(`notes n WHERE n.work_minutes IS NOT NULL AND NOT EXISTS (SELECT 1 FROM housing_services s WHERE s.note_id = n.id)
+      AND EXISTS (SELECT 1 FROM cs_authorizations a WHERE a.episode_id = n.episode_id AND a.status = 'requested')`)).toBe(3);
   });
 });
 

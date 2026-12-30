@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
 import type { AnswerValue, Answers, ContactResult, NoteDraftContent } from "@nmbm/shared";
-import { isAnswered, noteAnswerProblems, noteTemplateDefaults, todayInOrg } from "@nmbm/shared";
+import {
+  CLIENT_CONTACT_METHODS,
+  coveringAuthorizations,
+  CS_SERVICE_LABELS,
+  isAnswered,
+  noteAnswerProblems,
+  noteTemplateDefaults,
+  SERVICE_CONTACT_METHOD_LABELS,
+  todayInOrg,
+} from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { DateText } from "./dates.js";
-import type { CarePlanGoal, NoteDetail, NoteDraft } from "../lib/types.js";
+import type { CarePlanGoal, HousingRecord, NoteDetail, NoteDraft } from "../lib/types.js";
 import { useDraftAutosave } from "../lib/draft-autosave.js";
 import { AutosaveStatus, NOTE_WORDS } from "./autosave-status.js";
 import { groupServices, useConfigLists, useNoteTemplates, type NoteTemplate } from "../lib/config.js";
@@ -21,9 +30,11 @@ import { NoteTemplateFields, useTemplateVersion } from "./note-template-fields.j
 // Where a note being written starts from: the template, and the date,
 // service and goal, when a link already knows them. In the address of the
 // new-note page, so a reload doesn't lose them.
-export type NoteFormStart = { templateId?: string; serviceDate?: string; serviceId?: string; goalId?: string };
+// `work`: "housing" for a note started from Log housing work, which offers the
+// services that count as it and goes back to the Housing tab.
+export type NoteFormStart = { templateId?: string; serviceDate?: string; serviceId?: string; goalId?: string; work?: string };
 
-const START_PARAMS = { templateId: "template", serviceDate: "date", serviceId: "service", goalId: "goal" } as const;
+const START_PARAMS = { work: "work", templateId: "template", serviceDate: "date", serviceId: "service", goalId: "goal" } as const;
 
 export function newNoteHref(participantId: string, start: NoteFormStart) {
   const q = new URLSearchParams();
@@ -50,7 +61,8 @@ export function startFromSearch(params: URLSearchParams): NoteFormStart {
 export type NewNoteState = { back: string };
 
 // Back to an unfinished new note.
-export const draftHref = (participantId: string, draftId: string) => `/participants/${participantId}/notes/new?draft=${draftId}`;
+export const draftHref = (participantId: string, draftId: string, work?: string) =>
+  `/participants/${participantId}/notes/new?${new URLSearchParams({ ...(work ? { work } : {}), draft: draftId })}`;
 
 // Writing a note, and its author changing one already submitted (`note`):
 // one form, so everything that can be written can be changed.
@@ -105,7 +117,14 @@ export function NoteForm({
   const [contactResult, setContactResult] = useState<ContactResult>(kept?.contactResult ?? note?.contactResult ?? "contacted");
   const [body, setBody] = useState(kept?.body ?? note?.body ?? "");
   const [serviceDate, setServiceDate] = useState(kept?.serviceDate ?? note?.serviceDate ?? initial.serviceDate ?? todayInOrg());
-  const [serviceId, setServiceId] = useState(kept?.serviceId ?? note?.serviceId ?? initial.serviceId ?? "");
+  const [pickedService, setServiceId] = useState(kept?.serviceId ?? note?.serviceId ?? initial.serviceId ?? "");
+  // Housing work's own: how long it took, how it was done, and which
+  // authorization it goes on when more than one covers the day.
+  const [workMinutes, setWorkMinutes] = useState(kept?.workMinutes ?? note?.workMinutes?.toString() ?? "");
+  const [workMethod, setWorkMethod] = useState<string>(
+    kept?.workMethod ?? (note?.workMethod && note.workMethod !== "collateral" ? note.workMethod : ""),
+  );
+  const [pickedAuth, setPickedAuth] = useState(kept?.authorizationId ?? note?.housingAuthorizationId ?? "");
   const [goalId, setGoalId] = useState(() => {
     // A goal closed since the draft was saved isn't offered any more, and
     // the server would refuse a note that still named it.
@@ -116,8 +135,15 @@ export function NoteForm({
   const [error, setError] = useState<string | null>(null);
   // NMBM's note services and templates (Settings). Services don't show until
   // the administrator has made some.
-  const services = useConfigLists()?.note_services ?? [];
+  const allServices = useConfigLists()?.note_services ?? [];
+  const housingOnly = initial.work === "housing";
+  const services = housingOnly
+    ? allServices.filter((s) => s.housingServices || allServices.some((x) => x.parentId === s.id && x.housingServices))
+    : allServices;
   const serviceGroups = groupServices(services);
+  // With one service there to choose, it's chosen: usually Housing, leaving
+  // only the subcategory to say.
+  const serviceId = pickedService || (housingOnly && serviceGroups.length === 1 ? serviceGroups[0]!.service.id : "");
   // One choice is kept, the subcategory once there is one: its service is
   // read back through it, so the two boxes can't disagree.
   const serviceGroup = serviceGroups.find((g) => g.service.id === serviceId || g.subcategories.some((s) => s.id === serviceId)) ?? null;
@@ -175,8 +201,31 @@ export function NoteForm({
   const sameStay = !note || note.episodeId === note.participant.episodeId;
   const keptGoal = note?.goalId ? { id: note.goalId, title: note.goalTitle } : null;
 
+  // Housing work (Settings says which services are). A note already saying
+  // how long it took still does while it keeps its service, even once that
+  // has stopped counting: the server's rule (housing/work-notes.ts).
+  const housingWork = allServices.find((s) => s.id === serviceId)?.housingServices ?? null;
+  const isWork = housingWork !== null || (note !== null && note.workMinutes !== null && note.serviceId === serviceId);
+  const asksWork = isWork && contactResult !== "no_contact";
+  // A note from before minutes were asked for isn't held up for them.
+  const workRequired =
+    !note || note.workMinutes !== null || note.serviceId !== serviceId || note.contactResult !== contactResult;
+  const housing = useHousing(participantId, asksWork);
+  const covering =
+    asksWork && housing && serviceDate && !note?.housingOffReason
+      ? coveringAuthorizations(housing.authorizations, { episodeId, serviceDate, services: housingWork ?? [] })
+      : [];
+  const authorizationId = covering.some((a) => a.id === pickedAuth) ? pickedAuth : "";
+  const outcomes: ContactResult[] = form ? ["contacted"] : isWork || housingOnly ? ["contacted", "on_behalf", "no_contact"] : ["contacted", "no_contact"];
+
+  function chooseService(id: string) {
+    setServiceId(id);
+    // Only housing work is done on somebody's behalf.
+    if (contactResult === "on_behalf" && !housingOnly && !allServices.find((s) => s.id === id)?.housingServices) setContactResult("contacted");
+  }
+
   const draftUrl = note ? `/api/notes/${note.id}/draft` : `/api/note-drafts/${draftId}`;
-  const content: NoteDraftContent = { templateId, contactResult, serviceDate, serviceId, goalId, body, clinical, answers };
+  const content: NoteDraftContent = { templateId, contactResult, serviceDate, serviceId, goalId, body, clinical, answers, workMinutes, workMethod, authorizationId: pickedAuth };
   const payload = note ? { content } : { participantId, content };
   const payloadJson = JSON.stringify(payload);
   const [onServer, setOnServer] = useState(draft !== null);
@@ -270,7 +319,7 @@ export function NoteForm({
   // over the one a note being changed already has.
   function takeService(t: NoteTemplate) {
     if (note && serviceId) return;
-    if (t.serviceId && !t.serviceRetired && services.some((s) => s.id === t.serviceId)) setServiceId(t.serviceId);
+    if (t.serviceId && !t.serviceRetired && services.some((s) => s.id === t.serviceId)) chooseService(t.serviceId);
   }
 
   function apply(t: NoteTemplate) {
@@ -331,14 +380,22 @@ export function NoteForm({
     // Nothing autosaves past this point, or a save landing after the note
     // would leave a draft of it behind.
     const held = await autosave.pause();
+    // Sent as nothing where it isn't housing work, whatever was typed while
+    // the service was: the boxes aren't on screen to say otherwise.
+    const work = {
+      workMinutes: asksWork && workMinutes ? Number(workMinutes) : null,
+      workMethod: !asksWork ? null : contactResult === "on_behalf" ? "collateral" : workMethod || null,
+      ...(covering.length > 1 && authorizationId ? { authorizationId } : {}),
+    };
     const said = form ? { clinical: clinicalPayload(form, clinical) } : builtItems ? { answers: builtAnswers } : { body };
     if (note) {
       try {
-        const saved = await api<{ status: NoteDetail["status"]; changed: boolean; billingVoided: boolean }>(`/api/notes/${note.id}`, {
+        const saved = await api<SavedNote>(`/api/notes/${note.id}`, {
           method: "PATCH",
           body: JSON.stringify({
             contactResult,
             ...said,
+            ...work,
             // Named only when it changes: left out, a built note stays on
             // the version it was written on.
             ...(onOriginal ? {} : { templateId }),
@@ -356,7 +413,7 @@ export function NoteForm({
       return;
     }
     try {
-      const result = await api<{ note: { id: string }; noContact: { count: number; attemptsUntilDisenrollment: number } }>(
+      const result = await api<{ note: { id: string }; noContact: { count: number; attemptsUntilDisenrollment: number }; housing: HousingLogged }>(
         "/api/notes",
         {
           method: "POST",
@@ -365,6 +422,7 @@ export function NoteForm({
             episodeId,
             contactResult,
             ...said,
+            ...work,
             draftId,
             templateId,
             serviceDate,
@@ -386,8 +444,10 @@ export function NoteForm({
         contactResult === "no_contact"
           ? `Logged. ${result.noContact.count} consecutive missed ${result.noContact.count === 1 ? "attempt" : "attempts"}.`
           : form
-          ? "Session note saved."
-          : "Contact logged.",
+          ? `Session note saved.${loggedWords(result.housing)}`
+          : contactResult === "on_behalf"
+          ? `Work saved.${loggedWords(result.housing)}`
+          : `Contact logged.${loggedWords(result.housing)}`,
         result.note.id,
       );
     } catch (err) {
@@ -471,16 +531,18 @@ export function NoteForm({
       )}
       <div className="mt-3 flex flex-wrap items-end gap-x-6 gap-y-3">
         {/* A clinical form is a session that happened: no "Could not reach". */}
-        {(form ? (["contacted"] as ContactResult[]) : (["contacted", "no_contact"] as ContactResult[])).map((value) => (
-          <label key={value} className="ds-check">
-            <input
-              type="radio"
-              checked={contactResult === value}
-              onChange={() => setContactResult(value)}
-            />
-            {value === "contacted" ? "Reached them" : "Could not reach"}
-          </label>
-        ))}
+        <div className="flex flex-wrap gap-x-6 gap-y-3">
+          {outcomes.map((value) => (
+            <label key={value} className="ds-check">
+              <input
+                type="radio"
+                checked={contactResult === value}
+                onChange={() => setContactResult(value)}
+              />
+              {OUTCOME_WORDS[value]}
+            </label>
+          ))}
+        </div>
         <label className="ds-field">
           Date of service
           <input
@@ -518,7 +580,7 @@ export function NoteForm({
             <select
               required={!note || note.serviceId !== null}
               value={serviceGroup?.service.id ?? keptService?.serviceId ?? ""}
-              onChange={(e) => setServiceId(e.target.value)}
+              onChange={(e) => chooseService(e.target.value)}
               className="nmbm-control"
             >
               <option value="">Choose a service…</option>
@@ -538,7 +600,7 @@ export function NoteForm({
               <select
                 required={note?.serviceId !== serviceId}
                 value={serviceId === serviceGroup.service.id ? "" : serviceId}
-                onChange={(e) => setServiceId(e.target.value || serviceGroup.service.id)}
+                onChange={(e) => chooseService(e.target.value || serviceGroup.service.id)}
                 className="nmbm-control"
               >
                 <option value="">Choose a subcategory…</option>
@@ -549,6 +611,62 @@ export function NoteForm({
                 ))}
               </select>
             </label>
+          )}
+        </div>
+      )}
+      {asksWork && (
+        <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <label className="ds-field">
+            Minutes{!workRequired && " (optional)"}
+            <input
+              type="number"
+              min={1}
+              max={720}
+              required={workRequired || workMethod !== ""}
+              value={workMinutes}
+              onChange={(e) => setWorkMinutes(e.target.value)}
+              className="nmbm-control"
+            />
+          </label>
+          {contactResult === "contacted" && (
+            <label className="ds-field">
+              How{!workRequired && " (optional)"}
+              <select
+                required={workRequired || workMinutes !== ""}
+                value={workMethod}
+                onChange={(e) => setWorkMethod(e.target.value)}
+                className="nmbm-control"
+              >
+                <option value="">Choose how…</option>
+                {CLIENT_CONTACT_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {SERVICE_CONTACT_METHOD_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {covering.length > 1 && (
+            <label className="ds-field sm:col-span-2">
+              Authorization
+              <select required value={authorizationId} onChange={(e) => setPickedAuth(e.target.value)} className="nmbm-control">
+                <option value="">More than one covers this date. Choose one…</option>
+                {covering.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {CS_SERVICE_LABELS[a.service]} · {a.authorizationNumber}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {housing && housingWork && covering.length < 2 && (
+            <p className="text-sm text-ds-muted sm:col-span-2">
+              {note?.housingOffReason
+                ? "This note was taken off the housing log. It can be put back on the Housing tab."
+                : covering.length === 1
+                  ? `Goes on the housing log under ${CS_SERVICE_LABELS[covering[0]!.service]} ${covering[0]!.authorizationNumber ?? ""}.`
+                  : "No approved authorization covers this date yet. The note waits on the Housing tab, and goes on the log when one is approved."}
+            </p>
           )}
         </div>
       )}
@@ -627,6 +745,12 @@ export function NoteForm({
   );
 }
 
+const OUTCOME_WORDS: Record<ContactResult, string> = {
+  contacted: "Reached them",
+  on_behalf: "On their behalf (landlord, agency)",
+  no_contact: "Could not reach",
+};
+
 function saveError(err: unknown) {
   if (!(err instanceof ApiError)) return "Could not save the note";
   // The usual advice, to copy it all first, isn't needed here.
@@ -634,9 +758,35 @@ function saveError(err: unknown) {
   return err.message;
 }
 
+type HousingLogged = { state: "logged" | "waiting" | null; authorizationNumber: string | null; overAuthorized: boolean };
+type SavedNote = { status: NoteDetail["status"]; changed: boolean; billingVoided: boolean; housing: HousingLogged | null };
+
+// Where housing work went.
+function loggedWords(housing: HousingLogged | null | undefined) {
+  if (housing?.state === "waiting") return " It's waiting on the Housing tab until an authorization covers its date.";
+  if (housing?.state !== "logged") return "";
+  return ` It's on the housing log${housing.authorizationNumber ? ` under ${housing.authorizationNumber}` : ""}.${
+    housing.overAuthorized ? " That's more work than was authorized, so ask the plan for more before it's billed." : ""
+  }`;
+}
+
+// The client's authorizations, asked for once the note is housing work.
+function useHousing(participantId: string, wanted: boolean) {
+  const [housing, setHousing] = useState<HousingRecord | null>(null);
+  useEffect(() => {
+    if (!wanted || housing) return;
+    // Without it the form just can't say where the work goes; the server does.
+    api<HousingRecord>(`/api/participants/${participantId}/housing`).then(setHousing, () => undefined);
+  }, [participantId, wanted, housing]);
+  return housing;
+}
+
 // What saving a change did, for the note's page to say.
-function savedMessage(note: NoteDetail, saved: { status: NoteDetail["status"]; changed: boolean; billingVoided: boolean }) {
-  const billing = saved.billingVoided ? " Its billing was voided, because a missed contact bills only as outreach." : "";
+function savedMessage(note: NoteDetail, saved: SavedNote) {
+  const billing =
+    (saved.billingVoided ? " Its billing was voided, because after this change it no longer bills as it did." : "") +
+    // Said when it moved, not on every correction of a typo.
+    ((saved.housing?.state === "logged") !== (note.housingAuthorizationId !== null) ? loggedWords(saved.housing) : "");
   if (note.status === "needs_revision") return `Note revised and sent back for review.${billing}`;
   if (!saved.changed) return "Nothing was changed.";
   if (note.status === "approved" && saved.status === "pending_review") return `Changes saved. The note is back in review.${billing}`;

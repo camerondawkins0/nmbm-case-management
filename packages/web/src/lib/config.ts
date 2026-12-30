@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CONFIG_LIST_KEYS, subcategoryName, type ClinicalNoteForm, type ConfigListKey, type ConsentType, type ContactResult, type NoteTemplateItem } from "@nmbm/shared";
+import { CONFIG_LIST_KEYS, subcategoryName, type ClinicalNoteForm, type ConfigListKey, type ConsentType, type ContactResult, type CsService, type HousingActivity, type NoteTemplateItem } from "@nmbm/shared";
 import { api } from "./api.js";
 
 // The lists NMBM's administrator keeps (Settings), as the forms offer
@@ -12,6 +12,10 @@ export type ConfigItem = {
   description: string | null;
   consentType: ConsentType | null;
   exitCounts: string[] | null;
+  // Note services only: notes for it count as housing work, under one of
+  // these Community Supports, logged as this activity.
+  housingServices: CsService[] | null;
+  housingActivity: HousingActivity | null;
 };
 export type ConfigLists = Record<ConfigListKey, ConfigItem[]>;
 export type NoteTemplate = {

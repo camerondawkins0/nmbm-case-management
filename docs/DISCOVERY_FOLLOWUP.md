@@ -267,6 +267,11 @@ the same thing when M23 work starts.
     code? 15-minute units use the 8-minute rule per logged entry, not
     per day's total: is that how ILS counts? Each paid deposit is its own
     H0044 U2 line for its amount: or one line a month per authorization?
+  - *Housing work as notes (built December 2026).* Which subcategories
+    count, and under which service, is NMBM's to set in Settings. To
+    confirm: that work done with a landlord and not the client may be
+    billed, and that the plan accepts work dated inside an authorization
+    but written, or done, before it was approved.
   - *Housing support plan.* Not a separate screen: build it, and the
     housing assessment, in the form builder, so it's NMBM's wording.
   - *Renewals.* Flagged 30 days before an authorization ends (a setting,

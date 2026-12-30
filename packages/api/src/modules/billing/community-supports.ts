@@ -1,5 +1,5 @@
 import type { Db } from "@nmbm/db";
-import { csAuthorizations, csBillingLines, csRates, ecmHcpcsCodes, fundingSources } from "@nmbm/db";
+import { csAuthorizations, csBillingLines, csRates, ecmHcpcsCodes, fundingSources, housingServices } from "@nmbm/db";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
   chargeFor,
@@ -9,11 +9,13 @@ import {
   CS_SERVICE_LABELS,
   type CsBillingLineUpdate,
   type CsDepositBillingInput,
+  type CsLineState,
   type CsService,
   type CsServiceBillingInput,
 } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { lockClient } from "../../lib/client-lock.js";
 
 // Community Supports billing (Cameron, 2026-12-15): the housing work
 // logged under an authorization, and the deposits paid under one, billed
@@ -39,7 +41,7 @@ const LINE_SELECT = sql`
          to_char(coalesce(s.service_date, d.paid_date), 'YYYY-MM-DD') AS "serviceDate",
          a.service AS "csService", a.authorization_number AS "authorizationNumber",
          (SELECT u.display_name FROM users u WHERE u.id = coalesce(s.author_id, d.requested_by_id)) AS "renderedByName",
-         s.minutes,
+         s.minutes, s.note_id AS "noteId",
          c.id AS "hcpcsCodeId", c.hcpcs_code AS "hcpcsCode", c.modifier, c.description AS "codeDescription",
          c.service AS "codeService", c.unit AS "codeUnit",
          l.place_of_service AS "placeOfService", l.homelessness_indicator AS "homelessnessIndicator",
@@ -54,12 +56,14 @@ const LINE_SELECT = sql`
            WHEN l.voided_at IS NOT NULL THEN 'voided'
            WHEN l.invoice_id IS NOT NULL THEN 'invoiced'
            WHEN a.contract_id IS NULL THEN 'no_contract'
+           WHEN n.id IS NOT NULL AND n.status <> 'approved' THEN 'awaiting_note'
            ELSE 'ready'
          END AS state
   FROM cs_billing_lines l
   JOIN cs_authorizations a ON a.id = l.authorization_id
   JOIN ecm_hcpcs_codes c ON c.id = l.hcpcs_code_id
   LEFT JOIN housing_services s ON s.id = l.housing_service_id
+  LEFT JOIN notes n ON n.id = s.note_id
   LEFT JOIN housing_deposits d ON d.id = l.deposit_id
   LEFT JOIN funding_sources f ON f.id = a.contract_id
   LEFT JOIN ecm_invoices i ON i.id = l.invoice_id
@@ -77,6 +81,8 @@ export type CsLineRow = {
   authorizationNumber: string | null;
   renderedByName: string | null;
   minutes: number | null;
+  // The contact note the work is, if it was written as one.
+  noteId: string | null;
   hcpcsCodeId: string;
   hcpcsCode: string;
   modifier: string | null;
@@ -97,7 +103,7 @@ export type CsLineRow = {
   recordedByName: string | null;
   voidedAt: string | null;
   voidReason: string | null;
-  state: "voided" | "invoiced" | "no_contract" | "ready";
+  state: CsLineState;
 };
 
 export async function listLines(db: Db, participantId: string) {
@@ -186,17 +192,18 @@ async function workOf(db: Db, source: Source) {
   const rows = (await db.execute(
     source.kind === "service"
       ? sql`SELECT s.id, s.participant_id AS "participantId", s.authorization_id AS "authorizationId",
-                   to_char(s.service_date, 'YYYY-MM-DD') AS day, s.minutes, NULL::text AS amount,
+                   s.note_id AS "noteId", to_char(s.service_date, 'YYYY-MM-DD') AS day, s.minutes, NULL::text AS amount,
                    NULL::text AS status, s.voided_at AS "voidedAt"
             FROM housing_services s WHERE s.id = ${source.id}::uuid`
       : sql`SELECT d.id, d.participant_id AS "participantId", d.authorization_id AS "authorizationId",
-                   to_char(d.paid_date, 'YYYY-MM-DD') AS day, NULL::int AS minutes, d.amount::text AS amount,
+                   NULL::uuid AS "noteId", to_char(d.paid_date, 'YYYY-MM-DD') AS day, NULL::int AS minutes, d.amount::text AS amount,
                    d.status::text AS status, d.voided_at AS "voidedAt"
             FROM housing_deposits d WHERE d.id = ${source.id}::uuid`,
   )) as unknown as {
     id: string;
     participantId: string;
     authorizationId: string;
+    noteId: string | null;
     day: string | null;
     minutes: number | null;
     amount: string | null;
@@ -241,24 +248,29 @@ export async function billingFor(db: Db, source: Source) {
   };
 }
 
-// Holds the client's row for the rest of the transaction, so two people
-// billing the same day at once take turns and the per-day check sees the
-// other's line.
-async function lockClient(t: Db, participantId: string) {
-  await t.execute(sql`select 1 from "participants" where "id" = ${participantId}::uuid for update`);
-}
-
 // A per-diem code bills once a day, and a per-month code once a month,
 // whichever piece of work it's on.
-async function assertPeriodFree(
+async function assertPeriodFree(t: Db, participantId: string, code: PeriodCode, day: string, exceptLineId: string | null) {
+  if (!(await periodTaken(t, participantId, code, day, exceptLineId))) return;
+  const name = `${code.hcpcsCode}${code.modifier ? ` ${code.modifier}` : ""}`;
+  throw conflict(
+    code.unit === "Per month"
+      ? `${name} is billed by the month, and ${csPeriodOf(code.unit, day)} is already billed for them under it.`
+      : `${name} is billed by the day, and ${day} is already billed for them under it.`,
+  );
+}
+
+type PeriodCode = { id: string; hcpcsCode: string; modifier: string | null; unit: string | null };
+
+async function periodTaken(
   t: Db,
   participantId: string,
-  code: { id: string; hcpcsCode: string; modifier: string | null; unit: string | null },
+  code: PeriodCode,
   day: string,
   exceptLineId: string | null,
-) {
+): Promise<boolean> {
   const period = csPeriodOf(code.unit, day);
-  if (!period) return;
+  if (!period) return false;
   const monthly = code.unit === "Per month";
   const rows = (await t.execute(sql`
     SELECT count(*)::int AS n FROM cs_billing_lines l
@@ -268,14 +280,7 @@ async function assertPeriodFree(
       AND ${monthly ? sql`to_char(coalesce(s.service_date, d.paid_date), 'YYYY-MM')` : sql`to_char(coalesce(s.service_date, d.paid_date), 'YYYY-MM-DD')`} = ${period}
       ${exceptLineId ? sql`AND l.id <> ${exceptLineId}::uuid` : sql``}
   `)) as unknown as { n: number }[];
-  if (rows[0]!.n > 0) {
-    const name = `${code.hcpcsCode}${code.modifier ? ` ${code.modifier}` : ""}`;
-    throw conflict(
-      monthly
-        ? `${name} is billed by the month, and ${period} is already billed for them under it.`
-        : `${name} is billed by the day, and ${day} is already billed for them under it.`,
-    );
-  }
+  return rows[0]!.n > 0;
 }
 
 // The checks every line passes, new or corrected.
@@ -313,6 +318,15 @@ async function priced(
   return { work, auth, code, unitCount, unitCost: cost, chargeAmount: chargeFor(unitCount, cost) };
 }
 
+// One contact is paid for once: a note billed to the plan as ECM isn't
+// billed again as Community Supports, nor the other way (service.ts).
+async function assertNotEcm(t: Db, noteId: string) {
+  const rows = (await t.execute(sql`
+    SELECT count(*)::int AS n FROM ecm_encounters WHERE note_id = ${noteId}::uuid AND voided_at IS NULL
+  `)) as unknown as { n: number }[];
+  if (rows[0]!.n > 0) throw conflict("This note is already billed as ECM, and one contact is billed once. Void that billing first.");
+}
+
 export async function recordLine(
   db: Db,
   source: Source,
@@ -322,15 +336,18 @@ export async function recordLine(
   if (input.diagnosisCodes.length === 0) {
     throw unprocessable("Give at least one diagnosis code: DHCS's invoice requires one.");
   }
-  const { work, auth, code, unitCount, unitCost, chargeAmount } = await priced(
-    db,
-    source,
-    "hcpcsCodeId" in input ? input.hcpcsCodeId : null,
-    "unitCost" in input ? input.unitCost : null,
-  );
   return db.transaction(async (raw) => {
     const t = tx(raw);
-    await lockClient(t, work.participantId);
+    // The client first, then the work: a note being edited, or an
+    // authorization being ended, changes what there is to bill.
+    await lockClient(t, (await workOf(t, source)).work.participantId);
+    const { work, auth, code, unitCount, unitCost, chargeAmount } = await priced(
+      t,
+      source,
+      "hcpcsCodeId" in input ? input.hcpcsCodeId : null,
+      "unitCost" in input ? input.unitCost : null,
+    );
+    if (work.noteId) await assertNotEcm(t, work.noteId);
     await assertPeriodFree(t, work.participantId, code, work.day!, null);
     let row;
     try {
@@ -388,15 +405,15 @@ export async function updateLine(db: Db, id: string, input: CsBillingLineUpdate,
   const codeChanged = input.hcpcsCodeId !== undefined && input.hcpcsCodeId !== existing.hcpcsCodeId;
   // A new code takes its own rate unless a cost is given; the same code
   // keeps the cost already on the line.
-  const { work, code, unitCount, unitCost, chargeAmount } = await priced(
-    db,
-    source,
-    input.hcpcsCodeId ?? existing.hcpcsCodeId,
-    input.unitCost ?? (codeChanged ? null : existing.unitCost),
-  );
   return db.transaction(async (raw) => {
     const t = tx(raw);
-    await lockClient(t, work.participantId);
+    await lockClient(t, existing.participantId);
+    const { work, code, unitCount, unitCost, chargeAmount } = await priced(
+      t,
+      source,
+      input.hcpcsCodeId ?? existing.hcpcsCodeId,
+      input.unitCost ?? (codeChanged ? null : existing.unitCost),
+    );
     await assertPeriodFree(t, work.participantId, code, work.day!, id);
     const [row] = await t
       .update(csBillingLines)
@@ -447,6 +464,72 @@ export async function voidLine(db: Db, id: string, reason: string, actorId: stri
     });
     return findLine(t, id);
   });
+}
+
+// Housing work written as a note follows the note (housing/work-notes.ts):
+// `next` is what the entry says now, or null when it's coming off the log.
+// This changes the entry and keeps its billing true to it, inside the
+// caller's transaction with the client's row held.
+//
+// - On an invoice, nothing the plan was told can change: the billing is
+//   voided first, by somebody who may.
+// - Not invoiced, it's counted again under the same code at the same cost a
+//   unit. If that no longer works (another service's code, too few minutes,
+//   the day already billed), it is voided, saying why: left alone it would go
+//   out with units nobody worked.
+//
+// Returns whether it voided the billing, for the author to be told.
+export async function followWork(
+  t: Db,
+  serviceId: string,
+  next: Pick<typeof housingServices.$inferInsert, "authorizationId" | "serviceDate" | "minutes" | "activity" | "contactMethod"> | null,
+  actorId: string,
+): Promise<{ billingVoided: boolean }> {
+  const change = async () => {
+    if (next) await t.update(housingServices).set(next).where(eq(housingServices.id, serviceId));
+  };
+  const line = (await linesFor(t, { kind: "service", id: serviceId })).find((l) => !l.voidedAt);
+  if (!line) {
+    await change();
+    return { billingVoided: false };
+  }
+  const told = !next || next.authorizationId !== line.authorizationId || next.serviceDate !== line.serviceDate || next.minutes !== line.minutes;
+  if (told && line.invoiceId) {
+    throw conflict(
+      `This housing work is billed on invoice ${line.invoiceNumber}, with its date, minutes and authorization. Ask for that billing to be voided before changing them. The rest of the note can be changed.`,
+    );
+  }
+  if (!told) {
+    await change();
+    return { billingVoided: false };
+  }
+  if (!next) {
+    await voidLine(t, line.id, "The note was changed, so this is no longer housing work on the log", actorId);
+    return { billingVoided: true };
+  }
+  await change();
+  const [auth] = await t.select().from(csAuthorizations).where(eq(csAuthorizations.id, next.authorizationId));
+  const code = (await codesForService(t, auth!.service)).find((c) => c.id === line.hcpcsCodeId);
+  const unitCount = code ? csUnitsFor(code.unit, next.minutes) : null;
+  if (!code || !unitCount || (await periodTaken(t, line.participantId, code, next.serviceDate, line.id))) {
+    await voidLine(t, line.id, "The note was changed, and the work no longer bills under this code", actorId);
+    return { billingVoided: true };
+  }
+  const chargeAmount = chargeFor(unitCount, line.unitCost);
+  await t
+    .update(csBillingLines)
+    .set({ authorizationId: auth!.id, unitCount, chargeAmount, updatedById: actorId, updatedAt: new Date() })
+    .where(eq(csBillingLines.id, line.id));
+  if (chargeAmount !== line.chargeAmount) {
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.cs_line_corrected",
+      entityType: "participant",
+      entityId: line.participantId,
+      detail: `Its note changed. Was ${line.hcpcsCode} ${line.chargeAmount}, now ${chargeAmount}`,
+    });
+  }
+  return { billingVoided: false };
 }
 
 // --- Which contract an authorization bills under ---------------------------
@@ -542,22 +625,31 @@ export async function retireRate(db: Db, id: string, actorId: string) {
 // --- Invoices ------------------------------------------------------------------
 
 // A contract's ready lines in a period: live, un-invoiced, under an
-// authorization billed under the contract, on a day in the period.
+// authorization billed under the contract, on a day in the period, and,
+// where the work was written as a note, that note approved (Cameron,
+// 2026-12-30: as ECM does).
 // Locked like ECM's, so one line can't go on two invoices.
-export async function invoiceable(db: Db, contractId: string, from: string, to: string, lock: boolean) {
+export async function invoiceable(db: Db, contractId: string, from: string, to: string, lock: boolean, waiting = false) {
   const rows = await db.execute(sql`
     SELECT l.id, l.charge_amount::text AS "chargeAmount"
     FROM cs_billing_lines l
     JOIN cs_authorizations a ON a.id = l.authorization_id
     LEFT JOIN housing_services s ON s.id = l.housing_service_id
     LEFT JOIN housing_deposits d ON d.id = l.deposit_id
+    LEFT JOIN notes n ON n.id = s.note_id
     WHERE l.invoice_id IS NULL AND l.voided_at IS NULL
       AND a.contract_id = ${contractId}::uuid
+      AND ${waiting ? sql`n.status <> 'approved'` : sql`(n.id IS NULL OR n.status = 'approved')`}
       AND coalesce(s.service_date, d.paid_date) BETWEEN ${from}::date AND ${to}::date
     ORDER BY coalesce(s.service_date, d.paid_date), l.created_at
     ${lock ? sql`FOR UPDATE OF l` : sql``}
   `);
   return rows as unknown as { id: string; chargeAmount: string }[];
+}
+
+// Ones that would be ready but for their note's approval.
+export async function waitingInPeriod(db: Db, contractId: string, from: string, to: string) {
+  return (await invoiceable(db, contractId, from, to, false, true)).length;
 }
 
 // Lines in the period that no invoice can take yet, because their

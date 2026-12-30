@@ -8,13 +8,14 @@ import type { Me, NoteDetail, NoteRevision } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
 import { NoteBillingSection } from "../components/billing/billing-section.js";
-import { Pill } from "../components/flags.js";
+import { ContactPill, Pill } from "../components/flags.js";
 import { CategoryTag } from "../components/care-plan-goals.js";
 import { DateText, Timestamp } from "../components/dates.js";
 import { NoteForm } from "../components/note-form.js";
 import { ClinicalNoteView, riskFlagged, staffKind } from "../components/clinical-note.js";
 import { BuiltNoteView, useTemplateVersion } from "../components/note-template-fields.js";
 import { PageHeader } from "../components/page-header.js";
+import { workWords } from "../lib/labels.js";
 
 // One note, on a page of its own (/notes/:id). A SOAP, DAP or GIRP note is
 // a dozen fields and several long sections: read in place on the record it
@@ -27,7 +28,7 @@ import { PageHeader } from "../components/page-header.js";
 export function noteTitle(note: Pick<NoteDetail, "clinicalForm" | "contactResult"> & { templateVersionId?: string | null; templateName?: string | null }) {
   if (note.clinicalForm) return `${CLINICAL_NOTE_FORM_DEFS[note.clinicalForm].label} note`;
   if (note.templateVersionId && note.templateName) return note.templateName;
-  return note.contactResult === "contacted" ? "Contact note" : "Missed contact";
+  return note.contactResult === "contacted" ? "Contact note" : note.contactResult === "on_behalf" ? "Work on their behalf" : "Missed contact";
 }
 
 export default function NotePage({ me }: { me: Me }) {
@@ -195,9 +196,7 @@ export default function NotePage({ me }: { me: Me }) {
             <div>
               <dt>Contact</dt>
               <dd className="flex flex-wrap gap-1.5">
-                <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
-                  {note.contactResult === "contacted" ? "Reached" : "No contact"}
-                </Pill>
+                <ContactPill result={note.contactResult} />
                 {note.clinicalContent && riskFlagged(note.clinicalContent) && <Pill tone="alert">Risk noted</Pill>}
               </dd>
             </div>
@@ -211,6 +210,30 @@ export default function NotePage({ me }: { me: Me }) {
               <div>
                 <dt>Service</dt>
                 <dd>{note.serviceName}</dd>
+              </div>
+            )}
+            {workWords(note) && (
+              <div>
+                <dt>Time</dt>
+                <dd>{workWords(note)}</dd>
+              </div>
+            )}
+            {workWords(note) && (
+              <div>
+                <dt>Housing log</dt>
+                <dd>
+                  {note.housingAuthorizationId
+                    ? `Logged under ${note.housingAuthorizationNumber ?? "its authorization"}`
+                    : note.housingOffReason
+                      ? `Taken off: ${note.housingOffReason}`
+                      : note.housingCounts
+                        ? "Waiting for an authorization that covers its date"
+                        : "Not logged"}
+                  {" · "}
+                  <Link to={`${recordHref}?tab=housing`} className="ds-link">
+                    Housing tab
+                  </Link>
+                </dd>
               </div>
             )}
             {note.goalId && (
@@ -278,6 +301,7 @@ export default function NotePage({ me }: { me: Me }) {
           key={`${note.serviceDate}-${note.contactResult}-${note.status}`}
           noteId={note.id}
           contactResult={note.contactResult}
+          housingWork={note.workMinutes !== null}
           canWrite={note.participant.canWrite}
           me={me}
         />
@@ -302,10 +326,11 @@ function EarlierVersions({ versions }: { versions: NoteRevision[] }) {
               {v.status === "needs_revision" && " · had been returned for revision"}
             </p>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ds-secondary">
-              <Pill tone={v.contactResult === "contacted" ? "ok" : "warn"}>{v.contactResult === "contacted" ? "Reached" : "No contact"}</Pill>
+              <ContactPill result={v.contactResult} />
               <span>
                 <DateText value={v.serviceDate} />
                 {v.serviceName && ` · ${v.serviceName}`}
+                {workWords(v) && ` · ${workWords(v)}`}
                 {v.goalTitle && ` · Goal: ${v.goalTitle}`}
                 {v.templateName && ` · ${v.templateName}`}
               </span>

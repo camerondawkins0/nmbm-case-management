@@ -351,7 +351,8 @@ table means "the case manager" and expects one open row.
   went live with clients part way through their work and admitted them
   the day they were entered (Cameron, 2026-12-09). The form says so when
   a date is before the stay, to catch a slip of the year, but doesn't
-  refuse it. Housing service entries keep their own stay floor.
+  refuse it. Housing work written as a note follows this too; only the
+  old form's entries, from before notes, had a stay floor of their own.
 - Correctable by the note's author at any time, never to the future.
 - The audit log holds when a note was really entered: `note.created`
   (detail: the date of service chosen) at creation, and `note.revised`
@@ -1080,8 +1081,7 @@ reported and later billed. So:
 - **Work goes only against an authorization that covers it**: this
   client's, this stay's, approved, a time service (Navigation or Tenancy
   and Sustaining), and the date inside its period — up to the day it was
-  ended, if it was ended early. Before one is approved, contacts are
-  notes. Work past the authorized units is still logged (it happened)
+  ended, if it was ended early. Work past the authorized units is still logged (it happened)
   but flagged, so more is asked for before billing.
 - **An authorization's state is derived** (`authorizationState`): upcoming,
   active, ending soon (within `cs_authorization_warning_days`, a setting),
@@ -1097,6 +1097,33 @@ reported and later billed. So:
   recorded.
 - Every housing table is voided, never deleted, and the whole-record
   export includes all of it, voids included.
+- **Housing work is written as a note** (NMBM, through Cameron,
+  2026-12-30; `housing/work-notes.ts`). Settings says which note services
+  count as it (`config_list_items.housing_services`, `housing_activity`),
+  and a note for one says how many minutes and how. The note is the
+  record: the log entry carries no text of its own and follows the note's
+  day, minutes and method (a deferred trigger checks the two agree).
+  - *Waiting is derived*: a note with minutes, a service that counts, no
+    live entry, and not taken off. Approving an authorization logs every
+    waiting note it covers, whoever wrote it and however long before, in
+    the approval's own transaction. Ending or voiding one sends its
+    unbilled notes to another that covers them, or back to waiting.
+  - Two authorizations covering the day: the author is asked. Where nobody
+    is there to ask, the one that runs out first takes it.
+  - Taking one off the log needs a reason, is remembered on the note, and
+    is not undone by the next approval; "put back" undoes it.
+  - A setting changed today doesn't rewrite work already logged. A note
+    from before minutes were asked for isn't housing work until its author
+    adds them.
+  - Once a service counts, the old form (`POST …/housing-services`) is
+    refused, or work could reach an invoice with no note to approve.
+- **Work on their behalf** (a landlord, an agency; `contact_result`
+  `on_behalf`) is neither reached nor missed: the missed-contact run and
+  the last contact pass over it, and it's never ECM. Only housing work
+  can be it.
+- Whatever moves work between notes, authorizations and billing takes
+  the client's row first (`lib/client-lock.ts`), so an approval and a
+  note saved at the same moment can't miss each other.
 - The service-log CSV carries what was done and for how long, not the
   free-text note (minimum necessary); it covers only clients the
   exporter can see and is audited with its dates and row count.
@@ -1305,6 +1332,14 @@ say they provide them.
   once it's paid (the trigger checks paid). One live line per piece of
   work. Its day, client and rendering staff member are the work's;
   billed work can't be voided until its billing is.
+- **Work written as a note waits for the note's approval**, as ECM does
+  (Cameron, 2026-12-30): `awaiting_note`, counted in the invoice preview,
+  taken by no invoice. Which work to bill is still chosen by hand.
+- **Its billing follows the note** (`followWork`). On an invoice, the day,
+  minutes and authorization can't change. Before that the line is counted
+  again, or voided, saying why, if it no longer bills.
+- **One contact is billed once**: a note is ECM or Community Supports,
+  never both, whichever was first.
 - **The contract is the authorization's**, chosen on the authorization
   (`billing.enroll`) and read at invoice time, so un-invoiced lines
   follow a change. A line under an authorization with no contract is

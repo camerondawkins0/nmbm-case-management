@@ -5,6 +5,7 @@ import {
   formatPhone,
   PARTICIPANT_DETAIL_FIELDS,
   PARTICIPANT_DETAIL_LABELS,
+  CONTACT_RESULT_LABELS,
   CS_SERVICE_LABELS,
   CS_UNIT_LABELS,
   DEPOSIT_PURPOSE_LABELS,
@@ -32,6 +33,7 @@ import {
   EXPORT_PURPOSE_LABELS,
   PAYER_OPTIONS,
   REFERRAL_SOURCE_LABELS,
+  workWords,
 } from "../lib/labels.js";
 import type { RecordExport } from "../lib/types.js";
 import { money } from "../components/housing-section.js";
@@ -262,8 +264,9 @@ export default function RecordExportPage() {
               <p className="text-xs text-ds-muted">
                 <DateText value={n.serviceDate} /> (written <Timestamp at={n.createdAt} withTime />) · {n.authorName}
                 {staffKind(n.authorClinical) && ` (${staffKind(n.authorClinical)!.toLowerCase()})`} ·{" "}
-                {n.contactResult === "contacted" ? "reached" : "no contact"}
-                {n.serviceName && ` · ${n.serviceName}`} · {words(n.status)}
+                {CONTACT_RESULT_LABELS[n.contactResult].toLowerCase()}
+                {n.serviceName && ` · ${n.serviceName}`}
+                {workWords(n) && ` · ${workWords(n)}`} · {words(n.status)}
                 {n.goalTitle && ` · for goal: ${n.goalCategoryName ? `${n.goalCategoryName}, ` : ""}${n.goalTitle}`}
               </p>
               {n.clinicalForm && n.clinicalContent ? (
@@ -390,7 +393,10 @@ export default function RecordExportPage() {
                 <li key={v.id} className="break-inside-avoid">
                   <DateText value={v.serviceDate} /> · {HOUSING_ACTIVITY_LABELS[v.activity]} · {v.minutes} min · {v.authorName}
                   {v.voidedAt && ` [void: ${v.voidReason}]`}
-                  <span className="block whitespace-pre-wrap text-ds-secondary">{v.note}</span>
+                  {/* Work written as a note is printed once, with the notes. */}
+                  <span className="block whitespace-pre-wrap text-ds-secondary">
+                    {v.noteId ? `The contact note of this day${v.serviceName ? ` for ${v.serviceName}` : ""} says what was done.` : v.note}
+                  </span>
                 </li>
               ))}
             </ul>

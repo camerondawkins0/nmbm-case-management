@@ -19,6 +19,8 @@ import { assertNoteService, assertNoteTemplate } from "../config/service.js";
 import { builtNoteContent } from "../config/note-template-builder.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 import { claimForNote, endWithNote } from "./drafts.js";
+import { lockClient } from "../../lib/client-lock.js";
+import { noteWork, syncHousingLog, workLink } from "../housing/work-notes.js";
 
 // A contact can be written up any time after the day it happened, but it
 // can't have happened tomorrow. Earlier than the stay is allowed: NMBM
@@ -128,14 +130,19 @@ export async function recordNote(
   if (template.goalRequired && !goalId) throw goalNeeded(template.name);
   const content = await templateContent(db, template, input, input.contactResult);
 
-  const note = await db.transaction(async (raw) => {
+  const work = noteWork((await workLink(db, serviceId)) !== null, input.contactResult, input);
+
+  const { note, housing } = await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    // Before the note is written: an authorization approved at the same
+    // moment either sees this note waiting, or is seen by it.
+    if (work.workMinutes) await lockClient(tx, input.participantId);
     // With the note, in one transaction: a draft left open beside its own
     // note would be offered to be finished, and filed, a second time.
     const draftId = input.draftId ? await claimForNote(tx, input.draftId, authorId, input.participantId) : null;
     const row = await repository.insert(
       tx,
-      { ...input, ...content, templateId: template.id, serviceDate, serviceId, goalId },
+      { ...input, ...content, ...work, templateId: template.id, serviceDate, serviceId, goalId },
       authorId,
       { clinicalReview, selfApproved, authorClinical },
     );
@@ -151,7 +158,7 @@ export async function recordNote(
       entityId: row!.id,
       detail: `Date of service ${serviceDate}`,
     });
-    return row!;
+    return { note: row!, housing: await syncHousingLog(tx, row!, authorId, { authorizationId: input.authorizationId, ask: true }) };
   });
   if (!selfApproved) await notifyReviewers(db, note, authorId);
 
@@ -171,5 +178,5 @@ export async function recordNote(
     disenrollmentLetterSentAt: episode.disenrollmentLetterSentAt,
   });
 
-  return { note, noContact: state };
+  return { note, noContact: state, housing };
 }

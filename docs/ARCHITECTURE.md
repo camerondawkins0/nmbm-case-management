@@ -165,7 +165,8 @@ role/permission engine as WSL, seeded with NMBM's roles instead of WSL's.
 NMBM then named it a go-live need ("we are maintaining our Community
 Supports for Independent Living Systems"). Built around the plan's
 authorization: the three housing services DHCS defines, work logged in
-minutes against an authorization that covers it, deposits as money
+minutes against an authorization that covers it (as contact notes, for
+the services Settings counts as housing work), deposits as money
 against theirs with a separate approver, tenancies and the housing
 situation over time, and a service-log CSV for reporting. What ILS
 requires in that report, and which services NMBM are contracted for,

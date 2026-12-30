@@ -4,11 +4,16 @@ import { and, asc, count, eq, inArray, isNull, max, sql, type SQL } from "drizzl
 import {
   CONFIG_LISTS,
   CONSENT_TYPE_LABELS,
+  CS_SERVICE_LABELS,
+  HOUSING_ACTIVITY_LABELS,
+  NOTE_HOUSING_SERVICES,
   EXIT_OUTCOME_COUNT_LABELS,
   isConfigListKey,
   listHasSubcategories,
   type ExitOutcomeCount,
   type ConfigItemCreate,
+  type CsService,
+  type HousingActivity,
   type ConfigItemUpdate,
   type ConfigListKey,
   type NoteTemplateInput,
@@ -18,6 +23,7 @@ import {
 } from "@nmbm/shared";
 import { conflict, notFound, unprocessable } from "../../plugins/errors.js";
 import { writeAudit } from "../../plugins/audit.js";
+import { logWaitingFor } from "../housing/work-notes.js";
 import * as builder from "./note-template-builder.js";
 
 // The lists other pages offer, and note templates, kept by NMBM's
@@ -50,6 +56,9 @@ const itemColumns = {
   description: configListItems.description,
   consentType: configListItems.consentType,
   exitCounts: configListItems.exitCounts,
+  // Note services: whether notes for it count as housing work.
+  housingServices: configListItems.housingServices,
+  housingActivity: configListItems.housingActivity,
   sortOrder: configListItems.sortOrder,
   retiredAt: configListItems.retiredAt,
 };
@@ -162,6 +171,23 @@ function exitCountsFor(key: ConfigListKey, given: ExitOutcomeCount[] | null | un
 const countsWords = (c: string[]) =>
   c.length === 0 ? "counts as nothing" : `counts as ${c.map((x) => EXIT_OUTCOME_COUNT_LABELS[x as ExitOutcomeCount].toLowerCase()).join(", ")}`;
 
+// Whether notes for a service count as housing work (housing/work-notes.ts):
+// what they'd be logged as, or null. Only on what a note can end up naming: a
+// service with subcategories asks for one, so it's the subcategory that
+// counts.
+function housingWorkFor(key: ConfigListKey, given: ConfigItemCreate["housingWork"], current?: { housingServices: CsService[] | null; housingActivity: HousingActivity | null }) {
+  if (given && key !== "note_services") throw unprocessable("Only a note service can count as housing work");
+  if (given === undefined) return { housingServices: current?.housingServices ?? null, housingActivity: current?.housingActivity ?? null };
+  // In the list's own order, so choosing the same two again changes nothing.
+  return given
+    ? { housingServices: NOTE_HOUSING_SERVICES.filter((s) => given.services.includes(s)) as CsService[], housingActivity: given.activity }
+    : { housingServices: null, housingActivity: null };
+}
+const housingWords = (w: { housingServices: CsService[] | null; housingActivity: HousingActivity | null }) =>
+  w.housingServices && w.housingActivity
+    ? `counts as housing work (${w.housingServices.map((s) => CS_SERVICE_LABELS[s]).join(" or ")}: ${HOUSING_ACTIVITY_LABELS[w.housingActivity]})`
+    : "doesn't count as housing work";
+
 // The service a subcategory goes under: one of the same list's current
 // ones, and not itself a subcategory. The database checks the last two.
 async function parentFor(db: Db, key: ConfigListKey, parentId: string | null | undefined) {
@@ -171,6 +197,9 @@ async function parentFor(db: Db, key: ConfigListKey, parentId: string | null | u
   if (!parent || parent.listKey !== key) throw unprocessable("Choose one of the note services");
   if (parent.parentId) throw unprocessable(`"${parent.label}" is a subcategory itself, so nothing can go under it`);
   if (parent.retiredAt) throw unprocessable(`"${parent.label}" is retired. Bring it back first.`);
+  if (parent.housingServices) {
+    throw unprocessable(`"${parent.label}" counts as housing work itself. Turn that off first, then mark the subcategories that do.`);
+  }
   return parent;
 }
 const siblings = (key: ConfigListKey, parentId: string | null) =>
@@ -203,6 +232,7 @@ export async function addItem(db: Db, key: ConfigListKey, raw: ConfigItemCreate,
   const input = { ...raw, label: labelFor(key, raw.label) };
   const consentType = consentTypeFor(key, input.consentType);
   const exitCounts = exitCountsFor(key, input.exitCounts);
+  const housing = housingWorkFor(key, input.housingWork);
   const parent = await parentFor(db, key, input.parentId);
   // New items go to the bottom, where an administrator adding one expects it.
   const last = await lastPlace(db, key, parent?.id ?? null);
@@ -216,6 +246,7 @@ export async function addItem(db: Db, key: ConfigListKey, raw: ConfigItemCreate,
         description: input.description || null,
         consentType,
         exitCounts,
+        ...housing,
         sortOrder: last + 1,
         createdById: actorId,
       })
@@ -225,7 +256,7 @@ export async function addItem(db: Db, key: ConfigListKey, raw: ConfigItemCreate,
       action: "config.item_added",
       entityType: "config_list_item",
       entityId: row.id,
-      detail: `${CONFIG_LISTS[key].label}: "${row.label}"${under(parent)}${consentType ? ` (${CONSENT_TYPE_LABELS[consentType]})` : ""}${exitCounts ? ` (${countsWords(exitCounts)})` : ""}`,
+      detail: `${CONFIG_LISTS[key].label}: "${row.label}"${under(parent)}${consentType ? ` (${CONSENT_TYPE_LABELS[consentType]})` : ""}${exitCounts ? ` (${countsWords(exitCounts)})` : ""}${housing.housingServices ? ` (${housingWords(housing)})` : ""}`,
     });
     return row;
   } catch (e) {
@@ -249,6 +280,12 @@ export async function updateItem(db: Db, id: string, raw: ConfigItemUpdate, acto
   }
   const consentType = consentTypeFor(key, input.consentType, item.consentType);
   const exitCounts = exitCountsFor(key, input.exitCounts, item.exitCounts);
+  const housing = housingWorkFor(key, input.housingWork, item);
+  const housingChanged = housingWords(housing) !== housingWords(item);
+  if (housingChanged && housing.housingServices) {
+    const [{ subs }] = await db.select({ subs: count() }).from(configListItems).where(eq(configListItems.parentId, id));
+    if (subs > 0) throw unprocessable(`"${item.label}" has subcategories, so the ones that count as housing work are marked instead`);
+  }
   const changes: string[] = [];
   if (input.label !== undefined && input.label !== item.label) changes.push(`renamed "${item.label}" to "${input.label}"`);
   if (input.description !== undefined && (input.description || null) !== item.description) changes.push("description changed");
@@ -261,6 +298,8 @@ export async function updateItem(db: Db, id: string, raw: ConfigItemUpdate, acto
   if (exitCounts && [...exitCounts].sort().join() !== [...(item.exitCounts ?? [])].sort().join()) {
     changes.push(`was ${countsWords(item.exitCounts ?? [])}, now ${countsWords(exitCounts)}`);
   }
+  // It decides what goes on the housing log, so the trail says both.
+  if (housingChanged) changes.push(`"${item.label}" ${housingWords(item)}, now ${housingWords(housing)}`);
   if (changes.length === 0) return item;
   try {
     const [row] = await db
@@ -271,6 +310,7 @@ export async function updateItem(db: Db, id: string, raw: ConfigItemUpdate, acto
         ...(moving ? { parentId: parent?.id ?? null, sortOrder: (await lastPlace(db, key, parent?.id ?? null)) + 1 } : {}),
         consentType,
         exitCounts,
+        ...housing,
         updatedById: actorId,
         updatedAt: new Date(),
       })
@@ -286,6 +326,7 @@ export async function updateItem(db: Db, id: string, raw: ConfigItemUpdate, acto
       entityId: id,
       detail: `${CONFIG_LISTS[key].label}: ${changes.join("; ")}`,
     });
+    if (housingChanged && housing.housingServices) await logWaitingFor(db, id, actorId);
     return row;
   } catch (e) {
     if (isUniqueViolation(e)) throw taken(key, input.label ?? item.label, parent);

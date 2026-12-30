@@ -1,7 +1,7 @@
 import type { Db } from "@nmbm/db";
 import { notes, vNoContactCounts, participants, episodes } from "@nmbm/db";
 import { eq, and } from "drizzle-orm";
-import type { Answers, ClinicalNoteContent, ClinicalNoteForm, NoteCreate } from "@nmbm/shared";
+import type { Answers, ClinicalNoteContent, ClinicalNoteForm, NoteCreate, ServiceContactMethod } from "@nmbm/shared";
 
 export async function insert(
   db: Db,
@@ -15,6 +15,8 @@ export async function insert(
     clinicalContent: ClinicalNoteContent | null;
     templateVersionId: string | null;
     templateAnswers: Answers | null;
+    workMinutes: number | null;
+    workMethod: ServiceContactMethod | null;
   },
   authorId: string,
   { clinicalReview, selfApproved, authorClinical }: { clinicalReview: boolean; selfApproved: boolean; authorClinical: boolean },
@@ -35,6 +37,8 @@ export async function insert(
       clinicalContent: input.clinicalContent,
       templateVersionId: input.templateVersionId,
       templateAnswers: input.templateAnswers,
+      workMinutes: input.workMinutes,
+      workMethod: input.workMethod,
       clinicalReview,
       authorClinical,
       status: selfApproved ? "approved" : "pending_review",

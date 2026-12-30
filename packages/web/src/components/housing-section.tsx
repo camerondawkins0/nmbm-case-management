@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   CS_SERVICE_LABELS,
   CS_SERVICES,
@@ -20,10 +21,11 @@ import {
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { can } from "../lib/use-me.js";
-import type { CsAuthorizationRow, DepositRow, HousingRecord, Me, ParticipantDetail } from "../lib/types.js";
+import type { CsAuthorizationRow, DepositRow, HousingRecord, Me, ParticipantDetail, WaitingHousingNote } from "../lib/types.js";
 import { PAYER_OPTIONS } from "../lib/labels.js";
 import { Pill } from "./flags.js";
 import { useShowMore } from "./show-more.js";
+import { newNoteHref } from "./note-form.js";
 import { DateText, Timestamp } from "./dates.js";
 import { CsContractControl, CsWorkBillingInline, useCsLines } from "./billing/cs-billing.js";
 
@@ -76,10 +78,15 @@ export function HousingSection({
       .catch(() => setData(null));
   }, [record.id]);
   useEffect(load, [load]);
-  // It used to stop at 15 without saying so; older work was on the export only.
-  const services = useShowMore(data?.services ?? []);
   // Community Supports billing beside the work, for whoever sees billing.
   const cs = useCsLines(record.id, me);
+  const [unbilledOnly, setUnbilledOnly] = useState(false);
+  const unbilled = (data?.services ?? []).filter((s) => !s.voidedAt && !cs.lines?.some((l) => l.housingServiceId === s.id && l.state !== "voided"));
+  // An entry that was a note and came off the log isn't lost work: the note
+  // is on another entry, waiting, or marked taken off. Kept, folded away.
+  const past = (data?.services ?? []).filter((s) => s.voidedAt && s.noteId);
+  // It used to stop at 15 without saying so; older work was on the export only.
+  const services = useShowMore(unbilledOnly && cs.lines ? unbilled : (data?.services ?? []).filter((s) => !(s.voidedAt && s.noteId)));
 
   if (!data) return null;
   const billed = (key: "housingServiceId" | "depositId", id: string) =>
@@ -94,13 +101,14 @@ export function HousingSection({
   const authorizes = can(me, "housing.authorizations") && record.canWrite;
   const approves = can(me, "housing.deposits.approve") && record.canWrite;
 
-  async function send(url: string, body: unknown, message: string) {
+  async function send<T>(url: string, body: unknown, message: string | ((result: T) => string)) {
     setBusy(true);
     try {
-      await api(url, { method: "POST", body: JSON.stringify(body) });
+      const result = await api<T>(url, { method: "POST", body: JSON.stringify(body) });
       setOpen(null);
-      onChanged(message);
+      onChanged(typeof message === "string" ? message : message(result));
       load();
+      cs.reload();
       return true;
     } catch (e) {
       onError(e instanceof ApiError ? e.message : "Could not save");
@@ -113,6 +121,17 @@ export function HousingSection({
     const reason = window.prompt(`Why is this ${what} being voided? It stays on the record, marked void.`);
     if (reason?.trim()) void send(url, { reason }, `${what[0].toUpperCase()}${what.slice(1)} voided.`);
   }
+
+  function takeOff(noteId: string) {
+    const reason = window.prompt("Why is this coming off the housing log? The note stays on the record, and won't be logged again unless it's put back.");
+    if (reason?.trim()) void send(`/api/notes/${noteId}/housing-log/off`, { reason }, "Taken off the housing log.");
+  }
+  // Notes that would go on the log if an authorization for this service
+  // covered these dates.
+  const waiting = data.waiting.filter((n) => !n.offAt);
+  const takenOff = data.waiting.filter((n) => n.offAt);
+  const waitingFor = (a: CsAuthorizationRow, from: string, to: string) =>
+    waiting.filter((n) => n.episodeId === a.episodeId && n.services?.includes(a.service) && n.serviceDate >= from && n.serviceDate <= to).length;
 
   const live = data.authorizations.filter((a) => a.state !== "void");
   const usable = (service: "time" | "deposits") =>
@@ -250,9 +269,16 @@ export function HousingSection({
                 {open === `decide:${a.id}` && (
                   <DecisionForm
                     auth={a}
+                    waitingFor={(from, to) => waitingFor(a, from, to)}
                     busy={busy}
                     onCancel={() => setOpen(null)}
-                    onSubmit={(b) => send(`/api/cs-authorizations/${a.id}/decision`, b, "Decision recorded.")}
+                    onSubmit={(b) =>
+                      send<{ notesLogged: number }>(
+                        `/api/cs-authorizations/${a.id}/decision`,
+                        b,
+                        ({ notesLogged: n }) => `Decision recorded.${n > 0 ? ` ${n} waiting ${n === 1 ? "note is" : "notes are"} now on the housing log.` : ""}`,
+                      )
+                    }
                   />
                 )}
                 {open === `end:${a.id}` && (
@@ -268,19 +294,30 @@ export function HousingSection({
       <div className="mt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className={h3}>Housing services</h3>
-          {writes && isOpen && usable("time").length > 0 && open !== "work" && (
+          {data.logsAsNotes && writes && isOpen && can(me, "notes.write") && (
+            <Link to={newNoteHref(record.id, { work: "housing" })} className={small}>
+              Log housing work
+            </Link>
+          )}
+          {!data.logsAsNotes && writes && isOpen && usable("time").length > 0 && open !== "work" && (
             <button className={small} onClick={() => setOpen("work")}>
               Log housing work
             </button>
           )}
         </div>
-        {writes && isOpen && usable("time").length === 0 && (
+        {!data.logsAsNotes && writes && isOpen && usable("time").length === 0 && (
           <p className="mt-1 text-xs text-ds-muted">
             Work is logged against an active Navigation or Tenancy and Sustaining authorization. Until one is
             approved, record contacts as notes.
           </p>
         )}
-        {open === "work" && (
+        {cs.lines && (unbilledOnly || (unbilled.length > 0 && unbilled.length < data.services.length - past.length)) && (
+          <label className="ds-check mt-2 text-sm">
+            <input type="checkbox" checked={unbilledOnly} onChange={(e) => setUnbilledOnly(e.target.checked)} />
+            Not billed only ({unbilled.length})
+          </label>
+        )}
+        {!data.logsAsNotes && open === "work" && (
           <WorkForm
             auths={usable("time")}
             earliest={record.startDate}
@@ -289,8 +326,8 @@ export function HousingSection({
             onSubmit={(b) => send(`/api/participants/${record.id}/housing-services`, b, "Housing work logged.")}
           />
         )}
-        {data.services.length === 0 ? (
-          <p className="mt-2 text-sm text-ds-muted">None logged.</p>
+        {services.shown.length === 0 ? (
+          <p className="mt-2 text-sm text-ds-muted">{unbilledOnly ? "Everything logged is billed." : "None logged."}</p>
         ) : (
           <>
           <ul className="ds-list mt-2">
@@ -302,11 +339,23 @@ export function HousingSection({
                   </span>
                   <span className="text-xs text-ds-muted"><DateText value={s.serviceDate} /></span>
                 </div>
-                <p className="mt-0.5 whitespace-pre-wrap text-xs text-ds-secondary">{s.note}</p>
+                {/* A note can run to a page, and has one: here, how it starts. */}
+                <p className={`mt-0.5 whitespace-pre-wrap text-xs text-ds-secondary ${s.noteId ? "line-clamp-2" : ""}`}>{s.note}</p>
                 <p className="mt-0.5 text-xs text-ds-muted">
                   {nameOf(s.authorizationId)} · {s.authorName}
+                  {s.noteStatus && s.noteStatus !== "approved" && ` · ${NOTE_STATUS_WORDS[s.noteStatus]}`}
                   {s.voidedAt && ` · void: ${s.voidReason}`}
-                  {writes && !s.voidedAt && (
+                  {s.noteId && (
+                    <Link to={`/notes/${s.noteId}`} className="ds-link ml-2">
+                      open note
+                    </Link>
+                  )}
+                  {writes && !s.voidedAt && s.noteId && (
+                    <button className="ds-text-btn ml-2" onClick={() => takeOff(s.noteId!)}>
+                      take off the log
+                    </button>
+                  )}
+                  {writes && !s.voidedAt && !s.noteId && (
                     <button className="ds-text-btn ml-2" onClick={() => voidRow(`/api/housing-services/${s.id}/void`, "entry")}>
                       void
                     </button>
@@ -327,6 +376,67 @@ export function HousingSection({
           </ul>
           {services.toggle}
           </>
+        )}
+        {past.length > 0 && (
+          <details className="mt-2 text-xs text-ds-secondary">
+            <summary className="cursor-pointer">Entries moved or taken off ({past.length})</summary>
+            <ul className="mt-1 flex flex-col gap-1 text-ds-muted">
+              {past.map((s) => (
+                <li key={s.id}>
+                  <span className="line-through">
+                    <DateText value={s.serviceDate} /> · {HOUSING_ACTIVITY_LABELS[s.activity]} · {s.minutes} min
+                  </span>{" "}
+                  · {s.voidReason} ·{" "}
+                  <Link to={`/notes/${s.noteId}`} className="ds-link">
+                    open note
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {waiting.length > 0 && (
+          <div className="mt-4">
+            <h4 className={h3}>Waiting for an authorization ({waiting.length})</h4>
+            <p className="mt-1 text-xs text-ds-muted">
+              Housing work written as notes that no approved authorization covers yet. Each goes on the log by itself when one is approved for
+              its service and date.
+            </p>
+            <UnloggedNotes notes={waiting}>
+              {(n) =>
+                writes && (
+                  <button className="ds-text-btn ml-2" disabled={busy} onClick={() => takeOff(n.noteId)}>
+                    not housing work
+                  </button>
+                )
+              }
+            </UnloggedNotes>
+          </div>
+        )}
+        {takenOff.length > 0 && (
+          <details className="mt-3 text-sm text-ds-secondary">
+            <summary className="cursor-pointer text-xs">Notes taken off the log ({takenOff.length})</summary>
+            <UnloggedNotes notes={takenOff}>
+              {(n) => (
+                <>
+                  {` · taken off by ${n.offByName}: ${n.offReason}`}
+                  {writes && n.services && (
+                    <button
+                      className="ds-text-btn ml-2"
+                      disabled={busy}
+                      onClick={() =>
+                        void send<{ state: string | null }>(`/api/notes/${n.noteId}/housing-log/on`, {}, (r) =>
+                          r.state === "logged" ? "Back on the housing log." : "Back, and waiting for an authorization that covers its date.",
+                        )
+                      }
+                    >
+                      put back
+                    </button>
+                  )}
+                </>
+              )}
+            </UnloggedNotes>
+          </details>
         )}
       </div>
 
@@ -450,6 +560,41 @@ export function HousingSection({
         </div>
       )}
     </section>
+  );
+}
+
+const NOTE_STATUS_WORDS = { pending_review: "note awaiting review", needs_revision: "note returned for revision", approved: "note approved" } as const;
+
+// Housing work that's a note and not an entry, laid out as the entries are.
+function UnloggedNotes({ notes, children }: { notes: WaitingHousingNote[]; children: (n: WaitingHousingNote) => React.ReactNode }) {
+  const { shown, toggle } = useShowMore(notes, 5);
+  return (
+    <>
+      <ul className="ds-list mt-2">
+        {shown.map((n) => (
+          <li key={n.noteId} className="px-3 py-2 text-sm">
+            <div className="ds-cols">
+              <span>
+                {n.activity ? HOUSING_ACTIVITY_LABELS[n.activity] : n.serviceName} · {n.minutes} min · {SERVICE_CONTACT_METHOD_LABELS[n.contactMethod]}
+              </span>
+              <span className="text-xs text-ds-muted">
+                <DateText value={n.serviceDate} />
+              </span>
+            </div>
+            <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-xs text-ds-secondary">{n.text}</p>
+            <p className="mt-0.5 text-xs text-ds-muted">
+              {n.services && `For ${n.services.map((s) => CS_SERVICE_LABELS[s]).join(" or ")} · `}
+              {n.authorName}
+              <Link to={`/notes/${n.noteId}`} className="ds-link ml-2">
+                open note
+              </Link>
+              {children(n)}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {toggle}
+    </>
   );
 }
 
@@ -651,7 +796,7 @@ function AuthorizationRequestForm({ busy, plan: defaultPlan, onCancel, onSubmit 
   );
 }
 
-function DecisionForm({ auth, busy, onCancel, onSubmit }: { auth: CsAuthorizationRow; busy: boolean; onCancel: () => void; onSubmit: (b: object) => void }) {
+function DecisionForm({ auth, waitingFor, busy, onCancel, onSubmit }: { auth: CsAuthorizationRow; waitingFor: (from: string, to: string) => number; busy: boolean; onCancel: () => void; onSubmit: (b: object) => void }) {
   const [decision, setDecision] = useState<"approved" | "denied">("approved");
   const [decisionDate, setDecisionDate] = useState(todayInOrg);
   const [authorizationNumber, setNumber] = useState(auth.authorizationNumber ?? "");
@@ -662,6 +807,8 @@ function DecisionForm({ auth, busy, onCancel, onSubmit }: { auth: CsAuthorizatio
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const deposits = auth.service === "housing_deposits";
+  const inAll = deposits ? 0 : waitingFor("", "9999");
+  const taking = startDate && endDate ? waitingFor(startDate, endDate) : 0;
   const body =
     decision === "denied"
       ? { decision, decisionDate, note }
@@ -724,6 +871,13 @@ function DecisionForm({ auth, busy, onCancel, onSubmit }: { auth: CsAuthorizatio
                 </select>
               </label>
             </>
+          )}
+          {inAll > 0 && (
+            <p className="w-full text-sm text-ds-secondary" aria-live="polite">
+              {!endDate
+                ? `${inAll} ${inAll === 1 ? "note is" : "notes are"} waiting for this service. The ones dated From to To go on the housing log when you save.`
+                : `${taking} of the ${inAll} ${inAll === 1 ? "note" : "notes"} waiting for this service ${taking === 1 ? "is" : "are"} dated in this period and ${taking === 1 ? "goes" : "go"} on the housing log when you save.`}
+            </p>
           )}
         </>
       ) : (
