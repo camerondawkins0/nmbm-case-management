@@ -1,9 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll, inject } from "vitest";
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { sql } from "drizzle-orm";
+import { isNotNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { createDb, closeDb, feedbackItems, type Db } from "@nmbm/db";
+import { REPORT_AREAS, tallyArea } from "@nmbm/shared";
+import { createDb, closeDb, feedbackItems, incomingReferrals, type Db } from "@nmbm/db";
+import { answersFor } from "../src/modules/incoming-referrals/outreach.js";
+import { resolveScope } from "../src/lib/caseload.js";
+import { report } from "../src/modules/compliance/report.js";
 import { applySyntheticData } from "../src/synthetic/run.js";
 import { checkProject, RefusedError, STAGING_PROJECT } from "../src/synthetic/guard.js";
 import { startApp, signIn } from "./support/app.js";
@@ -90,10 +94,10 @@ describe("never production", () => {
 
 describe("applied like migrations", () => {
   it("applies each step once, and records it", async () => {
-    expect(first.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance", "0004_service_subcategories"]);
+    expect(first.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance", "0004_service_subcategories", "0005_first_outreach", "0006_compliance_report"]);
     expect(second).toEqual([]);
     expect(await count(sql`SELECT count(*)::int AS n FROM participants`)).toBe(12 + 24);
-    expect(await count(sql`SELECT count(*)::int AS n FROM synthetic_data.applied`)).toBe(4);
+    expect(await count(sql`SELECT count(*)::int AS n FROM synthetic_data.applied`)).toBe(6);
   });
 
   it("leaves nothing behind from a step that fails partway", async () => {
@@ -146,7 +150,7 @@ describe("0001 on a database an older demo seed built", () => {
     const applied = await applySyntheticData(sparseDb);
     // 0002 bills housing work, and this database has none: it still
     // applies, with only the contract and its rates.
-    expect(applied.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance", "0004_service_subcategories"]);
+    expect(applied.map((s) => s.name)).toEqual(["0001_every_area", "0002_community_supports_billing", "0003_client_assistance", "0004_service_subcategories", "0005_first_outreach", "0006_compliance_report"]);
     const n = async (q: string) => ((await sparseDb.execute(sql.raw(`SELECT count(*)::int AS n FROM ${q}`))) as unknown as { n: number }[])[0]!.n;
     expect(await n(`participants`)).toBe(1 + 24);
     expect(await n(`users WHERE email = 'b.ward@nmbm.example.org'`)).toBe(1);
@@ -191,6 +195,29 @@ describe("0004: note service subcategories", () => {
   });
 });
 
+describe("0005: first outreach on health plan referrals", () => {
+  it("has a referral in every state the 72 hours can be in, in the queue and on clients' records", async () => {
+    const rows = await db.select().from(incomingReferrals).where(isNotNull(incomingReferrals.receivedAt));
+    const states = [...(await answersFor(db, rows)).values()].map((a) => a.state);
+    for (const state of ["on_time", "late", "missed", "due"]) expect(states).toContain(state);
+    expect(rows.some((r) => r.participantId)).toBe(true);
+    expect(rows.some((r) => r.status === "new" && r.priority === "urgent")).toBe(true);
+  });
+});
+
+describe("0006: the compliance report", () => {
+  it("has every topic set up, and something met and something missing in each area that's checked", async () => {
+    const [admin] = (await db.execute(sql`SELECT id FROM users WHERE email = 'admin@nmbm.example.org'`)) as unknown as { id: string }[];
+    const { notSetUp, clients } = await report(db, { ...(await resolveScope(db, admin!.id)), canReadAll: true });
+    expect(notSetUp).toEqual([]);
+    for (const area of REPORT_AREAS) {
+      const t = tallyArea(clients, area);
+      if (area === "justice" || area === "transitions") expect([area, t.percent]).toEqual([area, null]);
+      else expect([area, t.met > 0, t.not_met > 0]).toEqual([area, true, true]);
+    }
+  });
+});
+
 describe("0001: every area has something in it", () => {
   it("fills each area built since the demo seed", async () => {
     const n = async (q: string) => count(sql.raw(`SELECT count(*)::int AS n FROM ${q}`));
@@ -220,7 +247,7 @@ describe("0001: every area has something in it", () => {
     expect(await n(`staff_invites WHERE accepted_at IS NULL AND withdrawn_at IS NULL`)).toBe(2);
     expect(await n(`staff_invites WHERE accepted_at IS NOT NULL`)).toBe(1);
     expect(await n(`staff_invites WHERE withdrawn_at IS NOT NULL`)).toBe(1);
-    expect(await n(`incoming_referrals WHERE status = 'admitted'`)).toBe(1);
+    expect(await n(`incoming_referrals WHERE status = 'admitted' AND plan_feed IS NULL`)).toBe(1 + 3);
     expect(await n(`incoming_referrals WHERE partner_link_id IS NOT NULL`)).toBe(2);
     expect(await n(`saved_reports`)).toBe(4);
     expect(await n(`feedback_items`)).toBe(4);

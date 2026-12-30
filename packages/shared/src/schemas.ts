@@ -10,6 +10,7 @@ import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_STATUSES,
 } from "./enums.js";
+import { noteContactDetailsSchema } from "./care-record.js";
 import { participantDetailsSchema } from "./participant-details.js";
 import { intakeFormSubmissionSchema, intakeHandoffSchema, readmissionIntakeSchema } from "./intake-forms.js";
 
@@ -145,6 +146,9 @@ export const noteCreateSchema = z.object({
   // ends with the note, and one that already became a note is refused, so
   // a note sent twice is filed once.
   draftId: z.string().uuid().optional(),
+  // The time, how it was made, what it covered and who was there
+  // (care-record.ts). Never required.
+  contactDetails: noteContactDetailsSchema.nullish(),
 });
 export type NoteCreate = z.infer<typeof noteCreateSchema>;
 
@@ -166,6 +170,8 @@ export const noteReviseSchema = z.object({
   // Left out, the note keeps its service or goal; null takes it off.
   serviceId: z.string().uuid().nullish(),
   goalId: z.string().uuid().nullish(),
+  // Left out, the note keeps what it says; null takes it all off.
+  contactDetails: noteContactDetailsSchema.nullish(),
 });
 export type NoteRevise = z.infer<typeof noteReviseSchema>;
 

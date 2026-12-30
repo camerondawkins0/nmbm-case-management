@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PAYERS } from "./enums.js";
+import { ECM_POPULATIONS } from "./care-record.js";
 
 // Health plan billing: CalAIM Enhanced Care Management (ECM), brought
 // over from the WSL system's ecm-billing module (Cameron, 2026-12-10).
@@ -104,6 +105,7 @@ const unitString = z
   .refine((v) => Number(v) > 0, "A billable encounter is at least one unit");
 
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+const optionalDay = z.preprocess(blankToNull, day.nullish());
 
 // --- Contracts ------------------------------------------------------------
 
@@ -151,15 +153,30 @@ export const staffNpiSchema = z.object({
 // the authorization arrives after the work.
 export const ecmEnrollmentSchema = z.object({
   contractId: z.string().uuid(),
-  // Free text until DHCS's list is settled on, as in the WSL system.
-  populationOfFocus: z.preprocess(blankToNull, z.string().trim().max(200).nullish()),
+  // From the state's list (care-record.ts).
+  population: z.preprocess(blankToNull, z.enum(ECM_POPULATIONS).nullish()),
   enrollmentDate: day,
+  // The day the plan was told they enrolled, if it has been.
+  planNotifiedOn: optionalDay,
 });
 export type EcmEnrollmentInput = z.infer<typeof ecmEnrollmentSchema>;
+
+// Filled in or put right later: an enrollment recorded before there was a
+// list to choose from, and a plan told afterwards. Only what's sent changes.
+export const ecmEnrollmentUpdateSchema = z
+  .object({
+    population: z.preprocess(blankToNull, z.enum(ECM_POPULATIONS).nullable()),
+    planNotifiedOn: z.preprocess(blankToNull, day.nullable()),
+    endNotifiedOn: z.preprocess(blankToNull, day.nullable()),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, { message: "Nothing to change" });
+export type EcmEnrollmentUpdate = z.infer<typeof ecmEnrollmentUpdateSchema>;
 
 export const ecmDisenrollSchema = z.object({
   disenrollmentDate: day,
   disenrollmentReason: z.string().trim().min(1).max(500),
+  endNotifiedOn: optionalDay,
 });
 
 // --- The encounter ---------------------------------------------------------

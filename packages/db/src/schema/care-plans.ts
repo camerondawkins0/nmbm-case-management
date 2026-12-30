@@ -1,4 +1,5 @@
-import { pgTable, uuid, text, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, date, jsonb } from "drizzle-orm/pg-core";
+import type { CarePlanCoverage, CarePlanRecipient } from "@nmbm/shared";
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
@@ -25,6 +26,11 @@ export const carePlans = pgTable("care_plans", {
   // U10: Clinical Director and Supervisor sign off.
   approvedById: uuid("approved_by_id").references(() => users.id),
   approvedAt: timestamp("approved_at", { withTimezone: true }),
+  // The first approval (migration 0054), kept when a change to the plan
+  // takes the current one off.
+  firstApprovedById: uuid("first_approved_by_id").references(() => users.id),
+  firstApprovedAt: timestamp("first_approved_at", { withTimezone: true }),
+  coverage: jsonb("coverage").$type<CarePlanCoverage>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -51,4 +57,19 @@ export const carePlanGoals = pgTable("care_plan_goals", {
   createdById: uuid("created_by_id").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Each time the plan was sent to, or gone over with, somebody (migration
+// 0054). Voided, never deleted.
+export const carePlanShares = pgTable("care_plan_shares", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  carePlanId: uuid("care_plan_id").notNull().references(() => carePlans.id),
+  sharedOn: date("shared_on").notNull(),
+  recipients: text("recipients").array().$type<CarePlanRecipient[]>().notNull(),
+  detail: text("detail"),
+  recordedById: uuid("recorded_by_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidedById: uuid("voided_by_id").references(() => users.id),
+  voidReason: text("void_reason"),
 });

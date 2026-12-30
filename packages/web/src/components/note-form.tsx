@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AnswerValue, Answers, ContactResult, NoteDraftContent } from "@nmbm/shared";
-import { isAnswered, noteAnswerProblems, noteTemplateDefaults, todayInOrg } from "@nmbm/shared";
+import { contactDetailsProblems, isAnswered, noteAnswerProblems, noteTemplateDefaults, todayInOrg } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { DateText } from "./dates.js";
 import type { CarePlanGoal, NoteDetail, NoteDraft } from "../lib/types.js";
@@ -15,6 +15,7 @@ import {
   emptyClinicalDraft,
   type ClinicalDraft,
 } from "./clinical-note.js";
+import { contactForm, ContactIncludedFields, contactPayload, ContactWhenHowFields, type ContactForm } from "./contact-details.js";
 import { PageLoading } from "./page-loading.js";
 import { NoteTemplateFields, useTemplateVersion } from "./note-template-fields.js";
 
@@ -112,6 +113,7 @@ export function NoteForm({
     if (kept) return kept.goalId === (note?.goalId ?? "") || goals.some((g) => g.id === kept.goalId) ? kept.goalId : "";
     return note?.goalId ?? initial.goalId ?? "";
   });
+  const [contact, setContact] = useState<ContactForm>(kept?.contact ?? contactForm(note?.contactDetails));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // NMBM's note services and templates (Settings). Services don't show until
@@ -176,7 +178,7 @@ export function NoteForm({
   const keptGoal = note?.goalId ? { id: note.goalId, title: note.goalTitle } : null;
 
   const draftUrl = note ? `/api/notes/${note.id}/draft` : `/api/note-drafts/${draftId}`;
-  const content: NoteDraftContent = { templateId, contactResult, serviceDate, serviceId, goalId, body, clinical, answers };
+  const content: NoteDraftContent = { templateId, contactResult, serviceDate, serviceId, goalId, body, clinical, answers, contact };
   const payload = note ? { content } : { participantId, content };
   const payloadJson = JSON.stringify(payload);
   const [onServer, setOnServer] = useState(draft !== null);
@@ -196,6 +198,7 @@ export function NoteForm({
   const written =
     note !== null ||
     (body.trim() !== "" && !templates.some((t) => t.body === body)) ||
+    contact.attendees.trim() !== "" ||
     Object.entries(answers).some(([id, v]) => isAnswered(v) && JSON.stringify(v) !== JSON.stringify(defaults[id])) ||
     JSON.stringify(clinical) !== JSON.stringify(emptyClinicalDraft(lastDiagnosis));
   const { reset } = autosave;
@@ -326,6 +329,12 @@ export function NoteForm({
         return;
       }
     }
+    const contactDetails = contactPayload(contact, { contactResult, session: form !== null });
+    const missing = contactDetailsProblems(contactDetails, { reached: contactResult === "contacted", hasSessionTime: form !== null });
+    if (missing.length) {
+      setError(missing.join(". "));
+      return;
+    }
     setSaving(true);
     setError(null);
     // Nothing autosaves past this point, or a save landing after the note
@@ -338,6 +347,7 @@ export function NoteForm({
           method: "PATCH",
           body: JSON.stringify({
             contactResult,
+            contactDetails,
             ...said,
             // Named only when it changes: left out, a built note stays on
             // the version it was written on.
@@ -364,6 +374,7 @@ export function NoteForm({
             participantId,
             episodeId,
             contactResult,
+            contactDetails,
             ...said,
             draftId,
             templateId,
@@ -379,6 +390,7 @@ export function NoteForm({
       setGoalId("");
       setTemplateId("");
       setAnswers({});
+      setContact(contactForm(null));
       setClinical(emptyClinicalDraft(form ? clinical.diagnosis : lastDiagnosis));
       // Telling the worker where the ladder now stands is the whole
       // point of returning the count from the write.
@@ -492,6 +504,7 @@ export function NoteForm({
             className="nmbm-control"
           />
         </label>
+        <ContactWhenHowFields value={contact} onChange={setContact} session={form !== null} />
       </div>
       {note && form && (
         <p className="mt-1 text-sm text-ds-muted">
@@ -585,6 +598,7 @@ export function NoteForm({
           className="nmbm-control nmbm-textarea mt-3 w-full"
         />
       )}
+      {chosen && contactResult === "contacted" && <ContactIncludedFields value={contact} onChange={setContact} />}
       {error && <p className="mt-1 text-sm text-state-alert">{error}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="submit" disabled={saving || (chosen?.built && !chosen.items)} className="nmbm-btn nmbm-btn--dark nmbm-btn--md">

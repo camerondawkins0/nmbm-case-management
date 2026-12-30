@@ -14,6 +14,7 @@ import {
   ecmEncounterSchema,
   ecmEncounterUpdateSchema,
   ecmEnrollmentSchema,
+  ecmEnrollmentUpdateSchema,
   ecmInvoiceSchema,
   ecmInvoiceStatusSchema,
   staffNpiSchema,
@@ -74,6 +75,21 @@ export default async function billingRoutes(fastify: FastifyInstance, opts: { db
       if (!enrollment) throw notFound("Enrollment not found");
       await assertCanWrite(db, await scope(request.currentUser!.id), enrollment.participantId, "Enrollment");
       return service.disenroll(db, request.params.id, input, request.currentUser!.id);
+    },
+  );
+
+  // What an enrollment didn't say when it was recorded: its population of
+  // focus, and when the plan was told. Never its dates or contract, which
+  // decide what bills.
+  fastify.patch<{ Params: { id: string } }>(
+    "/api/ecm-enrollments/:id",
+    { preHandler: authorize("billing.enroll") },
+    async (request) => {
+      const input = ecmEnrollmentUpdateSchema.parse(request.body);
+      const enrollment = await repo.findEnrollment(db, request.params.id);
+      if (!enrollment) throw notFound("Enrollment not found");
+      await assertCanWrite(db, await scope(request.currentUser!.id), enrollment.participantId, "Enrollment");
+      return service.updateEnrollment(db, request.params.id, input, request.currentUser!.id);
     },
   );
 

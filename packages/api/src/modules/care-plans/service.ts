@@ -53,7 +53,16 @@ export async function updateGoals(db: Db, id: string, goals: string, actorId: st
 export async function changedAfterApproval(db: Db, planId: string, actorId: string, what: string) {
   const [row] = await db
     .update(carePlans)
-    .set({ status: "draft", approvedById: null, approvedAt: null, reviewNote: null, updatedAt: new Date() })
+    // The plan was still first approved when it was (repository.setStatus),
+    // which is what a health plan's audit asks.
+    .set({
+      status: "draft",
+      ...repository.keepFirstApproval,
+      approvedById: null,
+      approvedAt: null,
+      reviewNote: null,
+      updatedAt: new Date(),
+    })
     .where(and(eq(carePlans.id, planId), eq(carePlans.status, "approved")))
     .returning();
   if (!row) return null;

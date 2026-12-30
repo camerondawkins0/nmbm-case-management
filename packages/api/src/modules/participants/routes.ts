@@ -11,12 +11,15 @@ import {
   participantDetailsUpdateSchema,
   ageOn,
   hiddenDetailFields,
+  noSupportPeopleSchema,
+  supportPersonSchema,
   type Permission,
 } from "@nmbm/shared";
 import { authorize, authorizeAny, CAN_READ_PARTICIPANTS, getPermissions } from "../../plugins/authorize.js";
 import { AppError, forbidden, unprocessable } from "../../plugins/errors.js";
 import { resolveScope } from "../../lib/caseload.js";
 import * as service from "./service.js";
+import * as supportPeople from "./support-people.js";
 import * as intake from "./intake.js";
 import { listCaseloadWorkers } from "../../lib/caseload.js";
 import type { StorageProvider } from "../../lib/storage.js";
@@ -183,6 +186,58 @@ export default async function participantRoutes(fastify: FastifyInstance, opts: 
       const caller = await resolveScope(db, request.currentUser!.id);
       await service.assertCanWrite(db, caller, request.params.id);
       return service.updateDetails(db, request.params.id, input, request.currentUser!.id, caller.hiddenDetails);
+    },
+  );
+
+  // The people a client wants involved in their care. Details about the
+  // client, so the same permission as their phone number.
+  fastify.post<{ Params: { id: string } }>(
+    "/api/participants/:id/support-people",
+    { preHandler: authorize("participants.update") },
+    async (request, reply) => {
+      const input = supportPersonSchema.parse(request.body);
+      const userId = request.currentUser!.id;
+      await service.assertCanWrite(db, await resolveScope(db, userId), request.params.id);
+      const person = await supportPeople.add(db, request.params.id, input, userId);
+      reply.code(201);
+      return person;
+    },
+  );
+
+  fastify.put<{ Params: { id: string } }>(
+    "/api/participants/:id/support-people/none",
+    { preHandler: authorize("participants.update") },
+    async (request) => {
+      const { none } = noSupportPeopleSchema.parse(request.body);
+      const userId = request.currentUser!.id;
+      await service.assertCanWrite(db, await resolveScope(db, userId), request.params.id);
+      await supportPeople.markNone(db, request.params.id, none, userId);
+      return { none };
+    },
+  );
+
+  async function ownPerson(id: string, userId: string) {
+    const person = await supportPeople.find(db, id);
+    await service.assertCanWrite(db, await resolveScope(db, userId), person.participantId, "Support person");
+    return person;
+  }
+
+  fastify.patch<{ Params: { id: string } }>(
+    "/api/support-people/:id",
+    { preHandler: authorize("participants.update") },
+    async (request) => {
+      const input = supportPersonSchema.parse(request.body);
+      const userId = request.currentUser!.id;
+      return supportPeople.change(db, (await ownPerson(request.params.id, userId)).id, input, userId);
+    },
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    "/api/support-people/:id/remove",
+    { preHandler: authorize("participants.update") },
+    async (request) => {
+      const userId = request.currentUser!.id;
+      return supportPeople.remove(db, (await ownPerson(request.params.id, userId)).id, userId);
     },
   );
 

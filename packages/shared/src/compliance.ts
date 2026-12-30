@@ -20,6 +20,7 @@ export const NOTE_REVIEW_LATE_DAYS = 7;
 export const COMPLIANCE_ISSUES = [
   "no_contact",
   "molina_letter_due",
+  "outreach_missed",
   "care_plan_overdue",
   "care_plan_review_overdue",
   "care_plan_returned",
@@ -33,6 +34,10 @@ export type ComplianceIssue = (typeof COMPLIANCE_ISSUES)[number];
 export const COMPLIANCE_ISSUE_LABELS: Record<ComplianceIssue, string> = {
   no_contact: "Missed contact",
   molina_letter_due: "Molina letter not sent",
+  // No first outreach by the 72-hour deadline, or a late one nobody has
+  // explained (outreach.ts). Late with a reason is history, not work: it
+  // stays in the monthly count.
+  outreach_missed: "First outreach missed",
   care_plan_overdue: "Care plan past due",
   care_plan_review_overdue: "Care plan review overdue",
   care_plan_returned: "Care plan sent back",

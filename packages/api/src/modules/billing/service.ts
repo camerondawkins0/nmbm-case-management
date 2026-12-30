@@ -16,6 +16,7 @@ import {
   type EcmEncounterInput,
   type EcmEncounterUpdate,
   type EcmEnrollmentInput,
+  type EcmEnrollmentUpdate,
   type EcmEventType,
   type EcmInvoiceInput,
   type EcmInvoiceStatus,
@@ -147,6 +148,7 @@ async function lockClient(t: Db, participantId: string) {
 export async function enroll(db: Db, participantId: string, input: EcmEnrollmentInput, actorId: string) {
   const contract = await repo.findContract(db, input.contractId);
   if (!contract) throw notFound("Contract not found");
+  assertToldAlready(input.planNotifiedOn);
   if (!contract.active) throw unprocessable(`${contract.name} has been retired, so nobody new is enrolled under it`);
   return db.transaction(async (raw) => {
     const t = tx(raw);
@@ -179,7 +181,8 @@ export async function enroll(db: Db, participantId: string, input: EcmEnrollment
       .values({
         participantId,
         contractId: input.contractId,
-        populationOfFocus: input.populationOfFocus ?? null,
+        population: input.population ?? null,
+        planNotifiedOn: input.planNotifiedOn ?? null,
         enrollmentDate: input.enrollmentDate,
         recordedById: actorId,
       })
@@ -202,13 +205,14 @@ export async function enroll(db: Db, participantId: string, input: EcmEnrollment
 export async function disenroll(
   db: Db,
   enrollmentId: string,
-  input: { disenrollmentDate: string; disenrollmentReason: string },
+  input: { disenrollmentDate: string; disenrollmentReason: string; endNotifiedOn?: string | null },
   actorId: string,
 ) {
   const existing = await repo.findEnrollment(db, enrollmentId);
   if (!existing) throw notFound("Enrollment not found");
   if (existing.disenrollmentDate) throw conflict("That enrollment has already ended");
   if (input.disenrollmentDate < existing.enrollmentDate) throw unprocessable("An enrollment can't end before it started");
+  assertToldAlready(input.endNotifiedOn);
   return db.transaction(async (raw) => {
     const t = tx(raw);
     await lockClient(t, existing.participantId);
@@ -225,7 +229,7 @@ export async function disenroll(
     }
     const [row] = await t
       .update(ecmEnrollments)
-      .set({ ...input, disenrolledById: actorId })
+      .set({ ...input, endNotifiedOn: input.endNotifiedOn ?? null, disenrolledById: actorId })
       .where(and(eq(ecmEnrollments.id, enrollmentId), isNull(ecmEnrollments.disenrollmentDate)))
       .returning();
     if (!row) throw conflict("That enrollment has already ended");
@@ -237,6 +241,38 @@ export async function disenroll(
       detail: `ECM ended ${input.disenrollmentDate}: ${input.disenrollmentReason}`,
     });
     return row;
+  });
+}
+
+// The plan can be told before an enrollment ends or starts, never tomorrow.
+function assertToldAlready(day: string | null | undefined) {
+  if (day && day > todayInOrg()) throw unprocessable("That day hasn't come yet. Record it once the plan has been told.");
+}
+
+/** Fills in what an enrollment didn't say when it was recorded. */
+export async function updateEnrollment(db: Db, enrollmentId: string, input: EcmEnrollmentUpdate, actorId: string) {
+  assertToldAlready(input.planNotifiedOn);
+  assertToldAlready(input.endNotifiedOn);
+  return db.transaction(async (raw) => {
+    const t = tx(raw);
+    const [existing] = await t.select().from(ecmEnrollments).where(eq(ecmEnrollments.id, enrollmentId)).for("update");
+    if (!existing) throw notFound("Enrollment not found");
+    if (input.endNotifiedOn && !existing.disenrollmentDate) throw conflict("That enrollment hasn't ended");
+    const changed: string[] = [];
+    if (input.population !== undefined && input.population !== existing.population) changed.push("population of focus");
+    for (const [key, name] of [["planNotifiedOn", "plan told"], ["endNotifiedOn", "plan told it ended"]] as const) {
+      if (input[key] !== undefined && input[key] !== existing[key]) changed.push(`${name} ${existing[key] ?? "none"} to ${input[key] ?? "none"}`);
+    }
+    if (changed.length === 0) return existing;
+    const [row] = await t.update(ecmEnrollments).set(input).where(eq(ecmEnrollments.id, enrollmentId)).returning();
+    await writeAudit(t, {
+      actorUserId: actorId,
+      action: "billing.enrollment_changed",
+      entityType: "participant",
+      entityId: existing.participantId,
+      detail: `Changed: ${changed.join("; ")}`,
+    });
+    return row!;
   });
 }
 

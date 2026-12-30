@@ -1,12 +1,16 @@
 import type { Db } from "@nmbm/db";
 import { ZodError } from "zod";
 import {
+  contactDetailsProblems,
+  normalContactDetails,
   parseClinicalContent,
   renderClinicalNote,
   todayInOrg,
   type ClinicalNoteContent,
   type ClinicalNoteForm,
   type ContactResult,
+  type NoteContactDetails,
+  type NoteContactDetailsInput,
   type NoteCreate,
   type Permission,
 } from "@nmbm/shared";
@@ -58,6 +62,20 @@ export function noteContent(
     throw e;
   }
   return { body: renderClinicalNote(form, content), clinicalForm: form, clinicalContent: content };
+}
+
+// The contact itself (care-record.ts): what was ticked has to come with what
+// it needs, so a case conference on the record always says who was at it.
+export function checkedContactDetails(
+  sent: NoteContactDetailsInput | null | undefined,
+  contactResult: ContactResult,
+  clinicalForm: ClinicalNoteForm | null,
+): NoteContactDetails | null {
+  const details = normalContactDetails(sent);
+  if (!details) return null;
+  const problems = contactDetailsProblems(details, { reached: contactResult === "contacted", hasSessionTime: clinicalForm !== null });
+  if (problems.length > 0) throw unprocessable(problems.join(". "));
+  return details;
 }
 
 export const goalNeeded = (templateName: string) =>
@@ -127,6 +145,7 @@ export async function recordNote(
   const template = await assertNoteTemplate(db, input.templateId, { userId: authorId, held, participantId: input.participantId });
   if (template.goalRequired && !goalId) throw goalNeeded(template.name);
   const content = await templateContent(db, template, input, input.contactResult);
+  const contactDetails = checkedContactDetails(input.contactDetails, input.contactResult, content.clinicalForm);
 
   const note = await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
@@ -135,7 +154,7 @@ export async function recordNote(
     const draftId = input.draftId ? await claimForNote(tx, input.draftId, authorId, input.participantId) : null;
     const row = await repository.insert(
       tx,
-      { ...input, ...content, templateId: template.id, serviceDate, serviceId, goalId },
+      { ...input, ...content, contactDetails, templateId: template.id, serviceDate, serviceId, goalId },
       authorId,
       { clinicalReview, selfApproved, authorClinical },
     );

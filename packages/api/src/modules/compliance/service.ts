@@ -14,6 +14,7 @@ import {
 import type { CallerScope } from "../../lib/caseload.js";
 import * as participantService from "../participants/service.js";
 import * as referralService from "../referrals/service.js";
+import { onOpenStays } from "../incoming-referrals/outreach.js";
 import * as repository from "./repository.js";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -49,10 +50,11 @@ export async function summarize(db: Db, caller: CallerScope, today = todayInOrg(
   const participants = await participantService.listVisibleParticipants(db, caller);
   const ids = participants.map((p) => p.id);
 
-  const [consents, pendingNotes, referrals] = await Promise.all([
+  const [consents, pendingNotes, referrals, outreach] = await Promise.all([
     repository.consentsOnFile(db, ids),
     repository.notesAwaitingReview(db, ids),
     referralService.listAwaitingOutcome(db, ids),
+    onOpenStays(db, ids),
   ]);
 
   // The latest expiry of each kind of consent per client. A newer one of
@@ -98,6 +100,19 @@ export async function summarize(db: Db, caller: CallerScope, today = todayInOrg(
     }
     if (noContact.molinaLetterRequired) {
       findings.push({ issue: "molina_letter_due", detail: "Warning letter not recorded", date: null });
+    }
+    // Missed: nobody has tried. Late: somebody did, and the audit asks why.
+    // Either is cleared on the record, by logging the attempt or the reason.
+    for (const o of outreach) {
+      if (o.participantId !== p.id || o.lateReason !== null) continue;
+      if (o.state !== "missed" && o.state !== "late") continue;
+      const due = todayInOrg(new Date(o.dueAt));
+      findings.push({
+        issue: "outreach_missed",
+        detail: o.state === "missed" ? `None logged, due ${due}` : `Late with no reason given, due ${due}`,
+        date: due,
+      });
+      break;
     }
     if (carePlan.completionOverdue) {
       findings.push({ issue: "care_plan_overdue", detail: `Due ${carePlan.completionDueDate}`, date: carePlan.completionDueDate });

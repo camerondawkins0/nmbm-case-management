@@ -365,6 +365,20 @@
       "when": 1767398400000,
       "tag": "0052_note_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1767484800000,
+      "tag": "0053_referral_outreach",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1767571200000,
+      "tag": "0054_compliance_report",
+      "breakpoints": true
     }
   ]
 }

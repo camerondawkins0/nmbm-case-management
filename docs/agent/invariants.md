@@ -1039,6 +1039,45 @@ words staying theirs applies unchanged.
   in error. "Referrer told" is recorded once, with who.
 - Recorded, closed, admitted and outcome-reported are audited.
 
+## A plan's referral is reached out to within 72 hours, and the app works out whether
+
+NMBM asked for it in December 2026, from the health plans' ECM audit.
+Cameron's reading: 72 hours from when the referral came in.
+
+- **The clock** (`outreachDueAt`, `packages/shared/src/outreach.ts`) runs
+  from `received_at`, nights, weekends and holidays included. An urgent
+  referral is due at 72 hours or the end of the second business day after
+  it came in (ILS's rule for priority 1), whichever is first. Holidays
+  count as business days, which only makes a deadline earlier.
+- **Only health plan referrals with a time** (`isTracked`). `received_at`
+  is null on everything from before migration 0053 and can't be added
+  afterward: a guessed time would be marked against somebody. Closed as
+  duplicate or entered in error isn't counted either.
+- **Any attempt stops the clock, reached or not.** Whether the person was
+  actually reached is a separate answer.
+- **Nobody records "yes, in time".** On time, late, missed and still due
+  are derived from the first attempt that isn't void (`outreachState`).
+  An attempt goes by when it was made; one typed in on a later day says so
+  beside it.
+- **A contact note on the stay counts too** (`noteContactAt`), so a case
+  manager isn't asked for the same call twice. Notes carry a day, not a
+  time. Written the same day, it counts from when it was written; written
+  up later, from the end of its day, so it's on time only when the whole
+  day was inside the deadline. One from before the referral never counts.
+  A note that gives its time counts from exactly then.
+- **Late needs a reason**, asked with the first attempt, or on its own when
+  a note was the first contact.
+- **"Couldn't reach them" needs an attempt logged** before a tracked
+  referral closes that way.
+- **Who logs one**: the queue (`incoming_referrals.manage`) on any, and a
+  worker with `notes.write` on their own client's record. A worker voids
+  only their own.
+- **On the compliance page** a client is a finding while outreach is missed,
+  or late with no reason. Late with a reason is history: it stays in the
+  monthly count (on time ÷ on time + late + missed, by the month it came
+  in, rounded down). That count covers people who aren't clients yet for
+  anyone who sees every client, but only the queue's holders see names.
+
 ## Exporting a whole record is a disclosure (HIPAA right of access)
 
 - **`records.export`** — Clinical Director and QA to start. Separate from
@@ -1434,7 +1473,7 @@ offering retires it). A template's form is fixed when it's made.
   clients. Holding `compliance.view` never widens what can be seen.
 - **Derived at read time** from the same rules the dashboard and the
   record use (`lib/rules.ts` for care plans and the no-contact ladder,
-  `listAwaitingOutcome` for referrals), plus two of its own in
+  `listAwaitingOutcome` for referrals, `onOpenStays` for first outreach), plus two of its own in
   `@nmbm/shared`'s `compliance.ts`: a consent on file whose newest of
   its kind has run out, or runs out within `CONSENT_EXPIRY_WARNING_DAYS`
   (30), each kind on its own and revoked ones left out. A client with no
@@ -1445,6 +1484,59 @@ offering retires it). A template's form is fixed when it's made.
   finding at once.
 - Case managers with no findings still get a row, so a clean caseload
   is visible as clean rather than missing.
+
+## The compliance report reads the record; nobody fills it in
+
+NMBM asked for it in December 2026, from the 37 questions the health plans
+audit an ECM provider on. Cameron: it "doesn't need to be a questionnaire",
+it checks those questions against each client's fields and contents.
+
+- **No result is entered or stored.** `modules/compliance/checks.ts` works
+  each out from facts, with no database in it; `report.ts` gathers the
+  facts. A gap closes when the record is fixed, and nowhere else.
+- **The question's words are ours.** The plans' audit tool is confidential.
+  Its numbers are used, so the two can be laid side by side; don't copy
+  its wording into the code, the screens or the docs.
+- **Five answers.** Met, partly met (2 and 1 points, and only the questions
+  marked `partial`), not met, N/A and not checked yet. The last two are
+  left out of a score, and a score rounds down.
+- **Nothing is a gap before it's late.** Missing but still inside its time
+  is N/A, "Due by" a date. Done late stays not met: an audit asks when.
+- **Clocks run from the ECM enrollment**, or from the stay's first day for
+  somebody outside ECM. The care plan is judged at the plans' 60 days here;
+  NMBM's own 30-day prompt (M9) is unchanged.
+- **Every active client is in it.** What depends on ECM is N/A for someone
+  not enrolled in it.
+- **Free text isn't read.** What a note says can't be judged by the app, so
+  each fact has a field: what the contact covered, the plan's areas.
+- **NMBM say which of their forms answer which question** (Settings,
+  Compliance report). Until they do, those questions are not checked,
+  rather than failed. A question hidden by its form's own rules wasn't
+  asked, so it isn't missing.
+- **Questions 7 to 11 and 30 to 33 aren't checked.** They need hospital
+  stays and releases on the record, which nobody has agreed to build.
+- **Scope**: the report starts from `listVisibleParticipants`, like the
+  findings. One client's is for whoever can open the record, since the case
+  manager closes most gaps. The spreadsheet needs `reports.export` too, and
+  names clients by ID only.
+
+## A care plan's marks and sharing leave its approval alone
+
+- Changing the plan's words or goals takes the Clinical Director's approval
+  off. Marking which areas it covers, or recording who it was shared with,
+  doesn't: neither changes what was approved. If a mark did, every plan
+  approved before there were marks would need approving again.
+- **`first_approved_at` is set once** and outlives the approval. "Approved
+  within 60 days" stays true after the plan is changed and reviewed again.
+
+## A support person isn't an emergency contact
+
+- An emergency contact is who to call. A support person is somebody the
+  client wants involved, and NMBM may only talk to them under a release, so
+  each can name one of the client's own releases of information, still
+  standing when it's chosen. Whether it still does is derived.
+- "Nobody" is recorded as its own answer, because it isn't the same as
+  nobody having asked. Adding a person takes it back.
 
 ## The access review reads sign-ins from the audit log
 
