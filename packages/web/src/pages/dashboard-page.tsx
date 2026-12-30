@@ -7,6 +7,7 @@ import {
   APPOINTMENT_KIND_LABELS,
   APPOINTMENT_OUTCOME_LABELS,
   formatClockTime,
+  greetingAt,
   RIDE_KIND_LABELS,
   todayInOrg,
   type AppointmentOutcome,
@@ -37,6 +38,7 @@ export default function DashboardPage({ me }: { me: Me }) {
   // the pointer; the next visit to the page leaves them out.
   const [outcomes, setOutcomes] = useState<Record<string, AppointmentOutcome>>({});
   const workRef = useRef<HTMLDivElement>(null);
+  const greeting = useGreeting();
 
   useEffect(() => {
     api<Dashboard>("/api/dashboard").then(setData).catch(() => setData(null));
@@ -217,7 +219,7 @@ export default function DashboardPage({ me }: { me: Me }) {
 
   return (
     <div>
-      <PageHeader title={<>Good morning, {firstName}</>} />
+      <PageHeader title={<>{greeting}, {firstName}</>} />
       <div className="ds-stats mt-6">
         <Link to="/participants" className="ds-stat">
           <span className="ds-stat__label">On your caseload</span>
@@ -271,6 +273,16 @@ export default function DashboardPage({ me }: { me: Me }) {
       </div>
     </div>
   );
+}
+
+// Looked at again every minute: people leave Today open from morning on.
+function useGreeting() {
+  const [greeting, setGreeting] = useState(() => greetingAt());
+  useEffect(() => {
+    const timer = setInterval(() => setGreeting(greetingAt()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return greeting;
 }
 
 type CardSpec = {

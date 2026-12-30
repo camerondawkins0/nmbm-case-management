@@ -84,6 +84,12 @@ function statusItems(noContact: NoContactFlags, carePlan: CarePlanFlags): Status
   return items.sort((a, b) => RANK[a.tone] - RANK[b.tone]);
 }
 
+/** For sorting by status: the most urgent first, the same status together. */
+export function statusSortValue(noContact: NoContactFlags, carePlan: CarePlanFlags): string | null {
+  const first = statusItems(noContact, carePlan)[0];
+  return first ? `${RANK[first.tone]} ${first.short}` : null;
+}
+
 // The Clients list's one-glance status: the most urgent thing about a
 // client, and how many more there are. Several full-sentence pills per row
 // made every row look equally alarming and pushed the column into a wall

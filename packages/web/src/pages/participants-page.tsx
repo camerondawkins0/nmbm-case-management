@@ -4,15 +4,15 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api.js";
 import type { ClosedParticipantRow, ParticipantRow } from "../lib/types.js";
-import { caseManagersOn, PARTICIPANT_LABEL_PLURAL, worksCase } from "@nmbm/shared";
+import { caseManagersOn, PARTICIPANT_LABEL_PLURAL, sortRows, worksCase, type SortValue } from "@nmbm/shared";
 import { ParticipantLink } from "../components/flags.js";
-import { StatusSummary } from "../components/status-summary.js";
+import { StatusSummary, statusSortValue } from "../components/status-summary.js";
 import { CLOSURE_REASON_LABELS, PAYER_LABELS } from "../lib/labels.js";
 import { ClientIds, parseSearch, SearchResults, useParticipantSearch } from "../components/participant-search.js";
 import { DateText } from "../components/dates.js";
 import { TagChips } from "../components/client-tags.js";
 import type { TagChip } from "../lib/types.js";
-import { COL, DataTable } from "../components/data-table.js";
+import { COL, DataTable, type Column } from "../components/data-table.js";
 import { PageHeader } from "../components/page-header.js";
 
 // The tags on these rows, once each, in the order they first appear (which
@@ -24,6 +24,39 @@ function tagsIn(rows: { tags: TagChip[] }[]) {
 }
 
 type View = "active" | "closed";
+
+// What each list can be sorted by. `blanksAreLeast`: with nobody reached
+// yet, a client is as overdue for a contact as anyone, so they head the
+// list that starts with the longest ago.
+type Sort<T> = { label: string; value: (row: T) => SortValue; blanksAreLeast?: boolean };
+type Named = { firstName: string; lastName: string; clientId: string; payer: ParticipantRow["payer"]; startDate: string | null; workerName: string | null };
+const SHARED_SORTS = {
+  name: { label: "Name", value: (r: Named) => `${r.lastName} ${r.firstName}` },
+  id: { label: "ID", value: (r: Named) => r.clientId },
+  plan: { label: "Plan", value: (r: Named) => r.payer && (PAYER_LABELS[r.payer] ?? r.payer) },
+  enrolled: { label: "Enrolled", value: (r: Named) => r.startDate },
+  worker: { label: "Case manager", value: (r: Named) => r.workerName },
+};
+const ACTIVE_SORTS: Record<string, Sort<ParticipantRow>> = {
+  ...SHARED_SORTS,
+  contact: { label: "Last contact", value: (r) => r.lastContactDate, blanksAreLeast: true },
+  status: { label: "Status", value: (r) => statusSortValue(r.flags.noContact, r.flags.carePlan) },
+};
+const { plan: _, worker, ...CLOSED_SHARED } = SHARED_SORTS;
+const closedSorts = (seesAll: boolean): Record<string, Sort<ClosedParticipantRow>> => ({
+  ...CLOSED_SHARED,
+  born: { label: "Born", value: (r) => r.dateOfBirth },
+  closed: { label: "Closed", value: (r) => r.endDate },
+  reason: { label: "Reason", value: (r) => r.closureReason && CLOSURE_REASON_LABELS[r.closureReason] },
+  ...(seesAll ? { worker } : { until: { label: "Visible until", value: (r: ClosedParticipantRow) => r.accessUntil } }),
+});
+
+// "contact", or "-contact" for the other way round. One the list hasn't got
+// (the other tab's, or typed) is that list's own order.
+function sortFrom<T>(param: string | null, sorts: Record<string, Sort<T>>, usual: string) {
+  const chosen = param && Object.hasOwn(sorts, param.replace(/^-/, "")) ? param : usual;
+  return { key: chosen.replace(/^-/, ""), descending: chosen.startsWith("-") };
+}
 
 // U5: the active list is already only the caller's own caseload — the
 // server decides that, so there's no "show everyone" toggle to get
@@ -60,6 +93,26 @@ export default function ParticipantsPage({
     else p.delete(name);
     setParams(p, { replace: true });
   }
+  // In the address with the filters. Pressing the heading a list is sorted
+  // by turns it round.
+  const sorts: Record<string, Sort<never>> = view === "active" ? ACTIVE_SORTS : closedSorts(seesAllClosed);
+  const sort = sortFrom(params.get("sort"), sorts, view === "active" ? "name" : "-closed");
+  function chooseSort(key: string, descending = sort.key === key && !sort.descending) {
+    const p = new URLSearchParams(params);
+    p.set("sort", `${descending ? "-" : ""}${key}`);
+    setParams(p, { replace: true });
+  }
+  const sorted = <T,>(list: T[]) => {
+    const by = sorts[sort.key] as unknown as Sort<T>;
+    return sortRows(list, by.value, sort.descending, by.blanksAreLeast);
+  };
+  const heading = (key: string): Pick<Column, "label" | "sort"> => ({
+    label: sorts[key]!.label,
+    sort: {
+      running: sort.key !== key ? null : sort.descending ? "descending" : "ascending",
+      onSort: () => chooseSort(key),
+    },
+  });
   const [searchText, setSearchText] = useState("");
   const searchQuery = parseSearch(searchText);
   const searchResults = useParticipantSearch(searchQuery);
@@ -80,7 +133,7 @@ export default function ParticipantsPage({
   const byTag = <T extends { tags: TagChip[] }>(list: T[]) => (tagFilter ? list.filter((r) => r.tags.some((t) => t.id === tagFilter)) : list);
   const byWorker = <T extends ParticipantRow | ClosedParticipantRow>(list: T[]) =>
     workerFilter ? list.filter((r) => worksCase(r, workerFilter)) : list;
-  const visible = byWorker(byTag(onlyAttention ? rows.filter((r) => r.needsAttention) : rows));
+  const visible = sorted(byWorker(byTag(onlyAttention ? rows.filter((r) => r.needsAttention) : rows)));
   // Offered from the tags on the clients in this view: a list of tags with
   // nobody under them would only lead to empty tables.
   const tagOptions = tagsIn(view === "active" ? rows : (closed ?? []));
@@ -167,6 +220,31 @@ export default function ParticipantsPage({
           </select>
         </label>
       )}
+      {/* The headings sort too, but where the list shows as cards there are
+          no headings to press. */}
+      {!searchQuery && (
+        <div className="flex items-end gap-2">
+          <label className="ds-field">
+            Sort by
+            <select value={sort.key} onChange={(e) => chooseSort(e.target.value, false)} className="nmbm-control w-auto">
+              {Object.entries(sorts).map(([key, s]) => (
+                <option key={key} value={key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="nmbm-btn nmbm-btn--secondary nmbm-btn--sm"
+            style={{ height: 32 }}
+            onClick={() => chooseSort(sort.key, !sort.descending)}
+            aria-label={`Sorted ${sort.descending ? "descending" : "ascending"}. Reverse the order`}
+          >
+            {sort.descending ? "Descending" : "Ascending"}
+          </button>
+        </div>
+      )}
       </div>
 
       {searchQuery ? (
@@ -194,13 +272,17 @@ export default function ParticipantsPage({
         <div className="mt-4">
           <DataTable
             columns={[
-              { label: "Name", width: COL.person },
-              { label: "ID", width: COL.id },
-              { label: "Plan", width: COL.short },
-              { label: "Enrolled", width: COL.date },
-              { label: "Case manager", width: COL.staff },
+              { ...heading("name"), width: COL.person },
+              { ...heading("id"), width: COL.id },
+              { ...heading("enrolled"), width: COL.date },
+              {
+                ...heading("contact"),
+                width: COL.date,
+                title: "The last day anyone reached them this stay. Attempts that failed don't count.",
+              },
+              { ...heading("worker"), width: COL.staff },
               { label: "Tags" },
-              { label: "Status", width: COL.status },
+              { ...heading("status"), width: COL.status },
             ]}
             footer={
               visible.length === 0 && <p className="ds-panel__empty">{emptyText ?? "Nothing to show."}</p>
@@ -219,12 +301,17 @@ export default function ParticipantsPage({
                       Secondary
                     </span>
                   )}
+                  {/* Here rather than in a column: one more and the list
+                      would be cards, not a table, on a 1440px laptop. */}
+                  {row.payer && <span className="block text-xs text-ds-muted">{PAYER_LABELS[row.payer] ?? row.payer}</span>}
                 </td>
                 <td>
                   <ClientIds clientId={row.clientId} externalId={row.externalId} />
                 </td>
-                <td className="text-ds-secondary">{row.payer ? (PAYER_LABELS[row.payer] ?? row.payer) : "—"}</td>
                 <td className="text-ds-secondary">{row.startDate ? <DateText value={row.startDate} /> : "—"}</td>
+                <td className="text-ds-secondary">
+                  {row.lastContactDate ? <DateText value={row.lastContactDate} /> : <span className="text-ds-muted">None yet</span>}
+                </td>
                 <td className="text-ds-secondary">
                   {row.workerName ?? "—"}
                   {row.secondaryWorkerName && (
@@ -240,7 +327,7 @@ export default function ParticipantsPage({
           </DataTable>
         </div>
       ) : (
-        <ClosedTable rows={closed && byWorker(byTag(closed))} seesAll={seesAllClosed} emptyText={emptyText} />
+        <ClosedTable rows={closed && sorted(byWorker(byTag(closed)))} heading={heading} seesAll={seesAllClosed} emptyText={emptyText} />
       )}
       </>
       )}
@@ -250,10 +337,12 @@ export default function ParticipantsPage({
 
 function ClosedTable({
   rows,
+  heading,
   seesAll,
   emptyText,
 }: {
   rows: ClosedParticipantRow[] | null;
+  heading: (key: string) => Pick<Column, "label" | "sort">;
   seesAll: boolean;
   emptyText: string | null;
 }) {
@@ -262,22 +351,22 @@ function ClosedTable({
     <div className="mt-4">
       <p className="mb-3 text-sm text-ds-muted">
         {seesAll
-          ? `Former ${PARTICIPANT_LABEL_PLURAL.toLowerCase()}, most recently closed first. Nothing here counts toward anyone's caseload; open a record to see its history or readmit.`
+          ? `Former ${PARTICIPANT_LABEL_PLURAL.toLowerCase()}. Nothing here counts toward anyone's caseload; open a record to see its history or readmit.`
           : `${PARTICIPANT_LABEL_PLURAL} whose case closed while you were their worker. You can still open their records, read-only, until the date shown.`}
       </p>
       <DataTable
         columns={[
-          { label: "Name", width: COL.person },
-          { label: "ID", width: COL.id },
-          { label: "Born", width: COL.date },
-          { label: "Enrolled", width: COL.date },
-          { label: "Closed", width: COL.date },
-          { label: "Reason", width: COL.staff },
+          { ...heading("name"), width: COL.person },
+          { ...heading("id"), width: COL.id },
+          { ...heading("born"), width: COL.date },
+          { ...heading("enrolled"), width: COL.date },
+          { ...heading("closed"), width: COL.date },
+          { ...heading("reason"), width: COL.staff },
           // Somebody's own former clients were all theirs: the last case
           // manager is the only one the window is for.
-          ...(seesAll ? [{ label: "Case manager", width: COL.staff, title: "The last one, before the case closed" }] : []),
+          ...(seesAll ? [{ ...heading("worker"), width: COL.staff, title: "The last one, before the case closed" }] : []),
           { label: "Tags" },
-          ...(seesAll ? [] : [{ label: "Visible until", width: COL.date }]),
+          ...(seesAll ? [] : [{ ...heading("until"), width: COL.date }]),
         ]}
         footer={rows.length === 0 && <p className="ds-panel__empty">{emptyText ?? "No closed records."}</p>}
       >

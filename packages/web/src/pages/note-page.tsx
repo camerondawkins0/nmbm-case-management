@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CLINICAL_NOTE_FORM_DEFS, PARTICIPANT_LABEL_PLURAL } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
+import { useClientTab } from "../lib/tab-title.js";
 import { can } from "../lib/use-me.js";
 import type { Me, NoteDetail, NoteRevision } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
@@ -55,6 +56,7 @@ export default function NotePage({ me }: { me: Me }) {
       });
   }, [id]);
   useEffect(() => load(), [load]);
+  useClientTab(note?.participant.clientId, `Note ${note?.serviceDate}`);
 
   // The notice rode in on the history entry; once shown, a reload or a
   // return to this entry shouldn't say it again.

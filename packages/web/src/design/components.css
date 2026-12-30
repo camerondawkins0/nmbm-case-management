@@ -938,6 +938,11 @@ time.ds-num { white-space: nowrap; }
 .ds-table td { padding: 12px var(--space-3); }
 .ds-table tr > :first-child { padding-left: var(--space-4); }
 .ds-table tr > :last-child { padding-right: var(--space-4); }
+/* A heading that sorts: the heading's own look, and which way it runs. */
+.ds-table__sort { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
+.ds-table__sort:hover, th[aria-sort] .ds-table__sort { color: var(--ink); }
+.ds-table__sort-mark { display: inline-block; width: 1em; margin-left: 4px; font-size: 9px; text-align: center; opacity: .55; }
+th[aria-sort] .ds-table__sort-mark { opacity: 1; }
 .ds-table--tight th, .ds-table--tight td { padding-left: var(--space-2); padding-right: var(--space-2); }
 /* Where the columns don't fit, a card per row: what the row is about, then
    each value with its column's name. On a phone the names are one column as

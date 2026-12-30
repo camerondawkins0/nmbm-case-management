@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "@nmbm/db";
 import { appointments, auditLog, documents, financialAssistance, rides } from "@nmbm/db";
 import { and, desc, eq } from "drizzle-orm";
-import { arrangementState } from "@nmbm/shared";
+import { addDays, arrangementState, nextFreeWeek, REPEAT_MOST, repeatDays, sameAppointmentOn } from "@nmbm/shared";
 import { startApp, signIn, type Client } from "./support/app.js";
 import { staff, admit, isoDaysAgo, unique } from "./support/fixtures.js";
 
@@ -344,5 +344,74 @@ describe("elsewhere", () => {
     await addHelp(p, {}, director);
     expect((await run("financial_assistance", ["amount", "has_receipt"])).body.rows).toEqual([{ amount: "120.10", has_receipt: false }]);
     expect((await run("financial_assistance", ["paid_to"])).status).toBe(400);
+  });
+});
+
+describe("the same thing week after week", () => {
+  const weekly = (times: number) => ({ repeat: { everyWeeks: 1, times } });
+
+  it("works out its days, the first included, across a daylight saving change", () => {
+    expect(repeatDays("2026-10-21", { everyWeeks: 1, times: 4 })).toEqual(["2026-10-21", "2026-10-28", "2026-11-04", "2026-11-11"]);
+    expect(repeatDays("2026-12-24", { everyWeeks: 2, times: 2 })).toEqual(["2026-12-24", "2027-01-07"]);
+    expect(repeatDays("2026-12-24", null)).toEqual(["2026-12-24"]);
+    expect(nextFreeWeek("2026-12-01", ["2026-12-01", "2026-12-08", "2026-12-22"], "2026-12-02")).toBe("2026-12-15");
+    // Repeating an old one starts from now, on its day of the week.
+    expect(nextFreeWeek("2026-10-06", [], "2026-12-01")).toBe("2026-12-01");
+    expect(nextFreeWeek("2026-10-06", ["2026-12-08"], "2026-12-02")).toBe("2026-12-15");
+  });
+
+  it("finds that week's turn of an appointment: same type, same people, the same time when there are two", () => {
+    const base = { kind: "medical" as const, withWhom: "Sample Clinic", startTime: "14:30", appointmentDate: "2026-12-08", outcome: null, voidedAt: null };
+    const at = (extra: object) => ({ ...base, ...extra });
+    expect(sameAppointmentOn([at({ appointmentDate: "2026-12-09" }), at({ kind: "legal" }), at({ withWhom: "Another" })], base, "2026-12-08")).toBeNull();
+    expect(sameAppointmentOn([at({ voidedAt: new Date() }), at({ outcome: "canceled" })], base, "2026-12-08")).toBeNull();
+    expect(sameAppointmentOn([at({ startTime: "09:00" }), at({ withWhom: " sample clinic " })], base, "2026-12-08")?.withWhom).toBe(" sample clinic ");
+    expect(sameAppointmentOn([at({ startTime: "09:00" })], base, "2026-12-08")?.startTime).toBe("09:00");
+  });
+
+  it("adds an appointment for each week, each on its own from then on, with one line in the trail", async () => {
+    const p = await client();
+    const first = isoDaysAgo(3);
+    const res = await addAppointment(p, { outcome: "kept", ...weekly(4) });
+    expect(res.status).toBe(201);
+    const list = (await listAppointments(p)).reverse();
+    expect(list.map((a: any) => a.appointmentDate)).toEqual([0, 7, 14, 21].map((d) => addDays(first, d)));
+    // What happened at the first one says nothing about the ones to come.
+    expect(list.map((a: any) => a.state)).toEqual(["kept", "upcoming", "upcoming", "upcoming"]);
+    expect(list.every((a: any) => a.withWhom === "Sample Clinic" && a.startTime === "14:30" && a.episodeId === p.episodeId)).toBe(true);
+    expect(res.body.id).toBe(list[0].id);
+    const lines = await db.select().from(auditLog).where(and(eq(auditLog.entityId, p.participantId), eq(auditLog.action, "appointment.recorded")));
+    expect(lines.map((l) => l.detail)).toEqual([`Medical, ${first}, kept, then every week to ${addDays(first, 21)}, 4 in all`]);
+    expect((await chw.post(`/api/appointments/${list[2].id}/outcome`, { outcome: "canceled" })).status).toBe(200);
+    expect((await listAppointments(p)).map((a: any) => a.state)).toEqual(["upcoming", "canceled", "upcoming", "kept"]);
+  });
+
+  it("adds a ride for each week to that week's appointment, the confirmation number on the first alone", async () => {
+    const p = await client();
+    const day = isoDaysAgo(-2);
+    await addAppointment(p, { appointmentDate: day, ...weekly(3) });
+    const [third, second, first] = await listAppointments(p);
+    await chw.post(`/api/appointments/${second.id}/void`, { reason: "Clinic closed" });
+    // Collected the day before, so a day counts from the appointment's own.
+    const res = await addRide(p, { rideDate: addDays(day, -1), appointmentId: first.id, driverOrConfirmation: "ABC123", ...weekly(3) });
+    expect(res.status).toBe(201);
+    const list = (await listRides(p)).rides.reverse();
+    expect(list.map((r: any) => r.rideDate)).toEqual([-1, 6, 13].map((d) => addDays(day, d)));
+    expect(list.map((r: any) => r.appointmentId)).toEqual([first.id, null, third.id]);
+    expect(list.map((r: any) => r.driverOrConfirmation)).toEqual(["ABC123", null, null]);
+    expect(list.map((r: any) => r.price)).toEqual(["18.50", "18.50", "18.50"]);
+    expect((await lastAudit(p.participantId, "ride.recorded"))?.detail).toContain("$18.50 each, then every week to");
+  });
+
+  it("refuses a run too long, too short or at another pace, and never adds part of one", async () => {
+    const p = await client();
+    for (const repeat of [{ everyWeeks: 1, times: REPEAT_MOST + 1 }, { everyWeeks: 1, times: 1 }, { everyWeeks: 3, times: 4 }, { everyWeeks: 1, times: 2.5 }]) {
+      expect((await addAppointment(p, { repeat })).status).toBe(400);
+      expect((await addRide(p, { repeat })).status).toBe(400);
+    }
+    expect((await addAppointment(p, { appointmentDate: isoDaysAgo(-2), outcome: "kept", ...weekly(3) })).status).toBe(422);
+    expect((await addAppointment(p, weekly(3), otherChw)).status).toBe(404);
+    expect(await listAppointments(p)).toHaveLength(0);
+    expect((await listRides(p)).rides).toHaveLength(0);
   });
 });

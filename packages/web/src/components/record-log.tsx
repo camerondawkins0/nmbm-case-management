@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { formatClockTime } from "@nmbm/shared";
+import { formatClockTime, REPEAT_LABELS, REPEAT_MOST, REPEAT_WEEKS, repeatDays, type Repeat } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import { DateText } from "./dates.js";
 
@@ -13,7 +13,8 @@ export function useRecordLog<T>(url: string, onChanged: (message: string) => voi
   const [busy, setBusy] = useState(false);
   // Said beside the form it's about, not at the top of a long record.
   const [error, setError] = useState<string | null>(null);
-  // One form open at a time: "new", or "edit:<id>", "outcome:<id>", "void:<id>".
+  // One form open at a time: "new", or "edit:<id>", "repeat:<id>", "outcome:<id>",
+  // "void:<id>".
   const [open, setOpenForm] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -147,5 +148,71 @@ export function LogFailed({ onRetry }: { onRetry: () => void }) {
         Try again
       </button>
     </p>
+  );
+}
+
+/** What the add forms send: the entry, and how it repeats if it does. */
+export type AddBody = Record<string, unknown> & { repeat?: Repeat | null };
+
+/** What's typed about repeating; `read` is what to save, null for just once. */
+export function useRepeat() {
+  const [every, setEvery] = useState("");
+  const [times, setTimes] = useState("4");
+  const n = Number(times);
+  const everyWeeks = REPEAT_WEEKS.find((w) => String(w) === every);
+  const read: Repeat | null = everyWeeks && Number.isInteger(n) && n >= 2 && n <= REPEAT_MOST ? { everyWeeks, times: n } : null;
+  return { every, setEvery, times, setTimes, read };
+}
+
+// For adding an appointment or a ride that comes round again. The days are
+// spelled out before saving: a run is a lot to put right one at a time.
+export function RepeatFields({ first, repeat, children }: { first: string; repeat: ReturnType<typeof useRepeat>; children?: React.ReactNode }) {
+  return (
+    <>
+      <label className="ds-field">
+        Repeats
+        <select className="nmbm-control" value={repeat.every} onChange={(e) => repeat.setEvery(e.target.value)}>
+          <option value="">Just once</option>
+          {REPEAT_WEEKS.map((w) => (
+            <option key={w} value={w}>
+              {REPEAT_LABELS[w]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {repeat.every && (
+        <label className="ds-field">
+          How many in all
+          <input
+            type="number"
+            required
+            min={2}
+            max={REPEAT_MOST}
+            className="nmbm-control"
+            value={repeat.times}
+            onChange={(e) => repeat.setTimes(e.target.value)}
+          />
+        </label>
+      )}
+      {repeat.every && (
+        <div className="w-full text-sm text-ds-secondary" aria-live="polite">
+          {repeat.read && first ? (
+            <p>
+              Adds {repeat.read.times}:{" "}
+              {repeatDays(first, repeat.read).map((day, i) => (
+                <span key={day}>
+                  {i > 0 && ", "}
+                  <DateText value={day} />
+                </span>
+              ))}
+              . Each can be changed or called off by itself afterward.
+            </p>
+          ) : (
+            <p>Up to {REPEAT_MOST} at a time.</p>
+          )}
+          {children}
+        </div>
+      )}
+    </>
   );
 }

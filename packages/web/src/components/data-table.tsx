@@ -29,6 +29,8 @@ export type Column = {
   /** For a column of buttons: read out, not shown. */
   hideLabel?: boolean;
   title?: string;
+  /** Pressing the heading sorts by it: which way it runs now, if it's the one. */
+  sort?: { running: "ascending" | "descending" | null; onSort: () => void };
 };
 
 /** The least a column with no width of its own is squeezed to. */
@@ -78,8 +80,19 @@ export function DataTable({
           <thead>
             <tr>
               {columns.map((c, i) => (
-                <th key={i} scope="col" title={c.title}>
-                  {c.hideLabel ? <span className="nmbm-sr">{c.label}</span> : c.label}
+                <th key={i} scope="col" title={c.title} aria-sort={c.sort?.running ?? undefined}>
+                  {c.hideLabel ? (
+                    <span className="nmbm-sr">{c.label}</span>
+                  ) : c.sort ? (
+                    <button type="button" className="ds-table__sort" onClick={c.sort.onSort}>
+                      {c.label}
+                      <span aria-hidden="true" className="ds-table__sort-mark">
+                        {c.sort.running === "ascending" ? "▲" : c.sort.running === "descending" ? "▼" : "↕"}
+                      </span>
+                    </button>
+                  ) : (
+                    c.label
+                  )}
                 </th>
               ))}
             </tr>

@@ -5,6 +5,10 @@ import {
   RIDE_KINDS,
   RIDE_OUTCOME_LABELS,
   RIDE_OUTCOMES,
+  addDays,
+  daysBetween,
+  nextFreeWeek,
+  sameAppointmentOn,
   todayInOrg,
   type RideKind,
   type RideOutcome,
@@ -16,7 +20,7 @@ import { COL, DataTable, type Column } from "./data-table.js";
 import { Pill } from "./flags.js";
 import { money } from "./housing-section.js";
 import { useShowMore } from "./show-more.js";
-import { DayAndTime, LogFailed, LogForm, RowForm, RowTrail, stillOpen, useRecordLog, VoidForm } from "./record-log.js";
+import { DayAndTime, LogFailed, LogForm, RepeatFields, RowForm, RowTrail, stillOpen, useRecordLog, useRepeat, VoidForm, type AddBody } from "./record-log.js";
 
 const STATE: Record<RideRow["state"], { tone: "ok" | "warn" | "alert" | "muted"; label: string }> = {
   upcoming: { tone: "muted", label: "Coming up" },
@@ -47,6 +51,12 @@ export function TransportationSection({ record, me, onChanged }: { record: Parti
   const rows = log.data?.rides ?? [];
   // Soonest first, so one overdue for an answer is at the top.
   const scheduled = rows.filter((r) => stillOpen(r.state)).reverse();
+  const adds = writes && record.episodeStatus === "open";
+  const add = (body: AddBody) =>
+    log.send("POST", `/api/participants/${record.id}/rides`, body, body.repeat ? `${body.repeat.times} rides added.` : "Ride added.");
+  // The days already down for the same trip, so repeating it starts after them.
+  const daysOf = (r: RideRow) =>
+    rows.filter((x) => x.state !== "void" && x.fromAddress === r.fromAddress && x.toAddress === r.toAddress).map((x) => x.rideDate);
   const past = useShowMore(rows.filter((r) => !stillOpen(r.state)));
 
   const table = (list: RideRow[]) => (
@@ -93,6 +103,11 @@ export function TransportationSection({ record, me, onChanged }: { record: Parti
                     <button type="button" className="ds-text-btn" onClick={() => log.setOpen(`edit:${r.id}`)}>
                       Edit
                     </button>
+                    {adds && (
+                      <button type="button" className="ds-text-btn" onClick={() => log.setOpen(`repeat:${r.id}`)}>
+                        Repeat
+                      </button>
+                    )}
                     <button type="button" className="ds-text-btn" onClick={() => log.setOpen(`void:${r.id}`)}>
                       Void
                     </button>
@@ -111,6 +126,18 @@ export function TransportationSection({ record, me, onChanged }: { record: Parti
                   error={log.error}
                   onCancel={() => log.setOpen(null)}
                   onSubmit={(body) => log.send("PATCH", `/api/rides/${r.id}`, body, "Ride changed.")}
+                />
+              )}
+              {/* A new one like this, a week on: everything but the day is typed already. */}
+              {form === "repeat" && (
+                <RideForm
+                  like={r}
+                  firstDay={nextFreeWeek(r.rideDate, daysOf(r), todayInOrg())}
+                  record={record}
+                  busy={log.busy}
+                  error={log.error}
+                  onCancel={() => log.setOpen(null)}
+                  onSubmit={add}
                 />
               )}
               {form === "outcome" && (
@@ -144,7 +171,7 @@ export function TransportationSection({ record, me, onChanged }: { record: Parti
         <h2 id="transportation-heading" className="ds-section-heading">
           Transportation
         </h2>
-        {writes && record.episodeStatus === "open" && log.open !== "new" && (
+        {adds && log.open !== "new" && (
           <button className="nmbm-btn nmbm-btn--dark nmbm-btn--sm" onClick={() => log.setOpen("new")}>
             Add a ride
           </button>
@@ -162,7 +189,7 @@ export function TransportationSection({ record, me, onChanged }: { record: Parti
             busy={log.busy}
             error={log.error}
             onCancel={() => log.setOpen(null)}
-            onSubmit={(body) => log.send("POST", `/api/participants/${record.id}/rides`, body, "Ride added.")}
+            onSubmit={add}
           />
         </div>
       )}
@@ -235,8 +262,12 @@ function OutcomeForm({
   );
 }
 
+// Changing one (`ride`), or adding one: from nothing, or from one that's
+// already here (`like`).
 function RideForm({
   ride,
+  like = ride,
+  firstDay,
   record,
   busy,
   error,
@@ -244,31 +275,46 @@ function RideForm({
   onSubmit,
 }: {
   ride?: RideRow;
+  like?: RideRow;
+  firstDay?: string;
   record: ParticipantDetail;
   busy: boolean;
   error: string | null;
   onCancel: () => void;
-  onSubmit: (body: object) => void;
+  onSubmit: (body: AddBody) => void;
 }) {
   const { addressLine1, addressLine2, city, state, postalCode } = record.details;
   const home = addressLine1 ? [addressLine1, addressLine2, city, [state, postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "";
-  const [kind, setKind] = useState<RideKind>(ride?.kind ?? "shared_ride");
-  const [rideDate, setDate] = useState(ride?.rideDate ?? todayInOrg());
-  const [pickupTime, setTime] = useState(ride?.pickupTime ?? "");
+  const [kind, setKind] = useState<RideKind>(like?.kind ?? "shared_ride");
+  const [rideDate, setDate] = useState(ride?.rideDate ?? firstDay ?? todayInOrg());
+  const [pickupTime, setTime] = useState(like?.pickupTime ?? "");
   // Most rides start from home; it's there to change.
-  const [fromAddress, setFrom] = useState(ride?.fromAddress ?? home);
-  const [toAddress, setTo] = useState(ride?.toAddress ?? "");
-  const [roundTrip, setRoundTrip] = useState(ride?.roundTrip ?? false);
-  const [price, setPrice] = useState(ride?.price ?? "");
+  const [fromAddress, setFrom] = useState(like?.fromAddress ?? home);
+  const [toAddress, setTo] = useState(like?.toAddress ?? "");
+  const [roundTrip, setRoundTrip] = useState(like?.roundTrip ?? false);
+  const [price, setPrice] = useState(like?.price ?? "");
+  // Not brought over from the one it's like: a booking's number is its own.
   const [driverOrConfirmation, setDriver] = useState(ride?.driverOrConfirmation ?? "");
   const [appointmentId, setAppointment] = useState(ride?.appointmentId ?? "");
-  const [note, setNote] = useState(ride?.note ?? "");
+  const [note, setNote] = useState(like?.note ?? "");
   const [outcome, setOutcome] = useState<RideOutcome | "">("");
+  const repeat = useRepeat();
   const [appointments, setAppointments] = useState<AppointmentRow[]>([]);
   useEffect(() => {
     api<AppointmentRow[]>(`/api/participants/${record.id}/appointments`)
-      .then((all) => setAppointments(all.filter((a) => a.state !== "void")))
+      .then((all) => {
+        const live = all.filter((a) => a.state !== "void");
+        setAppointments(live);
+        // Repeating a ride to an appointment: for that week's turn of it.
+        const was = live.find((a) => a.id === like?.appointmentId);
+        if (!ride && like && was) {
+          const day = addDays(was.appointmentDate, daysBetween(like.rideDate, rideDate));
+          setAppointment(sameAppointmentOn(live, was, day)?.id ?? "");
+        }
+      })
       .catch(() => setAppointments([]));
+    // Once, as the form opens: from then on the choice is the person's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record.id]);
 
   // Choosing the appointment fills in its day and place, where nothing has
@@ -302,6 +348,7 @@ function RideForm({
           note,
           ...(linkable ? { appointmentId: appointmentId || null } : {}),
           ...(asksOutcome && outcome ? { outcome } : {}),
+          ...(ride ? {} : { repeat: repeat.read }),
         })
       }
     >
@@ -342,7 +389,7 @@ function RideForm({
       </label>
       {asksOutcome && (
         <label className="ds-field">
-          What happened
+          {repeat.every ? "What happened on the first" : "What happened"}
           <select className="nmbm-control" value={outcome} onChange={(e) => setOutcome(e.target.value as RideOutcome | "")}>
             <option value="">Not known yet</option>
             {RIDE_OUTCOMES.map((o) => (
@@ -373,6 +420,13 @@ function RideForm({
         Note (optional)
         <input className="nmbm-control" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
       </label>
+      {!ride && (
+        <RepeatFields first={rideDate} repeat={repeat}>
+          {appointmentId && <p>Each ride goes with that week's appointment, where there is one.</p>}
+          {driverOrConfirmation && <p>The driver or confirmation number is kept on the first ride only.</p>}
+          {price && <p>The price is for each ride.</p>}
+        </RepeatFields>
+      )}
     </LogForm>
   );
 }

@@ -259,6 +259,7 @@ export async function getNote(db: Db, caller: CallerScope, noteId: string) {
     ...note,
     participant: {
       id: row.id,
+      clientId: row.clientId,
       firstName: row.firstName,
       lastName: row.lastName,
       dateOfBirth: row.dateOfBirth,
