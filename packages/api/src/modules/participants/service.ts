@@ -216,9 +216,19 @@ export async function searchParticipants(db: Db, caller: CallerScope, input: Par
   // Someone who can't see External IDs can't find a client by one
   // either: a match would tell them the number.
   const byExternalId = !caller.hiddenDetails.includes("externalId");
-  const candidates = (await repository.search(db, input, { byExternalId })).map((c) =>
-    withoutFields(c, caller.hiddenDetails),
-  );
+  return onlyOpenable(db, caller, await repository.search(db, input, { byExternalId }));
+}
+
+// The clients the caller opened last, in the order asked for. The browser
+// sends the ids, so they prove nothing: whoever has left the caller's
+// reach since is dropped, as a search would drop them.
+export async function recentParticipants(db: Db, caller: CallerScope, ids: string[]) {
+  const rows = await onlyOpenable(db, caller, await repository.findRowsByIds(db, ids));
+  return rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+}
+
+async function onlyOpenable(db: Db, caller: CallerScope, found: Awaited<ReturnType<typeof repository.search>>) {
+  const candidates = found.map((c) => withoutFields(c, caller.hiddenDetails));
   if (caller.canReadAll) return candidates;
   const [caseload, former] = await Promise.all([
     caseloadParticipantIds(db, caller.id),

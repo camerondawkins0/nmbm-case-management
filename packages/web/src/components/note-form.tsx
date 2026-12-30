@@ -44,6 +44,11 @@ export function startFromSearch(params: URLSearchParams): NoteFormStart {
   return start;
 }
 
+// The page a new note was started from, to go back to when it's put down
+// unsaved. In the history entry rather than the address, which is a link
+// people share. Saving still goes to the record, where the note now is.
+export type NewNoteState = { back: string };
+
 // Back to an unfinished new note.
 export const draftHref = (participantId: string, draftId: string) => `/participants/${participantId}/notes/new?draft=${draftId}`;
 

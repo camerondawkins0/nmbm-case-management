@@ -529,6 +529,7 @@ export type FollowUpQueueItem = {
   firstName: string;
   lastName: string;
   dateOfBirth: string;
+  phone: string | null;
   months: 3 | 5 | 9 | 12;
   dueDate: string;
   lapsesOn: string;
@@ -549,6 +550,7 @@ export type ReEnrollmentRequest = {
   firstName: string;
   lastName: string;
   dateOfBirth: string;
+  phone: string | null;
   milestoneMonths: number;
   note: string | null;
   calledAt: string;

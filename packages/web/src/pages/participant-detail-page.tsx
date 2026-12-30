@@ -39,12 +39,14 @@ import { DateText, Timestamp, formatDay } from "../components/dates.js";
 import { TabList, TabPanel } from "../components/tabs.js";
 import { useShowMore } from "../components/show-more.js";
 import { ClinicalNoteSummary, staffKind } from "../components/clinical-note.js";
-import { newNoteHref } from "../components/note-form.js";
+import { newNoteHref, type NewNoteState } from "../components/note-form.js";
 import { UnfinishedNotes } from "../components/unfinished-notes.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { ClientTagsSection, TagChips } from "../components/client-tags.js";
 import { BillingSection } from "../components/billing/billing-section.js";
 import { PageHeader } from "../components/page-header.js";
+import { Dialog } from "../components/dialog.js";
+import { rememberClient } from "../lib/recent-clients.js";
 
 // The record was one page of a dozen sections, several screens long. It is
 // now in tabs, by the kind of work: what a worker does on most visits is on
@@ -104,9 +106,12 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   const load = useCallback(() => {
     if (!id) return;
     api<ParticipantDetail>(`/api/participants/${id}`)
-      .then(setRecord)
+      .then((r) => {
+        setRecord(r);
+        rememberClient(me.id, r.id);
+      })
       .catch((e) => setLoadError(e instanceof ApiError ? e.message : "Could not load record"));
-  }, [id]);
+  }, [id, me.id]);
 
   useEffect(load, [load]);
 
@@ -179,6 +184,17 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
               <MolinaLetterPill flags={noContact} />
               <NoContactPill flags={noContact} />
               <CarePlanPills flags={carePlan} />
+              {/* Above the tabs, so it's to hand on every one of them; put
+                  down unsaved, the note comes back to the same tab. */}
+              {canAddNote && (
+                <Link
+                  to={newNoteHref(record.id, {})}
+                  state={{ back: `${location.pathname}${location.search}` } satisfies NewNoteState}
+                  className="nmbm-btn nmbm-btn--dark nmbm-btn--md"
+                >
+                  Add a note
+                </Link>
+              )}
             </>
           ) : (
             <Pill tone="muted">Closed</Pill>
@@ -294,7 +310,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
 
       {/* Overview: the day-to-day of a case. The contact history leads,
           because it's what a worker opens the record to see; writing a note
-          is a page of its own (the button above the history), so the form
+          is a page of its own (the button above the tabs), so the form
           no longer stands between the worker and the notes. The details a
           contact needs (a phone number) and the follow-up calls sit beside
           it where there is room. */}
@@ -302,14 +318,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
         <div className="ds-record-grid">
           <div className="ds-col">
             <section className="flex flex-col">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="ds-section-heading">Contact History</h2>
-                {canAddNote && (
-                  <Link to={newNoteHref(record.id, {})} className="nmbm-btn nmbm-btn--dark nmbm-btn--sm">
-                    Add a note
-                  </Link>
-                )}
-              </div>
+              <h2 className="ds-section-heading">Contact History</h2>
               {canAddNote && <UnfinishedNotes participantId={record.id} />}
               <ul className="ds-list mt-2">
                 {/* Each note is a row that opens it on its own page. Read in
@@ -590,6 +599,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
             )}
             {can(me, "episodes.write") && record.episodeStatus === "open" && record.episodeId && (
               <CloseEpisodeForm
+                client={`${record.firstName} ${record.lastName}`}
+                workers={[record.workerName, record.secondaryWorkerName].filter((n): n is string => !!n)}
                 onClose={async (reason) => {
                   setActionError(null);
                   setNotice(null);
@@ -602,8 +613,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                   } catch (e) {
                     // The M6 gate's message says how many attempts are still
                     // needed, or that the Molina letter is outstanding.
-                    setActionError(e instanceof ApiError ? e.message : "Could not close episode");
-                    return;
+                    // Said in the dialog, which stays open.
+                    return e instanceof ApiError ? e.message : "Could not close episode";
                   }
                   // R10: closing ends the assignment. Whether the closer can
                   // still open the record depends on their role and on the
@@ -616,13 +627,14 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                     navigate("/participants", {
                       state: { notice: `Episode closed. ${name} has left your caseload.` },
                     });
-                    return;
+                    return null;
                   }
                   setNotice(
                     record.workerName
                       ? `Episode closed. ${name} is no longer on ${record.workerName}'s caseload.`
                       : "Episode closed.",
                   );
+                  return null;
                 }}
               />
             )}
@@ -660,34 +672,102 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
 }
 
 
-function CloseEpisodeForm({ onClose }: { onClose: (reason: EpisodeClosureReason) => void }) {
-  const [reason, setReason] = useState<EpisodeClosureReason>("completed");
-  const labels = CLOSURE_REASON_LABELS;
+// Closing takes the client off their case manager's list at once, and
+// there's no undoing it: the way back is a readmission, which is a new
+// stay. So the reason is chosen, not already filled in, and the button
+// asks first, saying what will happen and to whom.
+function CloseEpisodeForm({
+  client,
+  workers,
+  onClose,
+}: {
+  client: string;
+  /** Whose caseloads they leave: the case manager, then the secondary. */
+  workers: string[];
+  /** What stopped it, or null once it's closed. */
+  onClose: (reason: EpisodeClosureReason) => Promise<string | null>;
+}) {
+  const [reason, setReason] = useState<EpisodeClosureReason | "">("");
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm(chosen: EpisodeClosureReason) {
+    setBusy(true);
+    setError(null);
+    const problem = await onClose(chosen);
+    // Closed, this form has gone from the page.
+    if (problem === null) return;
+    setError(problem);
+    setBusy(false);
+  }
 
   return (
     <div className="nmbm-card nmbm-card--dense mt-6">
       <h2 className="ds-section-heading">
         Close This Episode
       </h2>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <form
+        className="mt-3 flex flex-wrap items-center gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError(null);
+          setAsking(true);
+        }}
+      >
         <select
+          required
+          aria-label="Why the episode is closing"
           value={reason}
-          onChange={(e) => setReason(e.target.value as EpisodeClosureReason)}
+          onChange={(e) => setReason(e.target.value as EpisodeClosureReason | "")}
           className="nmbm-control nmbm-select"
         >
-          {Object.entries(labels).map(([value, label]) => (
+          <option value="">Choose a reason…</option>
+          {Object.entries(CLOSURE_REASON_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
           ))}
         </select>
-        <button
-          onClick={() => onClose(reason)}
-          className="nmbm-btn nmbm-btn--secondary nmbm-btn--md"
+        <button className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">Close episode</button>
+      </form>
+      {asking && reason && (
+        <Dialog
+          title={`Close ${client}'s Episode?`}
+          description={`Reason: ${CLOSURE_REASON_LABELS[reason]}`}
+          labelId="close-episode-title"
+          onClose={() => setAsking(false)}
         >
-          Close episode
-        </button>
-      </div>
+          <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
+            {workers.length > 0 && (
+              <li>
+                {client} leaves {workers.map((w) => `${w}'s`).join(" and ")} {workers.length > 1 ? "caseloads" : "caseload"} right away.
+              </li>
+            )}
+            <li>No more notes can be saved for this stay, including any you've started and not finished.</li>
+            <li>This can't be undone. To work with {client} again, they'd have to be readmitted, which starts a new stay.</li>
+            <li>Everything on the record is kept.</li>
+          </ul>
+          {error && (
+            <p role="alert" className="nmbm-alert nmbm-alert--alert mt-4">
+              {error}
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void confirm(reason)}
+              className="nmbm-btn nmbm-btn--danger-solid nmbm-btn--md"
+            >
+              {busy ? "Closing…" : "Close episode"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setAsking(false)} className="nmbm-btn nmbm-btn--secondary nmbm-btn--md">
+              Keep it open
+            </button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

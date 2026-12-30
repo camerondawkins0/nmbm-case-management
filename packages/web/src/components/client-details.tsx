@@ -8,6 +8,7 @@ import {
 } from "@nmbm/shared";
 import { api, ApiError } from "../lib/api.js";
 import type { ClientDetails, Me } from "../lib/types.js";
+import { DirectionsLink, EmailLink, PhoneLink } from "./contact-links.js";
 import { Timestamp } from "./dates.js";
 
 // The restricted details this person may not see: not offered, not sent.
@@ -177,21 +178,39 @@ export function ClientDetailsSection({
   const emergency = [
     details.emergencyContactName,
     details.emergencyContactRelationship && `(${details.emergencyContactRelationship})`,
-    formatPhone(details.emergencyContactPhone),
   ]
     .filter(Boolean)
     .join(" ");
   const rows: [string, React.ReactNode][] = [
-    ["Phone", formatPhone(details.phone)],
-    ["Email", details.email],
-    ["Address", address.length > 0 ? address.map((l, i) => <span key={i} className="block">{l}</span>) : null],
+    ["Phone", details.phone && <PhoneLink value={details.phone} />],
+    ["Email", details.email && <EmailLink value={details.email} />],
+    [
+      "Address",
+      address.length > 0 ? (
+        <>
+          {address.map((l, i) => (
+            <span key={i} className="block">
+              {l}
+            </span>
+          ))}
+          <DirectionsLink details={details} />
+        </>
+      ) : null,
+    ],
     ["Medi-Cal CIN", details.mediCalCin],
     ["Plan member ID", details.planMemberId],
     ...(hidden.includes("priorAuthorizationNumber")
       ? []
       : ([["Prior authorization number", details.priorAuthorizationNumber]] as [string, React.ReactNode][])),
     ...(hidden.includes("externalId") ? [] : ([["External ID", details.externalId]] as [string, React.ReactNode][])),
-    ["Emergency contact", emergency],
+    [
+      "Emergency contact",
+      emergency || details.emergencyContactPhone ? (
+        <>
+          {emergency} <PhoneLink value={details.emergencyContactPhone} />
+        </>
+      ) : null,
+    ],
   ];
 
   async function save(e: React.FormEvent) {
