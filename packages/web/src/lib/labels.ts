@@ -1,3 +1,4 @@
+import { SERVICE_CONTACT_METHOD_LABELS } from "@nmbm/shared";
 import type {
   AssessmentMode,
   EpisodeClosureReason,
@@ -6,6 +7,7 @@ import type {
   Payer,
   QuestionType,
   RecordExportPurpose,
+  ServiceContactMethod,
 } from "@nmbm/shared";
 
 // Shared so the close form, the closed list and the episode history
@@ -105,3 +107,10 @@ export const sectionTitle = (label: string) =>
     .split(" ")
     .map((word, i) => (i > 0 && MINOR_WORDS.has(word) ? word : word.replace(/^(\(?)([a-z])/, (_, open, first) => open + first.toUpperCase())))
     .join(" ");
+
+// How long housing work took and how it was done, for a note that is some.
+export function workWords(n: { workMinutes: number | null; workMethod: ServiceContactMethod | null }) {
+  if (n.workMinutes === null || n.workMethod === null) return null;
+  // On their behalf is already said, as what came of the contact.
+  return n.workMethod === "collateral" ? `${n.workMinutes} minutes` : `${n.workMinutes} minutes, ${SERVICE_CONTACT_METHOD_LABELS[n.workMethod].toLowerCase()}`;
+}

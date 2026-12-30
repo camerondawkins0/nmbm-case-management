@@ -24,18 +24,28 @@ export const contactForm = (d: NoteContactDetails | null | undefined): ContactFo
 });
 
 /** As it's sent: only what the chosen form and outcome asked for. */
-export function contactPayload(v: ContactForm, { contactResult, session }: { contactResult: ContactResult; session: boolean }): NoteContactDetails {
+export function contactPayload(v: ContactForm, { contactResult, session, work }: { contactResult: ContactResult; session: boolean; work: boolean }): NoteContactDetails {
   const activities = contactResult === "contacted" ? CONTACT_ACTIVITIES.filter((a) => v.activities.includes(a)) : [];
   return {
     time: session ? null : v.time || null,
-    method: (v.method || null) as OutreachMethod | null,
+    method: (work ? null : v.method || null) as OutreachMethod | null,
     activities,
     attendees: activities.includes("case_conference") ? v.attendees.trim() || null : null,
   };
 }
 
-/** Beside the date of service. A clinical form asks for its session's own times. */
-export function ContactWhenHowFields({ value, onChange, session }: { value: ContactForm; onChange: (v: ContactForm) => void; session: boolean }) {
+/** Beside the date of service. A clinical form asks for its session's own times, and housing work (`work`) for its own method. */
+export function ContactWhenHowFields({
+  value,
+  onChange,
+  session,
+  work,
+}: {
+  value: ContactForm;
+  onChange: (v: ContactForm) => void;
+  session: boolean;
+  work: boolean;
+}) {
   return (
     <>
       {!session && (
@@ -44,17 +54,19 @@ export function ContactWhenHowFields({ value, onChange, session }: { value: Cont
           <input type="time" value={value.time} onChange={(e) => onChange({ ...value, time: e.target.value })} className="nmbm-control" />
         </label>
       )}
-      <label className="ds-field">
-        Method (optional)
-        <select value={value.method} onChange={(e) => onChange({ ...value, method: e.target.value })} className="nmbm-control">
-          <option value="">Not recorded</option>
-          {OUTREACH_METHODS.map((m) => (
-            <option key={m} value={m}>
-              {OUTREACH_METHOD_LABELS[m]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {!work && (
+        <label className="ds-field">
+          Method (optional)
+          <select value={value.method} onChange={(e) => onChange({ ...value, method: e.target.value })} className="nmbm-control">
+            <option value="">Not recorded</option>
+            {OUTREACH_METHODS.map((m) => (
+              <option key={m} value={m}>
+                {OUTREACH_METHOD_LABELS[m]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </>
   );
 }

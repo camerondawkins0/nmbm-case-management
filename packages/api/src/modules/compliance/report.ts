@@ -87,11 +87,12 @@ async function factsFor(db: Db, clients: Client[], today: string) {
           contactResult: notes.contactResult,
           goalId: notes.goalId,
           contactDetails: notes.contactDetails,
+          workMethod: notes.workMethod,
           clinicalForm: notes.clinicalForm,
         })
         .from(notes)
-        // A note is a contact or a try at one. Named, so a kind of note about
-        // work on the client's behalf would count as neither.
+        // A note is a contact or a try at one. Work on the client's behalf
+        // (on_behalf) is neither.
         .where(and(inArray(notes.episodeId, episodeIds), inArray(notes.contactResult, ["contacted", "no_contact"]))),
       planIds.length ? db.select().from(carePlans).where(inArray(carePlans.id, planIds)) : [],
       planIds.length ? db.select().from(carePlanGoals).where(and(inArray(carePlanGoals.carePlanId, planIds), isNull(carePlanGoals.voidedAt))) : [],
@@ -232,6 +233,8 @@ async function factsFor(db: Db, clients: Client[], today: string) {
         reached: n.contactResult === "contacted",
         goalId: n.goalId,
         details: n.contactDetails,
+        // Housing work says how in its own box, not the contact's.
+        method: n.workMethod && n.workMethod !== "collateral" ? n.workMethod : (n.contactDetails?.method ?? null),
         hasSessionTime: n.clinicalForm !== null,
       })),
       plan: plan && {

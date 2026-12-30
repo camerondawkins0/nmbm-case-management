@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { SetURLSearchParams } from "react-router-dom";
-import { authorsOn, filterHistory, servicesOn, type HistoryFilter } from "@nmbm/shared";
+import { CONTACT_RESULT_LABELS, CONTACT_RESULTS, authorsOn, filterHistory, servicesOn, type HistoryFilter } from "@nmbm/shared";
 import type { ParticipantNote } from "../lib/types.js";
 
 // The address's names for the filters. They're in the address so opening a
@@ -43,8 +43,12 @@ export function HistoryFilters({ history }: { history: ReturnType<typeof useHist
           Contact
           <select className="nmbm-control w-auto" value={filter.result} onChange={(e) => change({ result: e.target.value })}>
             <option value="">Any</option>
-            <option value="contacted">Reached</option>
-            <option value="no_contact">No contact</option>
+            {/* On their behalf only where there is some: most records have none. */}
+            {CONTACT_RESULTS.filter((r) => r !== "on_behalf" || filter.result === r || notes.some((n) => n.contactResult === r)).map((r) => (
+              <option key={r} value={r}>
+                {CONTACT_RESULT_LABELS[r]}
+              </option>
+            ))}
           </select>
         </label>
       )}

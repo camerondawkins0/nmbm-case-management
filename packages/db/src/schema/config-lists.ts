@@ -1,7 +1,7 @@
 import { pgTable, uuid, text, timestamp, integer, boolean, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { users } from "./users.js";
-import { consentTypeEnum, contactResultEnum } from "./enums.js";
-import type { ClinicalNoteForm } from "@nmbm/shared";
+import { consentTypeEnum, contactResultEnum, housingActivityEnum } from "./enums.js";
+import type { ClinicalNoteForm, CsService } from "@nmbm/shared";
 
 // The lists other pages offer, kept by NMBM's administrator (migration
 // 0020). Which lists exist, and what each is for, is in @nmbm/shared
@@ -20,6 +20,11 @@ export const configListItems = pgTable("config_list_items", {
   // Housing exit outcomes only: what the outcome counts as in the
   // quarterly figures (EXIT_OUTCOME_COUNTS). Migration 0022.
   exitCounts: text("exit_counts").array(),
+  // Note services only: notes for it count as housing work (migration
+  // 0055), under one of these Community Supports, logged as this activity.
+  // Both or neither.
+  housingServices: text("housing_services").array().$type<CsService[]>(),
+  housingActivity: housingActivityEnum("housing_activity"),
   sortOrder: integer("sort_order").notNull().default(0),
   createdById: uuid("created_by_id").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

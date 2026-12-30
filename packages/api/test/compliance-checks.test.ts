@@ -25,14 +25,10 @@ const enrolled = "2026-08-01"; // 60 days is 2026-09-30, 30 is 2026-08-31
 const rules: CheckRules = { today, reassessmentDays: 180, setUp: new Set(REPORT_TOPICS) };
 
 type Note = ClientFacts["notes"][number];
-const note = (serviceDate: string, activities: ContactActivity[] = [], extra: Partial<Note> = {}): Note => ({
-  serviceDate,
-  reached: true,
-  goalId: "g1",
-  details: { time: "10:00", method: "phone", activities, attendees: activities.includes("case_conference") ? "Dr. Lee" : null },
-  hasSessionTime: false,
-  ...extra,
-});
+const note = (serviceDate: string, activities: ContactActivity[] = [], extra: Partial<Note> = {}): Note => {
+  const details = "details" in extra ? extra.details! : ({ time: "10:00", method: "phone", activities, attendees: activities.includes("case_conference") ? "Dr. Lee" : null } as Note["details"]);
+  return { serviceDate, reached: true, goalId: "g1", method: details?.method ?? null, hasSessionTime: false, ...extra, details };
+};
 const all = (mark: "yes" | "not_needed" = "yes") => Object.fromEntries(COVERAGE_ITEMS.map((k) => [k, mark])) as CarePlanCoverage;
 
 const complete: ClientFacts = {

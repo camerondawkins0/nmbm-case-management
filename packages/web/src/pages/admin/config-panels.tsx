@@ -7,6 +7,10 @@ import {
   CONSENT_TYPE_LABELS,
   CONSENT_TYPES,
   CS_SERVICE_LABELS,
+  type CsService,
+  HOUSING_ACTIVITIES,
+  type HousingActivity,
+  NOTE_HOUSING_SERVICES,
   CS_UNIT_LABELS,
   DEPOSIT_PURPOSE_LABELS,
   EXIT_OUTCOME_COUNT_LABELS,
@@ -37,6 +41,8 @@ export type AdminItem = {
   description: string | null;
   consentType: ConsentType | null;
   exitCounts: ExitOutcomeCount[] | null;
+  housingServices: CsService[] | null;
+  housingActivity: HousingActivity | null;
   retiredAt: string | null;
   notesUsing: number;
   templatesUsing: number;
@@ -168,6 +174,9 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
       n > 0 && `${n} subcategor${n === 1 ? "y" : "ies"}`,
       item.consentType && CONSENT_TYPE_LABELS[item.consentType],
       isOutcomes && countsWords(item.exitCounts),
+      item.housingServices &&
+        item.housingActivity &&
+        `counts as housing work: ${item.housingServices.map((s) => CS_SERVICE_LABELS[s]).join(" or ")}, ${HOUSING_ACTIVITY_LABELS[item.housingActivity].toLowerCase()}`,
       item.description,
       ...usedOn(item),
     ].filter(Boolean);
@@ -190,7 +199,11 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
           noun={item.parentId ? "subcategory" : noun}
           initial={item}
           // One level deep: a service with subcategories stays where it is.
-          parents={nested && !list.items.some((x) => x.parentId === item.id) ? active.filter((x) => x.id !== item.id) : undefined}
+          parents={
+            nested && !list.items.some((x) => x.parentId === item.id) ? active.filter((x) => x.id !== item.id && !x.housingServices) : undefined
+          }
+          // A service that's broken down is marked on its subcategories.
+          isNoteService={nested && !list.items.some((x) => x.parentId === item.id)}
           busy={busy}
           submitLabel="Save"
           onCancel={() => setEditing(null)}
@@ -313,6 +326,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
             <ItemForm
               key={list.items.length}
               isForms={false}
+              isNoteService
               noun="subcategory"
               busy={busy}
               submitLabel="Add subcategory"
@@ -366,6 +380,7 @@ export function ListEditor({ listKey, list, onChanged }: { listKey: ConfigListKe
         <summary className="cursor-pointer text-sm font-medium text-ds-ink">Add {article(noun)} {noun}</summary>
         <div className="mt-2">
           <ItemForm
+            isNoteService={nested}
             key={list.items.length}
             isForms={isForms}
             isOutcomes={isOutcomes}
@@ -425,6 +440,7 @@ const article = (w: string) => (/^[aeiou]/i.test(w) ? "an" : "a");
 function ItemForm({
   isForms,
   isOutcomes = false,
+  isNoteService = false,
   noun,
   initial,
   parents,
@@ -435,6 +451,8 @@ function ItemForm({
 }: {
   isForms: boolean;
   isOutcomes?: boolean;
+  // Notes can name it, so it can count as housing work.
+  isNoteService?: boolean;
   noun: string;
   initial?: AdminItem;
   // The services an existing one can go under, where that's possible.
@@ -446,6 +464,7 @@ function ItemForm({
     description: string | null;
     consentType?: ConsentType;
     exitCounts?: ExitOutcomeCount[];
+    housingWork?: { services: CsService[]; activity: HousingActivity } | null;
     parentId?: string | null;
   }) => Promise<unknown>;
   onCancel?: () => void;
@@ -455,6 +474,9 @@ function ItemForm({
   const [consentType, setConsentType] = useState<ConsentType>(initial?.consentType ?? "release_of_information");
   const [exitCounts, setExitCounts] = useState<ExitOutcomeCount[]>(initial?.exitCounts ?? []);
   const [parentId, setParentId] = useState(initial?.parentId ?? "");
+  // "" for not housing work; else the Community Supports, joined.
+  const [housing, setHousing] = useState(initial?.housingServices?.join() ?? "");
+  const [activity, setActivity] = useState<HousingActivity | "">(initial?.housingActivity ?? "");
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
@@ -465,6 +487,9 @@ function ItemForm({
           description: description.trim() || null,
           ...(isForms ? { consentType } : {}),
           ...(isOutcomes ? { exitCounts } : {}),
+          ...(isNoteService
+            ? { housingWork: housing && activity ? { services: housing.split(",") as CsService[], activity } : null }
+            : {}),
           ...(parents ? { parentId: parentId || null } : {}),
         });
       }}
@@ -521,6 +546,39 @@ function ItemForm({
             ))}
           </span>
         </fieldset>
+      )}
+      {isNoteService && (
+        <label className="ds-field">
+          Counts as housing work
+          <select value={housing} onChange={(e) => setHousing(e.target.value)} className="nmbm-control">
+            <option value="">No</option>
+            {NOTE_HOUSING_SERVICES.map((s) => (
+              <option key={s} value={s}>
+                Yes, {CS_SERVICE_LABELS[s]}
+              </option>
+            ))}
+            <option value={NOTE_HOUSING_SERVICES.join()}>Yes, either of them</option>
+          </select>
+        </label>
+      )}
+      {isNoteService && housing && (
+        <label className="ds-field">
+          Logged as
+          <select required value={activity} onChange={(e) => setActivity(e.target.value as HousingActivity)} className="nmbm-control">
+            <option value="">Choose an activity…</option>
+            {HOUSING_ACTIVITIES.map((a) => (
+              <option key={a} value={a}>
+                {HOUSING_ACTIVITY_LABELS[a]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {isNoteService && housing && (
+        <p className="text-xs text-ds-muted sm:col-span-2">
+          Notes for it ask how long the work took and how it was done, and go on the client's housing log under an approved authorization that
+          covers their date. Until there is one, they wait on the Housing tab.
+        </p>
       )}
       <label className="ds-field sm:col-span-2">
         Description (optional)

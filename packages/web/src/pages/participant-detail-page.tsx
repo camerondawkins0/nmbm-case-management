@@ -16,7 +16,7 @@ import type {
 import { KioskHandover } from "../components/kiosk-handover.js";
 import { LinkHandover } from "../components/participant-link.js";
 import type { EpisodeClosureReason } from "@nmbm/shared";
-import { CarePlanPills, MolinaLetterPill, NoContactPill, Pill } from "../components/flags.js";
+import { CarePlanPills, ContactPill, MolinaLetterPill, NoContactPill, Pill } from "../components/flags.js";
 import { CarePlanSection } from "../components/care-plan-section.js";
 import { CategoryTag } from "../components/care-plan-goals.js";
 import { ConsentsSection } from "../components/consents-section.js";
@@ -91,6 +91,8 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
   // with it, so the two are tracked separately.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // The button refused can be well down a long tab, and this is at the top.
+  const errorShown = useCallback((el: HTMLElement | null) => el?.scrollIntoView({ block: "center" }), []);
   // Moved on when a receipt goes up from another tab, so Documents reads its
   // list again.
   const [documentsVersion, setDocumentsVersion] = useState(0);
@@ -273,7 +275,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
         </p>
       )}
       {actionError && (
-        <p className="nmbm-alert nmbm-alert--alert mt-4">
+        <p key={actionError} ref={errorShown} role="alert" className="nmbm-alert nmbm-alert--alert mt-4">
           {actionError}
         </p>
       )}
@@ -367,9 +369,7 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
                         ) : (
                           <span className="ds-contact-row__text">{note.body}</span>
                         )}
-                        <Pill tone={note.contactResult === "contacted" ? "ok" : "warn"}>
-                          {note.contactResult === "contacted" ? "Reached" : "No contact"}
-                        </Pill>
+                        <ContactPill result={note.contactResult} />
                       </span>
                       {/* The care plan goal it was for, when the writer said. */}
                       {note.goalId && (
@@ -466,7 +466,18 @@ export default function ParticipantDetailPage({ me }: { me: Me }) {
       <TabPanel id="housing" active={tab} idPrefix="record">
         <div className="ds-col">
             <PlacementsPanel participantId={record.id} me={me} />
-            <HousingSection record={record} me={me} onChanged={setNotice} onError={setActionError} />
+            <HousingSection
+              record={record}
+              me={me}
+              onChanged={(message) => {
+                setActionError(null);
+                setNotice(message);
+              }}
+              onError={(message) => {
+                setNotice(null);
+                setActionError(message);
+              }}
+            />
         </div>
       </TabPanel>
 

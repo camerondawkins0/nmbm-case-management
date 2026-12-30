@@ -41,7 +41,7 @@ const trackedOnly = and(
 );
 
 // The first contact note on the stay the referral became, written since it
-// came in. Which moment it stands for is noteContactAt's to say.
+// came in. A call to their landlord isn't one: nobody tried to reach them. Which moment it stands for is noteContactAt's to say.
 const firstNotes = async (db: Db, ids: string[], reachedOnly: boolean) =>
   (await db.execute(sql`
     select r.id as "referralId", n.id as "noteId", n.service_date::text as "serviceDate", n.created_at as "writtenAt", n.contact_details->>'time' as "time", u.display_name as "authorName"
@@ -54,7 +54,7 @@ const firstNotes = async (db: Db, ids: string[], reachedOnly: boolean) =>
         and (contact_details->>'time' is null
           or (service_date + (contact_details->>'time')::time) at time zone 'America/Los_Angeles' >= date_trunc('minute', r.received_at))
         and service_date >= (r.received_at at time zone 'America/Los_Angeles')::date
-        ${reachedOnly ? sql`and contact_result = 'contacted'` : sql``}
+        ${reachedOnly ? sql`and contact_result = 'contacted'` : sql`and contact_result <> 'on_behalf'`}
       order by service_date, contact_details->>'time' nulls last, created_at
       limit 1
     ) n on true

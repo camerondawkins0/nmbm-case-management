@@ -60,7 +60,7 @@ export type ClientFacts = {
   /** Attempts logged on that referral. */
   attempts: { day: string; method: OutreachMethod; reached: boolean }[];
   /** Every contact note on the stay. */
-  notes: { serviceDate: string; reached: boolean; goalId: string | null; details: NoteContactDetails | null; hasSessionTime: boolean }[];
+  notes: { serviceDate: string; reached: boolean; goalId: string | null; details: NoteContactDetails | null; method: OutreachMethod | "video" | null; hasSessionTime: boolean }[];
   plan: {
     firstApprovedOn: string | null;
     coverage: CarePlanCoverage;
@@ -293,7 +293,7 @@ export function checkClient(f: ClientFacts, rules: CheckRules): Record<number, R
     29: () =>
       ecmOnly(() => {
         const coaching = did("health_coaching");
-        if (coaching.some((n) => (n.details!.time || n.hasSessionTime) && n.details!.method)) return met;
+        if (coaching.some((n) => (n.details!.time || n.hasSessionTime) && n.method)) return met;
         return missing(coaching.length > 0 ? "The coaching note has no time or method" : "No health education or coaching note");
       }),
     34: () => {
@@ -324,7 +324,7 @@ export function outreachCheck(f: ClientFacts, r: NonNullable<ClientFacts["referr
   const from = r.receivedDate;
   const tries = [
     ...f.attempts,
-    ...f.notes.filter((n) => n.serviceDate >= from).map((n) => ({ day: n.serviceDate, method: n.details?.method ?? null, reached: n.reached })),
+    ...f.notes.filter((n) => n.serviceDate >= from).map((n) => ({ day: n.serviceDate, method: n.method, reached: n.reached })),
   ].sort((a, b) => a.day.localeCompare(b.day));
   const firstReached = tries.find((t) => t.reached)?.day ?? null;
   const until = [firstReached, f.enrollment?.enrollmentDate ?? null, today].filter((d): d is string => d !== null && d >= from).sort()[0] ?? today;

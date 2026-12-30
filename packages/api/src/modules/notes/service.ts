@@ -13,6 +13,7 @@ import {
   type NoteContactDetailsInput,
   type NoteCreate,
   type Permission,
+  type ServiceContactMethod,
 } from "@nmbm/shared";
 import { noContactState } from "../../lib/rules.js";
 import * as repository from "./repository.js";
@@ -23,6 +24,8 @@ import { assertNoteService, assertNoteTemplate } from "../config/service.js";
 import { builtNoteContent } from "../config/note-template-builder.js";
 import { assertNoteGoal } from "../care-plans/goals.js";
 import { claimForNote, endWithNote } from "./drafts.js";
+import { lockClient } from "../../lib/client-lock.js";
+import { noteWork, syncHousingLog, workLink } from "../housing/work-notes.js";
 
 // A contact can be written up any time after the day it happened, but it
 // can't have happened tomorrow. Earlier than the stay is allowed: NMBM
@@ -70,10 +73,14 @@ export function checkedContactDetails(
   sent: NoteContactDetailsInput | null | undefined,
   contactResult: ContactResult,
   clinicalForm: ClinicalNoteForm | null,
+  workMethod: ServiceContactMethod | null,
 ): NoteContactDetails | null {
-  const details = normalContactDetails(sent);
+  // Housing work with the client already says how (work_method), so the
+  // method isn't kept twice, where the two could disagree.
+  const hasMethod = contactResult === "contacted" && workMethod !== null;
+  const details = normalContactDetails(sent && hasMethod ? { ...sent, method: null } : sent);
   if (!details) return null;
-  const problems = contactDetailsProblems(details, { reached: contactResult === "contacted", hasSessionTime: clinicalForm !== null });
+  const problems = contactDetailsProblems(details, { reached: contactResult === "contacted", hasSessionTime: clinicalForm !== null, hasMethod });
   if (problems.length > 0) throw unprocessable(problems.join(". "));
   return details;
 }
@@ -145,16 +152,20 @@ export async function recordNote(
   const template = await assertNoteTemplate(db, input.templateId, { userId: authorId, held, participantId: input.participantId });
   if (template.goalRequired && !goalId) throw goalNeeded(template.name);
   const content = await templateContent(db, template, input, input.contactResult);
-  const contactDetails = checkedContactDetails(input.contactDetails, input.contactResult, content.clinicalForm);
+  const work = noteWork((await workLink(db, serviceId)) !== null, input.contactResult, input);
+  const contactDetails = checkedContactDetails(input.contactDetails, input.contactResult, content.clinicalForm, work.workMethod);
 
-  const note = await db.transaction(async (raw) => {
+  const { note, housing } = await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
+    // Before the note is written: an authorization approved at the same
+    // moment either sees this note waiting, or is seen by it.
+    if (work.workMinutes) await lockClient(tx, input.participantId);
     // With the note, in one transaction: a draft left open beside its own
     // note would be offered to be finished, and filed, a second time.
     const draftId = input.draftId ? await claimForNote(tx, input.draftId, authorId, input.participantId) : null;
     const row = await repository.insert(
       tx,
-      { ...input, ...content, contactDetails, templateId: template.id, serviceDate, serviceId, goalId },
+      { ...input, ...content, ...work, contactDetails, templateId: template.id, serviceDate, serviceId, goalId },
       authorId,
       { clinicalReview, selfApproved, authorClinical },
     );
@@ -170,7 +181,7 @@ export async function recordNote(
       entityId: row!.id,
       detail: `Date of service ${serviceDate}`,
     });
-    return row!;
+    return { note: row!, housing: await syncHousingLog(tx, row!, authorId, { authorizationId: input.authorizationId, ask: true }) };
   });
   if (!selfApproved) await notifyReviewers(db, note, authorId);
 
@@ -190,5 +201,5 @@ export async function recordNote(
     disenrollmentLetterSentAt: episode.disenrollmentLetterSentAt,
   });
 
-  return { note, noContact: state };
+  return { note, noContact: state, housing };
 }

@@ -5,11 +5,12 @@ import * as clientAssistance from "./0003-client-assistance.js";
 import * as serviceSubcategories from "./0004-service-subcategories.js";
 import * as firstOutreach from "./0005-first-outreach.js";
 import * as complianceReport from "./0006-compliance-report.js";
+import * as housingWorkNotes from "./0007-housing-work-notes.js";
 
 // In order, each applied once per database and recorded by name in
 // synthetic_data.applied. Never rename or edit one that has shipped:
 // like a schema migration, a database that has it won't run it again.
-// Add the next as 0007-…, and append it here.
+// Add the next as 0008-…, and append it here.
 export type SyntheticStep = { name: string; run: (db: Db) => Promise<string> };
 
 export const STEPS: SyntheticStep[] = [
@@ -19,4 +20,5 @@ export const STEPS: SyntheticStep[] = [
   { name: "0004_service_subcategories", run: serviceSubcategories.run },
   { name: "0005_first_outreach", run: firstOutreach.run },
   { name: "0006_compliance_report", run: complianceReport.run },
+  { name: "0007_housing_work_notes", run: housingWorkNotes.run },
 ];

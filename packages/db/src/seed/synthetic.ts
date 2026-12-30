@@ -291,7 +291,7 @@ const FIXTURES: Fixture[] = [
   },
 ];
 
-const NOTE_BODIES: Record<ContactResult, string[]> = {
+const NOTE_BODIES: Record<Exclude<ContactResult, "on_behalf">, string[]> = {
   contacted: [
     "Home visit completed. Reviewed medication list and confirmed next clinic appointment.",
     "Spoke by phone. Client reports transportation is the main barrier this month.",
@@ -502,7 +502,7 @@ async function main() {
     const noteIds: string[] = [];
     for (const [index, result] of fixture.contacts.entries()) {
       const when = daysAgo(Math.max(fixture.enrolledDaysAgo - index * 3, 0));
-      const bodies = NOTE_BODIES[result];
+      const bodies = NOTE_BODIES[result as Exclude<ContactResult, "on_behalf">];
       const supervisorApproved = result === "contacted" && index === 0;
       const [note] = await db.insert(notes).values({
         participantId: participant.id,

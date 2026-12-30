@@ -28,6 +28,7 @@ export function UnfinishedNoteText({ note }: { note: UnfinishedNote }) {
           </>
         )}
         {note.contactResult === "no_contact" && " · could not reach"}
+        {note.contactResult === "on_behalf" && " · on their behalf"}
       </p>
       {note.excerpt && <p className="mt-1 line-clamp-2 text-xs text-ds-muted">{note.excerpt}</p>}
     </>

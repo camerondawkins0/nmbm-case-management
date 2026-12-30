@@ -379,6 +379,13 @@
       "when": 1767571200000,
       "tag": "0054_compliance_report",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1767657600000,
+      "tag": "0055_housing_work_notes",
+      "breakpoints": true
     }
   ]
 }

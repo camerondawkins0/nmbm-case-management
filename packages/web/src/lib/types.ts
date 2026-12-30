@@ -170,6 +170,16 @@ export type ParticipantNote = {
   status: NoteStatus;
   reviewNote: string | null;
   approvedAt: string | null;
+  // Housing work: how long it took and how it was done.
+  workMinutes: number | null;
+  workMethod: ServiceContactMethod | null;
+  // The authorization it's logged under; null while it waits for one, once
+  // somebody has taken it off the log, or when it isn't housing work.
+  housingAuthorizationId: string | null;
+  housingAuthorizationNumber: string | null;
+  housingOffReason: string | null;
+  // Its service counts as housing work today.
+  housingCounts: boolean;
 };
 
 // What a note said before one of its author's changes.
@@ -184,6 +194,9 @@ export type NoteRevision = {
   templateName: string | null;
   contactDetails: NoteContactDetails | null;
   body: string;
+  // Housing work: how long it took and how it was done.
+  workMinutes: number | null;
+  workMethod: ServiceContactMethod | null;
   status: NoteStatus;
   approvedByName: string | null;
   approvedAt: string | null;
@@ -325,6 +338,9 @@ export type PendingNote = {
   serviceDate: string;
   serviceName: string | null;
   contactDetails: NoteContactDetails | null;
+  // Housing work: how long it took and how it was done.
+  workMinutes: number | null;
+  workMethod: ServiceContactMethod | null;
   clinicalReview: boolean;
   authorClinical: boolean | null;
   createdAt: string;
@@ -747,6 +763,8 @@ export type RecordExport = {
     status: NoteStatus;
     reviewNote: string | null;
     approvedAt: string | null;
+    workMinutes: number | null;
+    workMethod: ServiceContactMethod | null;
   }[];
   carePlans: {
     status: CarePlanStatus;
@@ -1078,6 +1096,7 @@ export type HousingStatusRow = Voidable & {
 };
 export type CsAuthorizationRow = Voidable & {
   id: string;
+  episodeId: string;
   service: CsService;
   status: "requested" | "approved" | "denied";
   state: CsAuthorizationState | "void";
@@ -1110,8 +1129,33 @@ export type HousingServiceRow = Voidable & {
   minutes: number;
   activity: HousingActivity;
   contactMethod: ServiceContactMethod;
+  // What was done: its own text, or its contact note's.
   note: string;
+  // The contact note this is, that note's review and the service it names;
+  // null on work logged before housing work was written as notes.
+  noteId: string | null;
+  noteStatus: NoteStatus | null;
+  serviceName: string | null;
   authorName: string | null;
+};
+// Housing work written as a note and not on the log: waiting for an
+// authorization that covers it, or taken off by somebody.
+export type WaitingHousingNote = {
+  noteId: string;
+  episodeId: string;
+  serviceDate: string;
+  minutes: number;
+  contactMethod: ServiceContactMethod;
+  serviceName: string | null;
+  // What it counts as (Settings); null if that's since been turned off.
+  services: CsService[] | null;
+  activity: HousingActivity | null;
+  text: string;
+  status: NoteStatus;
+  authorName: string | null;
+  offAt: string | null;
+  offByName: string | null;
+  offReason: string | null;
 };
 export type TenancyRow = Voidable & {
   id: string;
@@ -1152,6 +1196,9 @@ export type HousingRecord = {
   statuses: HousingStatusRow[];
   authorizations: CsAuthorizationRow[];
   services: HousingServiceRow[];
+  waiting: WaitingHousingNote[];
+  // Housing work is written as notes here (Settings).
+  logsAsNotes: boolean;
   tenancies: TenancyRow[];
   deposits: DepositRow[];
 };

@@ -210,6 +210,15 @@ const noteSelection = {
   status: notes.status,
   reviewNote: notes.reviewNote,
   approvedAt: notes.approvedAt,
+  // Housing work (housing/work-notes.ts): what was done, and the
+  // authorization it's logged under. None, with minutes, is waiting, unless
+  // somebody took it off.
+  workMinutes: notes.workMinutes,
+  workMethod: notes.workMethod,
+  housingOffReason: notes.housingOffReason,
+  housingAuthorizationId: sql<string | null>`(select hs.authorization_id from "housing_services" hs where hs.note_id = "notes"."id" and hs.voided_at is null)`,
+  housingAuthorizationNumber: sql<string | null>`(select ca.authorization_number from "housing_services" hs join "cs_authorizations" ca on ca.id = hs.authorization_id where hs.note_id = "notes"."id" and hs.voided_at is null)`,
+  housingCounts: sql<boolean>`exists (select 1 from "config_list_items" s where s.id = "notes"."service_id" and s.housing_services is not null)`,
 };
 
 function noteQuery(db: Db) {

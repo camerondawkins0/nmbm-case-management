@@ -308,7 +308,7 @@ export function BillingSection({
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className={h3}>Billed Community Supports</h3>
             {(() => {
-              const csOwed = data.csLines.filter((l) => l.state === "ready" || l.state === "no_contract");
+              const csOwed = data.csLines.filter((l) => l.state === "ready" || l.state === "no_contract" || l.state === "awaiting_note");
               return csOwed.length > 0 ? (
                 <span className="text-xs text-ds-muted">
                   {csOwed.length} not yet invoiced · {money(sumOf(csOwed))}
@@ -541,11 +541,14 @@ function EndForm({ busy, onCancel, onSubmit }: { busy: boolean; onCancel: () => 
 export function NoteBillingSection({
   noteId,
   contactResult,
+  housingWork,
   canWrite,
   me,
 }: {
   noteId: string;
   contactResult: string;
+  // It's on the housing log, or could be, which bills on the Housing tab.
+  housingWork: boolean;
   canWrite: boolean;
   me: Me;
 }) {
@@ -562,6 +565,9 @@ export function NoteBillingSection({
   }, [noteId]);
   useEffect(load, [load]);
   if (!data) return null;
+  // Work without the client is never ECM: nothing to say, unless it was once
+  // billed as it.
+  if (contactResult === "on_behalf" && data.encounters.length === 0) return null;
 
   const live = data.encounters.find((e) => !e.voidedAt) ?? null;
   const voided = data.encounters.filter((e) => e.voidedAt);
@@ -606,7 +612,10 @@ export function NoteBillingSection({
           <p className="text-ds-secondary">
             Not billed. The client was enrolled in ECM under {data.covering.contractName} on this day.
           </p>
-          {records && (
+          {housingWork && (
+            <p className="mt-1 text-ds-muted">This note is housing work. Bill it here as ECM or on the Housing tab as Community Supports, not both.</p>
+          )}
+          {records && data.codes.length > 0 && (
             <button className={`${small} mt-2`} onClick={() => setEditing("new")}>
               Add billing
             </button>
@@ -614,8 +623,9 @@ export function NoteBillingSection({
         </div>
       ) : (
         <p className="mt-2 text-sm text-ds-muted">
-          The client had no ECM enrollment on this day, so this note can't be billed. Enrollments are recorded on the
-          client's Case tab.
+          {housingWork
+            ? "This note is housing work, billed on the Housing tab as Community Supports. It can't be billed as ECM: the client had no ECM enrollment on this day."
+            : "The client had no ECM enrollment on this day, so this note can't be billed. Enrollments are recorded on the client's Case tab."}
         </p>
       )}
       {voided.length > 0 && (

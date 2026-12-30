@@ -10,6 +10,7 @@ import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_STATUSES,
 } from "./enums.js";
+import { SERVICE_CONTACT_METHODS, workMinutesSchema } from "./housing.js";
 import { noteContactDetailsSchema } from "./care-record.js";
 import { participantDetailsSchema } from "./participant-details.js";
 import { intakeFormSubmissionSchema, intakeHandoffSchema, readmissionIntakeSchema } from "./intake-forms.js";
@@ -112,6 +113,12 @@ export const participantListQuerySchema = z.object({
 });
 export type ParticipantListQuery = z.infer<typeof participantListQuerySchema>;
 
+const housingWorkFields = {
+  workMinutes: workMinutesSchema.nullish(),
+  workMethod: z.enum(SERVICE_CONTACT_METHODS).nullish(),
+  authorizationId: z.string().uuid().nullish(),
+};
+
 // M5: basic contact info, ECM Comp Needs Assessment info, health
 // insurance, care plan — free-text body plus a structured contact result
 // so the no-contact counter (M6) can be derived without parsing text.
@@ -149,6 +156,10 @@ export const noteCreateSchema = z.object({
   // The time, how it was made, what it covered and who was there
   // (care-record.ts). Never required.
   contactDetails: noteContactDetailsSchema.nullish(),
+  // Housing work only (a service marked so in Settings): how long it took,
+  // how it was done, and which authorization it goes on when more than one
+  // covers the day.
+  ...housingWorkFields,
 });
 export type NoteCreate = z.infer<typeof noteCreateSchema>;
 
@@ -172,6 +183,7 @@ export const noteReviseSchema = z.object({
   goalId: z.string().uuid().nullish(),
   // Left out, the note keeps what it says; null takes it all off.
   contactDetails: noteContactDetailsSchema.nullish(),
+  ...housingWorkFields,
 });
 export type NoteRevise = z.infer<typeof noteReviseSchema>;
 

@@ -3,6 +3,7 @@ import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
 import { fundingSources } from "./funding.js";
+import { notes } from "./notes.js";
 import {
   csServiceEnum,
   csAuthorizationStatusEnum,
@@ -75,7 +76,10 @@ export const housingServices = pgTable("housing_services", {
   minutes: integer("minutes").notNull(),
   activity: housingActivityEnum("activity").notNull(),
   contactMethod: serviceContactMethodEnum("contact_method").notNull(),
-  note: text("note").notNull(),
+  // The contact note this is (migration 0055), whose text says what was
+  // done; or, for work logged before that, the text itself. One of them.
+  noteId: uuid("note_id").references(() => notes.id),
+  note: text("note"),
   authorId: uuid("author_id").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   ...voided,

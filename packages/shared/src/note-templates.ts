@@ -111,6 +111,7 @@ export const NOTE_CORE_FIELD_INFO: { id: string; label: string; type: QuestionTy
     options: [
       { value: "contacted", label: "Reached them" },
       { value: "no_contact", label: "Could not reach" },
+      { value: "on_behalf", label: "Worked on their behalf" },
     ],
   },
 ];

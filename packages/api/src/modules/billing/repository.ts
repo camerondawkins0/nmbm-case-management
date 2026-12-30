@@ -70,7 +70,8 @@ export async function findCode(db: Db, eventType: string, staffType: string | nu
 // note recording no contact. What's saved is still worked out on the
 // server from the kind and delivery (service.derive); this is the menu.
 export async function codesForNote(db: Db, note: { contactResult: string; authorClinical: boolean | null }) {
-  if (note.authorClinical === null) return [];
+  // Housing work done without the client isn't ECM (service.derive).
+  if (note.authorClinical === null || note.contactResult === "on_behalf") return [];
   const staffType = note.authorClinical ? "clinical" : "non_clinical";
   return db
     .select({

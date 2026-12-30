@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { CONSENT_TYPES, CONTACT_RESULTS } from "./enums.js";
+import { CONSENT_TYPES, CLIENT_CONTACT_RESULTS } from "./enums.js";
+import { HOUSING_ACTIVITIES, NOTE_HOUSING_SERVICES } from "./housing.js";
 import { EXIT_OUTCOME_COUNTS } from "./interim-housing.js";
 import { CLINICAL_NOTE_FORMS } from "./clinical-notes.js";
 import { NOTE_TEMPLATE_STARTS } from "./note-templates.js";
@@ -125,11 +126,22 @@ const description = z.string().trim().max(300, "Keep the description under 300 c
 // Housing exit outcomes only: what the outcome counts as in the figures.
 const exitCounts = z.array(z.enum(EXIT_OUTCOME_COUNTS)).max(EXIT_OUTCOME_COUNTS.length).nullish();
 
+// Note services only: notes for this service count as housing work, under
+// either of these Community Supports, logged as this activity. Null turns
+// it off.
+const housingWork = z
+  .object({
+    services: z.array(z.enum(NOTE_HOUSING_SERVICES)).min(1, "Choose which Community Support it counts under").max(NOTE_HOUSING_SERVICES.length),
+    activity: z.enum(HOUSING_ACTIVITIES),
+  })
+  .nullish();
+
 export const configItemCreateSchema = z.object({
   label,
   description,
   consentType: z.enum(CONSENT_TYPES).nullish(),
   exitCounts,
+  housingWork,
   // The service a new subcategory goes under.
   parentId: z.string().uuid().nullish(),
 });
@@ -141,6 +153,7 @@ export const configItemUpdateSchema = z
     description,
     consentType: z.enum(CONSENT_TYPES).nullish(),
     exitCounts,
+    housingWork,
     // Moves an item under a service, or (null) out to be one of its own.
     parentId: z.string().uuid().nullish(),
   })
@@ -171,7 +184,7 @@ const templateFields = {
   name: z.string().trim().min(1, "Give the template a name").max(80, "Keep the name under 80 characters"),
   body: z.string().trim().max(4000, "Keep the text under 4,000 characters"),
   serviceId: z.string().uuid().nullish(),
-  contactResult: z.enum(CONTACT_RESULTS).nullish(),
+  contactResult: z.enum(CLIENT_CONTACT_RESULTS).nullish(),
   description: z.string().trim().max(500, "Keep the description under 500 characters").nullish(),
   roleIds: z.array(z.string().uuid()).max(50).optional(),
   tagIds: z.array(z.string().uuid()).max(100).optional(),

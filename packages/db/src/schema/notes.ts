@@ -4,7 +4,7 @@ import type { Answers, ClinicalNoteContent, ClinicalNoteForm, NoteContactDetails
 import { participants } from "./participants.js";
 import { episodes } from "./episodes.js";
 import { users } from "./users.js";
-import { contactResultEnum, noteStatusEnum } from "./enums.js";
+import { contactResultEnum, noteStatusEnum, serviceContactMethodEnum } from "./enums.js";
 import { configListItems, noteTemplates } from "./config-lists.js";
 import { carePlanGoals } from "./care-plans.js";
 
@@ -47,6 +47,16 @@ export const notes = pgTable("notes", {
   // The time, how it was made, what it covered and who was there
   // (migration 0054). Null when nobody said.
   contactDetails: jsonb("contact_details").$type<NoteContactDetails>(),
+  // Housing work (migration 0055): how long it took and how it was done.
+  // Null on every other note, and on ones from before this.
+  workMinutes: integer("work_minutes"),
+  workMethod: serviceContactMethodEnum("work_method"),
+  // Somebody decided it doesn't belong on the housing log, so it isn't put
+  // back there on its own. Where it stands otherwise is worked out from
+  // the authorizations, never stored.
+  housingOffAt: timestamp("housing_off_at", { withTimezone: true }),
+  housingOffById: uuid("housing_off_by_id").references(() => users.id),
+  housingOffReason: text("housing_off_reason"),
   // U6: CHW supervisor / Program Manager approval, or Clinical Director
   // for APCC/ACSW intern notes.
   status: noteStatusEnum("status").notNull().default("pending_review"),
@@ -79,6 +89,8 @@ export const noteRevisions = pgTable("note_revisions", {
   templateVersionId: uuid("template_version_id"),
   templateAnswers: jsonb("template_answers").$type<Answers>(),
   contactDetails: jsonb("contact_details").$type<NoteContactDetails>(),
+  workMinutes: integer("work_minutes"),
+  workMethod: serviceContactMethodEnum("work_method"),
   status: noteStatusEnum("status").notNull(),
   reviewNote: text("review_note"),
   approvedById: uuid("approved_by_id").references(() => users.id),

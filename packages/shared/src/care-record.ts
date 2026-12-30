@@ -225,11 +225,11 @@ export type NoteContactDetailsInput = z.input<typeof noteContactDetailsSchema>;
 /**
  * What has to be there for what was ticked, in words; empty when it all is.
  * A clinical note's own session times say when it was, so it isn't asked
- * for the time twice.
+ * for the time twice; housing work says how it was done in the same way.
  */
 export function contactDetailsProblems(
   d: Pick<NoteContactDetails, "time" | "method" | "activities" | "attendees">,
-  { reached, hasSessionTime = false }: { reached: boolean; hasSessionTime?: boolean },
+  { reached, hasSessionTime = false, hasMethod = false }: { reached: boolean; hasSessionTime?: boolean; hasMethod?: boolean },
 ): string[] {
   const problems: string[] = [];
   if (!reached && d.activities.length > 0) problems.push("What a contact included is for one where you reached somebody");
@@ -238,7 +238,7 @@ export function contactDetailsProblems(
     if (!d.attendees) problems.push("List who was at the case conference");
     if (!timed) problems.push("Add the time of the case conference");
   }
-  if (d.activities.includes("health_coaching") && (!timed || !d.method)) {
+  if (d.activities.includes("health_coaching") && (!timed || !(d.method || hasMethod))) {
     problems.push("Add the time and method of the health education or coaching");
   }
   return problems;

@@ -8,7 +8,7 @@ import type { Me, NoteDraft, ParticipantDetail } from "../lib/types.js";
 import { Breadcrumbs } from "../components/breadcrumbs.js";
 import { PageLoading } from "../components/page-loading.js";
 import { DateText } from "../components/dates.js";
-import { draftHref, NoteForm, startFromSearch, type NewNoteState } from "../components/note-form.js";
+import { draftHref, newNoteHref, NoteForm, startFromSearch, type NewNoteState } from "../components/note-form.js";
 import { PageHeader } from "../components/page-header.js";
 
 // Writing a note, on a page of its own: every note, a voicemail or a SOAP
@@ -70,18 +70,23 @@ export default function NewNotePage({ me }: { me: Me }) {
   useClientTab(record?.clientId, "New note");
 
   const nameDraft = useCallback(() => {
-    if (id) navigate(draftHref(id, draftId), { replace: true, state: from });
-  }, [id, draftId, from, navigate]);
+    if (id) navigate(draftHref(id, draftId, start.work), { replace: true, state: from });
+  }, [id, draftId, start.work, from, navigate]);
 
   if (loadError) return <p className="nmbm-alert nmbm-alert--alert">{loadError}</p>;
   if (!record || draft === undefined) return <PageLoading />;
 
   const client = `${record.firstName} ${record.lastName}`;
   const recordHref = `/participants/${record.id}`;
+  // Started from Log housing work: the same form and the same note, back to
+  // the tab it was started from.
+  const housing = start.work === "housing";
+  const title = housing ? "Log housing work" : "New note";
+  const doneHref = housing ? `${recordHref}?tab=housing` : recordHref;
   const trail = [
     { label: PARTICIPANT_LABEL_PLURAL, to: "/participants" },
     { label: client, to: recordHref },
-    { label: "New note" },
+    { label: title },
   ];
   const canWrite = can(me, "notes.write") && record.canWrite && record.episodeStatus === "open" && record.episodeId;
   const openGoals = record.goals.filter((g) => !g.voidedAt && !g.outcome);
@@ -92,7 +97,7 @@ export default function NewNotePage({ me }: { me: Me }) {
     <div className="ds-centered">
       <Breadcrumbs trail={trail} />
       <PageHeader
-        title="New note"
+        title={title}
         intro={
           <>
             <Link to={recordHref} className="ds-link">
@@ -124,7 +129,7 @@ export default function NewNotePage({ me }: { me: Me }) {
                 setDraftId(crypto.randomUUID());
                 setDraft(null);
                 setCopy((n) => n + 1);
-                navigate(`${recordHref}/notes/new`, { replace: true });
+                navigate(newNoteHref(record.id, housing ? { work: "housing" } : {}), { replace: true });
               }}
             >
               {draft.submittedNoteId ? "start another" : "Start a new note"}
@@ -147,8 +152,8 @@ export default function NewNotePage({ me }: { me: Me }) {
             lastDiagnosis={lastDiagnosis}
             initial={start}
             heading={null}
-            onSaved={(message, noteId) => navigate(recordHref, { replace: true, state: { notice: message, noteId } })}
-            onClose={(message) => navigate(from?.back ?? recordHref, { state: message ? { notice: message } : null })}
+            onSaved={(message, noteId) => navigate(doneHref, { replace: true, state: { notice: message, noteId } })}
+            onClose={(message) => navigate(from?.back ?? doneHref, { state: message ? { notice: message } : null })}
           />
         </div>
       ) : (
